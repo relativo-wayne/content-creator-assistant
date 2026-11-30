@@ -1,0 +1,278 @@
+#!/usr/bin/env python3
+"""The job page's live feed and chat box. Stdlib only.
+
+A CapCut job's page shows what Claude is doing as it happens and has a chat box, so the user never has to switch to
+the Terminal. Everything goes through two append-only files in <edit>/job/:
+
+    feed.jsonl   {"at", "kind": "claude" | "tool" | "user", "text"}   what the page shows, oldest first
+    chat.jsonl   {"at", "text"}                                       what the user typed in the chat box
+    chat.read    how many chat.jsonl lines Claude has been given
+
+The hooks fill and empty them, so the skill does nothing special:
+- PreToolUse: Claude's new text since the last call goes on the feed as a "claude" line, then the tool as a "tool" line
+  (a Bash call's description, a skill's name, the file it reads or writes).
+- PostToolUse: chat messages not yet given to Claude come back as additionalContext, so a Claude deep in work reads
+  them at its next step.
+- Stop: Claude's last text goes on the feed. Unread chat blocks the stop (Claude answers it). With none, and no
+  wait listener, the stop is blocked once to tell Claude to start one in the background, so a message typed while
+  it is idle wakes it.
+
+TODO phase 2: the hooks, the job page and its wait listener are built in phase 2, which wires edit_of() and the
+Stop message below to them.
+
+    py chatfeed.py demo   self-check
+"""
+import json
+import os
+import sys
+import time
+from pathlib import Path
+
+BEAT_S = 6   # the job's wait listener touches job/.listening at least this often
+SKIP = {"mcp__ccd_turn__update_plan", "mcp__ccd_turn__wrap_up", "ToolSearch", "TaskStop", "AskUserQuestion"}
+
+
+def edit_of(payload):
+    """The CapCut edit this Claude works on, or None.
+    TODO phase 2: find it from the job queue (the job whose Claude session is payload["session_id"])."""
+    return None
+
+
+def _append(path, row):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "a", encoding="utf-8") as f:
+        f.write(json.dumps(row, ensure_ascii=False) + "\n")
+
+
+def feed(edit, kind, text):
+    text = (text or "").strip()
+    if text:
+        _append(Path(edit) / "job" / "feed.jsonl", {"at": round(time.time(), 2), "kind": kind, "text": text[:4000]})
+
+
+def read_feed(edit, n=300):
+    try:
+        lines = (Path(edit) / "job" / "feed.jsonl").read_text(encoding="utf-8").splitlines()[-n:]
+    except OSError:
+        return []
+    out = []
+    for ln in lines:
+        try:
+            out.append(json.loads(ln))
+        except ValueError:
+            pass
+    return out
+
+
+def say_user(edit, text):
+    """The page's chat box: for Claude, and on the feed."""
+    text = (text or "").strip()[:4000]
+    if not text:
+        return False
+    _append(Path(edit) / "job" / "chat.jsonl", {"at": round(time.time(), 2), "text": text})
+    feed(edit, "user", text)
+    return True
+
+
+class _Lock:
+    def __init__(self, p):
+        self.p = Path(p)
+
+    def __enter__(self):
+        for _ in range(250):
+            try:
+                os.close(os.open(self.p, os.O_CREAT | os.O_EXCL | os.O_WRONLY))
+                return self
+            except (FileExistsError, PermissionError):
+                try:
+                    if time.time() - self.p.stat().st_mtime > 10:
+                        self.p.unlink(missing_ok=True)
+                except OSError:
+                    pass
+                time.sleep(0.02)
+        return self
+
+    def __exit__(self, *a):
+        for _ in range(50):   # Windows: another process opening the lock this instant refuses the delete
+            try:
+                return self.p.unlink(missing_ok=True)
+            except PermissionError:
+                time.sleep(0.02)
+
+
+def unread(edit, take=True):
+    """Chat messages Claude has not been given yet; take=True marks them given."""
+    d = Path(edit) / "job"
+    if not take:   # a look only (the wait listener polls this every second): no lock
+        return _unread(d)
+    with _Lock(d / "chat.lock"):
+        return _unread(d, take)
+
+
+def _unread(d, take=False):
+    if True:
+        try:
+            rows = [json.loads(x) for x in (d / "chat.jsonl").read_text(encoding="utf-8").splitlines() if x.strip()]
+        except (OSError, ValueError):
+            return []
+        try:
+            n = int((d / "chat.read").read_text(encoding="utf-8").strip() or 0)
+        except (OSError, ValueError):
+            n = 0
+        new = [r["text"] for r in rows[n:]]
+        if new and take:
+            (d / "chat.read").write_text(str(len(rows)), encoding="utf-8")
+        return new
+
+
+def chat_text(edit, msgs):
+    return ("The user wrote in the job page's chat box (" + str(edit) + "):\n" + "\n".join("- " + m for m in msgs) +
+            "\nAnswer them in your reply: your text shows in that chat. Do what they ask before carrying on.")
+
+
+def assistant_texts(transcript):
+    """[(uuid, text)] of Claude's text blocks in the transcript's tail, oldest first."""
+    try:
+        with open(transcript, "rb") as f:
+            f.seek(0, 2)
+            f.seek(max(0, f.tell() - (2 << 20)))
+            lines = f.read().decode("utf-8", "replace").splitlines()
+    except (OSError, TypeError):
+        return []
+    out = []
+    for ln in lines:
+        if '"assistant"' not in ln or '"text"' not in ln:
+            continue
+        try:
+            r = json.loads(ln)
+        except ValueError:
+            continue
+        m = r.get("message") or {}
+        if m.get("role") != "assistant":
+            continue
+        t = "\n".join(c.get("text", "") for c in m.get("content") or [] if isinstance(c, dict) and c.get("type") == "text").strip()
+        if t:
+            out.append((r.get("uuid") or str(hash(t)), t))
+    return out
+
+
+def sync_text(edit, transcript):
+    """Claude's text since the last sync onto the feed. The first sync on an edit posts only the latest one.
+    feed.mark keeps the ids already posted (not only the last one): the main session and a background agent take
+    turns here with different transcripts, and a single mark made each repost its latest text on every step.
+    A text the same as one of the feed's recent Claude rows is never posted twice."""
+    mark = Path(edit) / "job" / "feed.mark"
+    texts = assistant_texts(transcript)
+    if not texts:
+        return 0
+    try:
+        raw = mark.read_text(encoding="utf-8").strip()
+        seen = json.loads(raw) if raw.startswith("[") else ([raw] if raw else [])
+    except (OSError, ValueError):
+        seen = []
+    known = set(seen)
+    ids = [u for u, _ in texts]
+    hit = [k for k, u in enumerate(ids) if u in known]
+    new = texts[hit[-1] + 1:] if hit else texts[-1:]
+    recent = {x["text"] for x in read_feed(edit, 60) if x.get("kind") == "claude"}
+    n = 0
+    for _, t in new:
+        if t.strip()[:4000] not in recent:
+            feed(edit, "claude", t)
+            recent.add(t.strip()[:4000])
+            n += 1
+    mark.parent.mkdir(parents=True, exist_ok=True)
+    mark.write_text(json.dumps((seen + [u for u in ids if u not in known])[-400:]), encoding="utf-8")
+    return n
+
+
+def tool_line(payload):
+    name, i = payload.get("tool_name") or "", payload.get("tool_input") or {}
+    if name in SKIP:
+        return ""
+    if name in ("Bash", "PowerShell"):
+        return i.get("description") or "Running a command"
+    if name == "Skill":
+        return "Running /" + str(i.get("skill") or "").lstrip("/")
+    if name in ("Agent", "Task"):
+        return "Agent: " + str(i.get("description") or "working")
+    if name == "Read":
+        return "Reading " + Path(str(i.get("file_path") or "")).name
+    if name in ("Write", "Edit"):
+        return ("Writing " if name == "Write" else "Editing ") + Path(str(i.get("file_path") or "")).name
+    if name in ("Grep", "Glob"):
+        return "Searching files"
+    return ""
+
+
+def listening(edit):
+    try:
+        return time.time() - (Path(edit) / "job" / ".listening").stat().st_mtime < BEAT_S * 2
+    except OSError:
+        return False
+
+
+def pre(payload):
+    edit = edit_of(payload)
+    if edit:
+        sync_text(edit, payload.get("transcript_path"))
+        feed(edit, "tool", tool_line(payload))
+    return edit
+
+
+def post(payload):
+    """PostToolUse: the chat messages, for Claude's next step. Returns the hook's JSON or None."""
+    edit = edit_of(payload)
+    msgs = unread(edit) if edit else []
+    if not msgs:
+        return None
+    return {"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": chat_text(edit, msgs)}}
+
+
+def stop(payload):
+    """Stop: the last text on the feed; unread chat or no listener blocks the stop once. Returns JSON or None."""
+    edit = edit_of(payload)
+    if not edit:
+        return None
+    sync_text(edit, payload.get("transcript_path"))
+    msgs = unread(edit)
+    if msgs:
+        return {"decision": "block", "reason": chat_text(edit, msgs)}
+    if payload.get("stop_hook_active") or listening(edit):
+        return None
+    return {"decision": "block", "reason": (   # TODO phase 2: name the wait listener's command here
+        "The job page's chat box needs a listener while you are idle. Start the job's wait listener in the "
+        "background, then end your turn with no other change. When it prints CHAT lines, answer them and start it again.")}
+
+
+def demo():
+    import tempfile
+    tmp = Path(tempfile.mkdtemp(prefix="chatfeed_demo_"))
+    edit = tmp / "edits" / "take"
+    (edit / "job").mkdir(parents=True)
+    assert say_user(edit, "make the hook shorter") and not say_user(edit, "  ")
+    assert unread(edit, take=False) == ["make the hook shorter"]
+    assert unread(edit) == ["make the hook shorter"] and unread(edit) == [], "given once"
+    say_user(edit, "and louder music")
+    assert unread(edit) == ["and louder music"]
+    tr = tmp / "t.jsonl"
+    row = lambda u, t: json.dumps({"uuid": u, "message": {"role": "assistant", "content": [{"type": "text", "text": t}]}})
+    tr.write_text("\n".join([row("a", "old"), row("b", "Cutting the take now.")]), encoding="utf-8")
+    assert sync_text(edit, str(tr)) == 1, "first sync: the latest only"
+    tr.write_text("\n".join([row("a", "old"), row("b", "Cutting the take now."), row("c", "Plan ready.")]), encoding="utf-8")
+    assert sync_text(edit, str(tr)) == 1 and sync_text(edit, str(tr)) == 0
+    assert [x["text"] for x in read_feed(edit) if x["kind"] == "claude"] == ["Cutting the take now.", "Plan ready."]
+    assert [x["kind"] for x in read_feed(edit)][:2] == ["user", "user"]
+    ag = tmp / "agent.jsonl"   # a background agent's transcript taking turns with the main one: nothing reposts
+    ag.write_text(row("z", "Building the clip."), encoding="utf-8")
+    for _ in range(3):
+        sync_text(edit, str(ag))
+        sync_text(edit, str(tr))
+    assert [x["text"] for x in read_feed(edit) if x["kind"] == "claude"] == ["Cutting the take now.", "Plan ready.", "Building the clip."]
+    assert tool_line({"tool_name": "Bash", "tool_input": {"description": "Transcribe the take"}}) == "Transcribe the take"
+    assert tool_line({"tool_name": "mcp__ccd_turn__update_plan", "tool_input": {}}) == ""
+    print("chatfeed demo ok")
+
+
+if __name__ == "__main__":
+    sys.exit(demo() if sys.argv[1:] == ["demo"] else 0)

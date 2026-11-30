@@ -2,7 +2,7 @@
 
 A video editing assistant built around CapCut. Claude edits the user's CapCut projects directly. Nothing is rendered in this app: CapCut is where every video is finished and exported.
 
-Status: spec written 2026-12-01. Nothing is built yet.
+Status: spec written 2026-12-01. Phase 1 (CapCut bridge and Projects list) built 2026-12-01.
 
 ## 1. Who it is for and what they make
 

@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Content Creator Assistant</title>
+<style>
+  :root {
+    --bg: #f6f6f4; --panel: #ffffff; --ink: #1c1c1a; --muted: #6b6b66; --line: #e4e4df;
+    --accent: #2f6fed; --done: #2f6fed; --doing: #f0a020; --todo: #e4e4df; --skip: #c9c9c3;
+    --radius: 10px;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.45 "Segoe UI", system-ui, sans-serif; }
+  header { display: flex; align-items: center; gap: 28px; padding: 0 28px; height: 56px; background: var(--panel); border-bottom: 1px solid var(--line); }
+  header .brand { font-weight: 600; font-size: 15px; }
+  nav a { color: var(--muted); text-decoration: none; padding: 17px 2px; margin-right: 20px; border-bottom: 2px solid transparent; }
+  nav a.on { color: var(--ink); border-bottom-color: var(--ink); }
+  main { max-width: 1240px; margin: 0 auto; padding: 24px 28px 60px; }
+  h2 { font-size: 15px; font-weight: 600; margin: 28px 0 12px; }
+  .empty { color: var(--muted); }
+  .live { display: none; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 14px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+  .chip { border: 1px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 999px; padding: 5px 12px; font: inherit; cursor: pointer; }
+  .chip.on { background: var(--ink); border-color: var(--ink); color: #fff; }
+  .chip .n { color: var(--muted); margin-left: 4px; }
+  .chip.on .n { color: #bbb; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 16px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; display: flex; flex-direction: column; }
+  .thumb { position: relative; aspect-ratio: 4 / 3; background: #ececE8; display: flex; align-items: center; justify-content: center; }
+  .thumb img { width: 100%; height: 100%; object-fit: contain; }
+  .thumb .none { color: var(--muted); font-size: 12px; }
+  .tag { position: absolute; top: 8px; left: 8px; background: rgba(28,28,26,.78); color: #fff; font-size: 11px; padding: 2px 7px; border-radius: 4px; }
+  .body { padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 4px; }
+  .name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .meta { color: var(--muted); font-size: 12px; }
+  .bar { display: grid; grid-template-columns: repeat(5, 1fr); gap: 3px; margin-top: 8px; }
+  .seg { height: 5px; border-radius: 2px; background: var(--todo); }
+  .seg.done { background: var(--done); } .seg.doing { background: var(--doing); } .seg.skipped { background: var(--skip); }
+  .stage { color: var(--muted); font-size: 12px; margin-top: 2px; }
+  .new { border: 1.5px dashed #cfcfc8; background: transparent; align-items: center; justify-content: center; text-align: center; min-height: 240px; padding: 20px; color: var(--muted); cursor: default; }
+  .new .plus { font-size: 28px; line-height: 1; margin-bottom: 8px; color: var(--ink); }
+  .new .title { color: var(--ink); font-weight: 600; }
+  .row { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; margin-bottom: 10px; }
+  .row .k { color: var(--muted); font-size: 12px; }
+  .foot { color: var(--muted); font-size: 12px; margin-top: 40px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">Content Creator Assistant</div>
+  <nav>
+    <a href="#projects" data-page="projects">Projects</a>
+    <a href="#recipes" data-page="recipes">Recipes</a>
+    <a href="#settings" data-page="settings">Settings</a>
+  </nav>
+</header>
+<main id="app"></main>
+<script>
+const STAGE_NAMES = { edit: "Edit", retouch: "Retouch", learn: "Learn", voiceover: "Voiceover", post: "Post" };
+let data = null, last = "", filter = "all";
+
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+function ago(sec) {
+  const d = Date.now() / 1000 - sec;
+  if (d < 60) return "just now";
+  if (d < 3600) return Math.floor(d / 60) + " min ago";
+  if (d < 86400) return Math.floor(d / 3600) + " h ago";
+  if (d < 86400 * 7) return Math.floor(d / 86400) + " d ago";
+  return new Date(sec * 1000).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+}
+
+function stageLine(p) {
+  const order = data.stages;
+  const doing = order.find(s => p.stages[s] === "doing");
+  if (doing) return STAGE_NAMES[doing] + " in progress";
+  const next = order.find(s => p.stages[s] === "todo");
+  if (!next) return "Posted";
+  return next === "edit" ? "Not edited yet" : "Next: " + STAGE_NAMES[next].toLowerCase();
+}
+
+function matches(p) {
+  if (filter === "all") return true;
+  if (filter === "unedited") return !p.edited;
+  if (filter === "needs") return !!p.needs_you;
+  return p.recipe === filter;
+}
+
+function card(p) {
+  const recipe = data.recipes.find(r => r.id === p.recipe);
+  const bar = data.stages.map(s => `<div class="seg ${esc(p.stages[s])}" title="${STAGE_NAMES[s]}: ${esc(p.stages[s])}"></div>`).join("");
+  const tag = p.ai_edit ? `<span class="tag" title="${esc(p.ai_edit)}">Has AI edit</span>` : "";
+  return `<div class="card">
+    <div class="thumb">${tag}<img loading="lazy" src="/thumb/${encodeURIComponent(p.name)}" alt="" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'none',textContent:'No preview'}))"></div>
+    <div class="body">
+      <div class="name" title="${esc(p.name)}">${esc(p.name)}</div>
+      <div class="meta">Changed ${ago(p.changed)} · ${recipe ? esc(recipe.name) : "No recipe yet"}${p.original_missing ? " · original not found" : ""}</div>
+      <div class="bar">${bar}</div>
+      <div class="stage">${stageLine(p)}</div>
+    </div>
+  </div>`;
+}
+
+function projectsPage() {
+  const ps = data.projects;
+  const chips = [["all", "All", ps.length]]
+    .concat(data.recipes.map(r => [r.id, r.name, ps.filter(p => p.recipe === r.id).length]))
+    .concat([["unedited", "Not edited yet", ps.filter(p => !p.edited).length], ["needs", "Needs you", ps.filter(p => p.needs_you).length]]);
+  const shown = ps.filter(matches);
+  const live = data.live ? `<div class="live" style="display:block">Editing ${esc(data.live.project)} · ${esc(data.live.step)} · <a href="#">Open</a></div>` : "";
+  const needs = data.needs_you.length ? data.needs_you.map(n => `<div class="row">${esc(n.project)} · ${esc(n.action)}</div>`).join("")
+    : `<div class="empty">Nothing needs you right now.</div>`;
+  return `${live}
+    <h2>Needs you</h2>${needs}
+    <h2>CapCut projects</h2>
+    <div class="chips">${chips.map(([id, label, n]) => `<button class="chip ${filter === id ? "on" : ""}" data-filter="${id}">${esc(label)}<span class="n">${n}</span></button>`).join("")}</div>
+    <div class="grid">
+      ${filter === "all" ? `<div class="card new" title="Coming soon"><div class="plus">+</div><div class="title">New from clips</div><div>Drop videos and photos, pick a recipe. Coming soon.</div></div>` : ""}
+      ${shown.map(card).join("")}
+    </div>
+    ${shown.length ? "" : `<p class="empty">No projects here yet.</p>`}`;
+}
+
+function recipesPage() {
+  return `<h2>Recipes</h2><p class="empty">Recipes learn from your CapCut retouches. Coming soon.</p>
+    ${data.recipes.map(r => `<div class="row">${esc(r.name)}</div>`).join("")}`;
+}
+
+function settingsPage() {
+  return `<h2>Settings</h2>
+    <div class="row"><div class="k">CapCut drafts folder (found automatically)</div>${esc(data.drafts)}</div>
+    <div class="row"><div class="k">B-roll folder</div>Not set yet</div>`;
+}
+
+function render() {
+  const page = (location.hash || "#projects").slice(1);
+  document.querySelectorAll("nav a").forEach(a => a.classList.toggle("on", a.dataset.page === page));
+  const app = document.getElementById("app");
+  if (!data) { app.innerHTML = `<p class="empty">Loading your CapCut projects…</p>`; return; }
+  app.innerHTML = (page === "recipes" ? recipesPage() : page === "settings" ? settingsPage() : projectsPage())
+    + `<div class="foot">Version ${esc(data.version)}</div>`;
+  app.querySelectorAll("[data-filter]").forEach(b => b.onclick = () => { filter = b.dataset.filter; render(); });
+}
+
+async function load() {
+  let text;
+  try { text = await (await fetch("/api/overview")).text(); }
+  catch (e) { document.getElementById("app").innerHTML = `<p class="empty">Could not reach the app's server.</p>`; return; }
+  if (text === last) return;
+  last = text; data = JSON.parse(text);
+  render();
+}
+window.addEventListener("hashchange", render);
+render(); load();
+setInterval(load, 15000);
+</script>
+</body>
+</html>

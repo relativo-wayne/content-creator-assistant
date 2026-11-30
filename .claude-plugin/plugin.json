@@ -1,0 +1,9 @@
+{
+  "name": "content-creator-assistant",
+  "displayName": "Content Creator Assistant",
+  "description": "Claude edits your CapCut projects for you: the cut, headline and pop-ups, b-roll, animations, music, voiceover and post captions, each as a layer you can change in CapCut.",
+  "version": "0.1.0",
+  "author": { "name": "Wayne Relativo" },
+  "license": "UNLICENSED",
+  "keywords": ["video", "capcut", "short-form", "talking-head", "vlog"]
+}

@@ -1,0 +1,1035 @@
+#!/usr/bin/env python3
+"""Write an edit straight into a CapCut desktop project: cuts, captions, text cards, b-roll, motion clips, music
+and sounds, every one an ordinary editable CapCut layer. CapCut must be closed while it writes.
+
+    python3 capcut.py doctor                         CapCut found, closed, projects readable (plain JSON)
+    python3 capcut.py projects                       the user's projects, newest first
+    python3 capcut.py media <project>                the project's media panel (main take and b-roll)
+    python3 capcut.py sounds                         music and sounds saved in the user's projects (CapCut's cache)
+    python3 capcut.py copy <project>                 "<project> - AI edit": the copy every write goes to
+    python3 capcut.py sheets <out_dir> <file|folder>... [--step S]   contact sheets, one frame every S s (10), true shape
+    python3 capcut.py footage <project> <edit_dir>   no take: every video in the project, in the order it was shot,
+                                                 as <edit_dir>/footage.json (path, shot, duration, width, height)
+    python3 capcut.py assemble <edit_dir>         selects.json (picked moments in story order) -> decisions.json, and
+                                                 words.json from transcripts/<clip stem>.json for the clips that talk
+    python3 capcut.py voiceover <project> <edit_dir> [--script F]   the voiceover the user recorded and trimmed in the
+                                                 project, as one file (<edit_dir>/vo/voiceover.wav) and its words
+                                                 (words.json): the clock every shot and cue of the edit is built on
+    python3 capcut.py write <project> <edit_dir>     rebuild the copy's timeline from the edit (see below)
+    python3 capcut.py learn <project> <edit_dir>     what the user retouched by hand in a written copy (font, sizes,
+                                                 colours, places, volumes, card length) -> their house style
+    python3 capcut.py check <project>                tracks, overlaps, links and files
+    python3 capcut.py demo                           self-check on a throwaway project
+
+write reads, from <edit_dir> (the project's edit folder):
+    decisions.json   kept source ranges (the cut scripts; TODO phase 2 rewrites them); a range with "file" is from that clip, else the plan's main
+    words.json       the kept words on the cut's clock, for captions and cues (may be empty: no one talks)
+    capcut.json      the plan, written after the user approves it (references/plan.md)
+    motion/<id>/     passed animation clips, placed as cards (TODO phase 3 rewrites the animation step)
+Every write rebuilds the whole timeline from these, so it is safe to run again after any change. The house style
+(capcut-style.json in the app's data folder, written by learn) sits under capcut.json: the plan's own keys win.
+
+CAPCUT_DRAFTS overrides where projects live, CCA_HOME the app's data folder (the demo uses both).
+"""
+import copy, glob, json, os, re, shutil, subprocess, sys, tempfile, time, uuid
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+TEMPLATES = HERE / "templates.json"
+FPS = 30
+FRAME = 1_000_000 / FPS
+SUFFIX = " - AI edit"
+OURS = ("ai-overlays", "ai-sfx", "ai-pops", "ai-music", "ai-voiceover", "ai-cta")
+
+
+def drafts_root():
+    if os.environ.get("CAPCUT_DRAFTS"):
+        return Path(os.environ["CAPCUT_DRAFTS"])
+    if os.name == "nt":
+        return Path(os.environ.get("LOCALAPPDATA", "")) / "CapCut" / "User Data" / "Projects" / "com.lveditor.draft"
+    return Path.home() / "Movies" / "CapCut" / "User Data" / "Projects" / "com.lveditor.draft"
+
+
+def apps_dir():
+    if os.name == "nt":
+        return Path(os.environ.get("LOCALAPPDATA", "")) / "CapCut" / "Apps"
+    return Path("/Applications/CapCut.app/Contents/Resources")
+
+
+def uid():
+    return str(uuid.uuid4()).upper()
+
+
+# 9:16 text cards: the share of the frame's width a line takes is about (char units) x size x scale x TEXT_K,
+# measured on the user's own resize (their CTA "sa 4.5% na ready?" at size 8, scale 1.752 spans 0.645 of the width).
+# No line may span more than FIT_W: inside the 80% safe zone with a margin.
+TEXT_K, FIT_W = 0.00323, 0.72
+
+
+def text_width(text, size, scale, k=TEXT_K):
+    """The widest line's share of the frame width, roughly: caps and digits wide, spaces and dots narrow."""
+    def units(line):
+        return sum(0.45 if ch in " .,:;!?'" else 1.15 if ch.isupper() or ch.isdigit() or ch in "%#&@" else 0.95
+                   for ch in line)
+    return max(units(x) for x in str(text).split(chr(10))) * size * scale * k
+
+
+def us(sec):
+    """Seconds -> microseconds on a 30 fps frame (CapCut's clock)."""
+    return int(round(round(sec * 1_000_000 / FRAME) * FRAME))
+
+
+def load(p):
+    with open(p, encoding="utf-8") as f:
+        return json.load(f)
+
+
+def save(p, d):
+    with open(p, "w", encoding="utf-8") as f:
+        json.dump(d, f, ensure_ascii=False, separators=(",", ":"))
+
+
+def capcut_running():
+    if os.environ.get("CAPCUT_DRAFTS"):
+        return False
+    try:
+        if os.name == "nt":
+            out = subprocess.run(["tasklist", "/FI", "IMAGENAME eq CapCut.exe"], capture_output=True, text=True).stdout
+            return "CapCut.exe" in out
+        return subprocess.run(["pgrep", "-x", "CapCut"], capture_output=True).returncode == 0
+    except OSError:
+        return False
+
+
+def probe(path):
+    """(duration µs, displayed width, displayed height): width and height swapped when the file is tagged rotated
+    (phone and DJI footage stores 1920x1440 plus a rotation for a vertical shot)."""
+    out = json.loads(subprocess.check_output(["ffprobe", "-v", "error", "-print_format", "json", "-show_streams",
+                                              "-show_format", str(path)]))
+    dur = int(float(out["format"]["duration"]) * 1_000_000)
+    v = next((s for s in out["streams"] if s["codec_type"] == "video"), None)
+    if not v:
+        return dur, 0, 0
+    rot = abs(int(next((sd.get("rotation", 0) for sd in v.get("side_data_list", []) if "rotation" in sd), 0)))
+    w, h = v["width"], v["height"]
+    return (dur, h, w) if rot in (90, 270) else (dur, w, h)
+
+
+def project_dir(name):
+    d = drafts_root() / name
+    if not (d / "draft_content.json").exists():
+        sys.exit(f"ERROR: no CapCut project '{name}' in {drafts_root()} (capcut.py projects lists them)")
+    return d
+
+
+def read_draft(d):
+    try:
+        return load(d / "draft_content.json")
+    except ValueError:
+        sys.exit("ERROR: this project's draft_content.json is not plain JSON: this CapCut version encrypts its "
+                 "projects, so they cannot be written. An older CapCut (9.x) keeps them readable.")
+
+
+def timeline_files(d):
+    """Every copy of the timeline CapCut keeps: the project's and the main timeline's (CapCut 9+)."""
+    files = [d / "draft_content.json", d / "template-2.tmp"]
+    pj = d / "Timelines" / "project.json"
+    if pj.exists():
+        tl = load(pj).get("main_timeline_id")
+        if tl and (d / "Timelines" / tl).is_dir():
+            files += [d / "Timelines" / tl / "draft_content.json", d / "Timelines" / tl / "template-2.tmp"]
+    return files
+
+
+def media_entries(d):
+    meta = load(d / "draft_meta_info.json")
+    return [v for g in meta.get("draft_materials", []) for v in g.get("value", []) if v.get("file_Path")]
+
+
+def library_audio():
+    """Every audio material saved in the user's projects, by name: CapCut's cached music and sounds."""
+    out = {}
+    for p in sorted(drafts_root().glob("*/draft_content.json"), key=os.path.getmtime, reverse=True):
+        try:
+            for a in load(p)["materials"].get("audios", []):
+                if a.get("name") and a.get("path") and os.path.exists(a["path"]):
+                    out.setdefault(a["name"], a)
+        except (ValueError, KeyError, OSError):
+            continue
+    return out
+
+
+def system_font():
+    fonts = sorted(apps_dir().glob("*/Resources/Font/SystemFont/en.ttf"))
+    return {"id": "", "path": fonts[-1].as_posix() if fonts else ""}
+
+
+SAFE_W = 0.8              # 9:16: an overlay at most 80% of the frame wide (864 of 1080 px), never edge to edge
+SAFE_Y = (-0.3, 0.45)     # 9:16: overlay centre kept between the bottom caption/UI band and the top bar
+
+
+def app_home():
+    """The app's own data folder (house style, per-project state): CCA_HOME, else ~/.content-creator-assistant."""
+    return Path(os.environ.get("CCA_HOME") or Path.home() / ".content-creator-assistant")
+
+
+def house():
+    """The user's CapCut house style (capcut.py learn): what they changed by hand last time, so the next write
+    starts there. {} until they have retouched one."""
+    p = app_home() / "capcut-style.json"
+    return load(p) if p.exists() else {}
+
+
+def capcut_font(h):
+    """(the style's font, the text material's font fields): the house font while CapCut still has it cached, else
+    CapCut's system font."""
+    f = h.get("font") or {}
+    if not (f.get("path") and os.path.exists(f["path"])):
+        return system_font(), {}
+    fid = f.get("id", "")
+    return {"id": fid, "path": f["path"]}, {
+        "font_path": f["path"], "font_resource_id": fid,
+        "fonts": [{"id": uid(), "resource_id": fid, "effect_id": fid, "path": f["path"], "title": f.get("title", ""),
+                   "third_resource_id": "", "category_id": "", "category_name": "", "source_platform": 1,
+                   "team_id": "", "file_uri": "", "request_id": ""}]}
+
+
+# ---------------------------------------------------------------- commands
+
+def doctor():
+    root = drafts_root()
+    ok = root.is_dir()
+    print(f"projects   {'ok' if ok else 'MISSING'}  {root}")
+    vers = sorted(p.name for p in apps_dir().glob("*") if p.is_dir()) if apps_dir().exists() else []
+    print(f"capcut     {vers[-1] if vers else 'version unknown'}")
+    print(f"running    {'YES: close CapCut before a write' if capcut_running() else 'no'}")
+    if not ok:
+        return 1
+    plain = bad = 0
+    for p in root.glob("*/draft_content.json"):
+        try:
+            load(p); plain += 1
+        except ValueError:
+            bad += 1
+    print(f"readable   {plain} plain JSON, {bad} unreadable" + (" (encrypted: this CapCut cannot be written)" if bad and not plain else ""))
+    made = load(TEMPLATES)["made_from"]
+    print(f"templates  made from draft version {made.get('draft_version')} ({made.get('new_version')})")
+    print(f"ffprobe    {'ok' if shutil.which('ffprobe') else 'MISSING (install ffmpeg)'}")
+    return 0 if plain else 1
+
+
+def projects():
+    rows = []
+    for d in drafts_root().glob("*"):
+        if (d / "draft_content.json").exists():
+            try:
+                n = sum(len(t["segments"]) for t in load(d / "draft_content.json")["tracks"] if t["type"] == "video")
+            except (ValueError, KeyError):
+                n = "?"
+            rows.append((os.path.getmtime(d / "draft_content.json"), d.name, n, len(media_entries(d)) if (d / "draft_meta_info.json").exists() else 0))
+    for mt, name, n, media in sorted(rows, reverse=True):
+        print(f"{time.strftime('%Y-%m-%d %H:%M', time.localtime(mt))}  {name:<40} clips {n:<4} media {media}")
+
+
+def media(name):
+    for v in media_entries(project_dir(name)):
+        p = v["file_Path"]
+        print(f"{v.get('metetype', '?'):<6} {v.get('duration', 0) / 1e6:7.1f}s  {'ok ' if os.path.exists(p) else 'MISSING'} {p}")
+
+
+def sounds():
+    for name, a in library_audio().items():
+        print(f"{a.get('type', ''):<6} {a.get('duration', 0) / 1e6:6.1f}s  {name}")
+
+
+def copy_project(name):
+    src = project_dir(name)
+    base = name + SUFFIX
+    dst_name = base
+    n = 2
+    while (drafts_root() / dst_name).exists():
+        dst_name, n = f"{base} {n}", n + 1
+    dst = drafts_root() / dst_name
+    shutil.copytree(src, dst)
+    now, new_id, fwd = int(time.time() * 1_000_000), uid(), dst.as_posix()
+    meta = load(dst / "draft_meta_info.json")
+    meta.update(draft_name=dst_name, draft_id=new_id, draft_fold_path=fwd, tm_draft_create=now, tm_draft_modified=now)
+    save(dst / "draft_meta_info.json", meta)
+    rp = drafts_root() / "root_meta_info.json"
+    if rp.exists():
+        if not (drafts_root() / "root_meta_info.json.before-ai-edit").exists():
+            shutil.copy2(rp, drafts_root() / "root_meta_info.json.before-ai-edit")
+        r = load(rp)
+        old = next((x for x in r.get("all_draft_store", []) if x.get("draft_name") == name), None)
+        if old:
+            e = copy.deepcopy(old)
+            e.update(draft_name=dst_name, draft_id=new_id, draft_fold_path=fwd, draft_cover=fwd + "/draft_cover.jpg",
+                     draft_json_file=fwd + "/draft_content.json", tm_draft_create=now, tm_draft_modified=now)
+            r["all_draft_store"].insert(0, e)
+            save(rp, r)
+    print(dst_name)
+    return dst_name
+
+
+def sheets(out_dir, sources, step=10, cols=8, rows=6, long=240):
+    out = Path(out_dir); (out / "frames").mkdir(parents=True, exist_ok=True)
+    font = "C\\:/Windows/Fonts/arial.ttf" if os.name == "nt" else "/System/Library/Fonts/Helvetica.ttc"
+    files = []
+    for s in sources:
+        p = Path(s)
+        files += sorted(x for x in p.iterdir() if x.suffix.lower() in (".mp4", ".mov", ".m4v")) if p.is_dir() else [p]
+    made = []
+    for f in files:
+        dur, w, h = probe(f)
+        tw, th = (long, int(long * h / w) // 2 * 2) if w >= h else (int(long * w / h) // 2 * 2, long)
+        tag = re.sub(r"[^\w-]", "_", f.stem)
+        frames = []
+        for t in range(0, max(1, int(dur / 1e6)), step):
+            fp = out / "frames" / f"{tag}_{t:05d}.jpg"
+            if not fp.exists():
+                subprocess.run(["ffmpeg", "-v", "error", "-ss", str(t), "-i", str(f), "-frames:v", "1", "-vf",
+                                f"scale={tw}:{th},drawtext=fontfile='{font}':text='{t // 60}\\:{t % 60:02d}':x=4:y=4:"
+                                "fontsize=18:fontcolor=yellow:box=1:boxcolor=black@0.7", "-y", str(fp)], check=True)
+            frames.append(fp)
+        per = cols * rows
+        for i in range(0, len(frames), per):
+            part = frames[i:i + per]
+            sheet = out / f"sheet_{tag}_{i // per + 1}.jpg"
+            args = ["ffmpeg", "-v", "error"] + [a for p in part for a in ("-i", str(p))]
+            layout = "|".join(f"{k % cols * tw}_{k // cols * th}" for k in range(len(part)))
+            args += ["-filter_complex", "".join(f"[{k}:v]" for k in range(len(part))) + f"xstack=inputs={len(part)}:layout={layout}:fill=black"
+                     if len(part) > 1 else "null", "-y", str(sheet)]
+            subprocess.run(args, check=True)
+            made.append(sheet)
+            print(f"{sheet}  {f.name} {w}x{h}  frames {i * step}-{(i + len(part) - 1) * step}s")
+    return made
+
+
+def shot_time(path):
+    """When a clip was shot: the file's creation_time tag, else a DJI/phone name stamp (20261102014304), else mtime."""
+    try:
+        out = json.loads(subprocess.check_output(["ffprobe", "-v", "error", "-print_format", "json", "-show_format", str(path)]))
+        t = out["format"].get("tags", {}).get("creation_time")
+        if t:
+            return t[:19].replace("T", " ")
+    except (subprocess.CalledProcessError, ValueError, OSError):
+        pass
+    m = re.search(r"(20\d{2})(\d{2})(\d{2})_?(\d{2})(\d{2})(\d{2})", Path(path).stem)
+    if m:
+        return "{}-{}-{} {}:{}:{}".format(*m.groups())
+    return time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(os.path.getmtime(path)))
+
+
+def footage(name, edit_dir):
+    """Every video in the project's media panel that is still on disk, oldest shot first, ties by file name."""
+    ed = Path(edit_dir); ed.mkdir(parents=True, exist_ok=True)
+    rows = []
+    for v in media_entries(project_dir(name)):
+        f = v["file_Path"]
+        if v.get("metetype") != "video" or not os.path.exists(f):
+            continue
+        dur, w, h = probe(f)
+        rows.append({"path": f, "shot": shot_time(f), "duration": round(dur / 1e6, 2), "width": w, "height": h})
+    rows.sort(key=lambda r: (r["shot"], Path(r["path"]).name))
+    save(ed / "footage.json", rows)
+    total = sum(r["duration"] for r in rows)
+    print(f"{len(rows)} videos, {total / 60:.1f} min, {rows[0]['shot'] if rows else '-'} to {rows[-1]['shot'] if rows else '-'} -> {ed / 'footage.json'}")
+    return 0 if rows else 1
+
+
+def assemble(edit_dir):
+    """selects.json [{"file", "from", "to"}] in story order -> decisions.json [{"file", "start", "end"}] and words.json:
+    each clip's transcript (transcripts/<stem>.json, word timings) inside its range, moved onto the cut's clock."""
+    ed = Path(edit_dir)
+    sel = load(ed / "selects.json")
+    keeps, words, pos = [], [], 0.0
+    for s in sel:
+        a, z = float(s["from"]), float(s["to"])
+        if z - a < 1 / FPS:
+            sys.exit(f"ERROR: a select of {Path(s['file']).name} is empty ({a}-{z})")
+        keeps.append({"file": s["file"], "start": a, "end": z})
+        tp = ed / "transcripts" / f"{Path(s['file']).stem}.json"
+        if tp.exists():
+            for w in load(tp):
+                if w.get("type", "word") == "word" and w["start"] >= a and w["end"] <= z:
+                    words.append(dict(w, start=round(w["start"] - a + pos, 3), end=round(w["end"] - a + pos, 3)))
+        pos += z - a
+    save(ed / "decisions.json", keeps)
+    save(ed / "words.json", words)
+    print(f"{len(keeps)} moments, {pos / 60:.1f} min, {len(words)} spoken words -> decisions.json, words.json")
+    return 0
+
+
+# ---------------------------------------------------------------- write
+
+class Builder:
+    def __init__(self, d):
+        self.T = load(TEMPLATES)
+        self.d = d
+        self.m = d["materials"]
+
+    def _refs(self, kind):
+        out = []
+        for e in self.T[kind]["extras"]:
+            x = dict(copy.deepcopy(e["material"]), id=uid())
+            self.m.setdefault(e["kind"], []).append(x)
+            out.append(x["id"])
+        return out
+
+    def video(self, path, src_start, start, end, scale=1.0, x=0.0, y=0.0, volume=1.0, render_index=0, local_id=""):
+        dur, w, h = probe(path)
+        mat = copy.deepcopy(self.T["video"]["material"])
+        mat.update(id=uid(), unique_id=uuid.uuid4().hex, path=Path(path).as_posix(), duration=dur, width=w, height=h,
+                   material_name=Path(path).name, local_material_id=local_id, has_audio=volume > 0)
+        self.m.setdefault("videos", []).append(mat)
+        seg = copy.deepcopy(self.T["video"]["segment"])
+        length = min(us(end) - us(start), dur - us(src_start))
+        seg.update(id=uid(), material_id=mat["id"], extra_material_refs=self._refs("video"), keyframe_refs=[],
+                   source_timerange={"start": us(src_start), "duration": length},
+                   target_timerange={"start": us(start), "duration": length}, volume=volume, last_nonzero_volume=1.0,
+                   render_index=render_index, speed=1.0)
+        seg["clip"].update(scale={"x": scale, "y": scale}, transform={"x": x, "y": y})
+        return seg
+
+    def text(self, kind, start, end, content, extra, y, scale, render_index):
+        mat = copy.deepcopy(self.T[kind]["material"])
+        mat.update(extra, id=uid(), content=content)
+        self.m.setdefault("texts", []).append(mat)
+        seg = copy.deepcopy(self.T[kind]["segment"])
+        seg.update(id=uid(), material_id=mat["id"], extra_material_refs=self._refs(kind),
+                   target_timerange={"start": us(start), "duration": us(end) - us(start)}, render_index=render_index)
+        seg["clip"].update(scale={"x": scale, "y": scale}, transform={"x": 0.0, "y": y})
+        return seg
+
+    def audio(self, material, at, length, volume, track_index):
+        mat = dict(copy.deepcopy(material), id=uid())
+        self.m.setdefault("audios", []).append(mat)
+        seg = copy.deepcopy(self.T["audio"]["segment"])
+        seg.update(id=uid(), material_id=mat["id"], extra_material_refs=self._refs("audio"), volume=volume,
+                   source_timerange={"start": 0, "duration": length},
+                   target_timerange={"start": us(at), "duration": length}, track_render_index=track_index)
+        return seg
+
+
+def rgb(hexc):
+    return [int(hexc[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+
+
+def hexc(c):
+    return "#%02x%02x%02x" % tuple(round(float(x) * 255) for x in c[:3])
+
+
+def median(xs):
+    xs = sorted(xs)
+    return xs[len(xs) // 2] if xs else None
+
+
+def mode(xs):
+    return max(xs, key=xs.count) if xs else None
+
+
+def style(text, fill, size, font, stroke=None, bold=False, italic=False):
+    s = {"fill": {"alpha": 1.0, "content": {"render_type": "solid", "solid": {"alpha": 1.0, "color": rgb(fill)}}},
+         "font": font, "size": size, "useLetterColor": True, "range": [0, len(text)]}
+    if bold:
+        s["bold"] = True
+    if italic:
+        s["italic"] = True
+    if stroke:
+        s["strokes"] = [{"content": {"render_type": "solid", "solid": {"alpha": 1.0, "color": rgb(stroke[0])}}, "width": stroke[1]}]
+    return json.dumps({"styles": [s], "text": text}, ensure_ascii=False)
+
+
+def norm(w):
+    return re.sub(r"[^\w-]", "", w.lower())
+
+
+def caption_lines(words, max_words=4, max_chars=22, gap=0.3):
+    """The cut's words a few at a time, never across a sentence end, a comma or a pause."""
+    lines, cur = [], []
+    for w in words:
+        if cur and (len(cur) >= max_words or w["start"] - cur[-1]["end"] > gap
+                    or len(" ".join(x["text"] for x in cur + [w])) > max_chars):
+            lines.append(cur); cur = []
+        cur.append(w)
+        if re.search(r"[.?!,]$|--$", w["text"]):
+            lines.append(cur); cur = []
+    return lines + ([cur] if cur else [])
+
+
+def word_at(words, cue, nth=1, last=False):
+    hits = [w for w in words if norm(w["text"]) == norm(cue)]
+    if not hits:
+        sys.exit(f"ERROR: the cue word '{cue}' is not in words.json (the cut's words): quote it as the transcript spells it")
+    return hits[-1] if last else hits[min(nth, len(hits)) - 1]
+
+
+def sound_material(name_or_path, lib, edit_dir=None):
+    hit = lib.get(name_or_path)
+    if hit and Path(hit.get("path", "")).is_absolute() and Path(hit["path"]).exists():
+        return hit   # a saved sound with a relative or gone path shows red in CapCut: never reuse it
+    p = Path(name_or_path)
+    if name_or_path in ("pop", "capcut-pop") and edit_dir:   # generated here: nothing to licence
+        p = (Path(edit_dir) / "capcut-pop.wav").resolve()
+        if not p.exists():
+            subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "sine=frequency=520:duration=0.3", "-af",
+                            "asetrate=48000*1.6,aresample=48000,afade=t=out:st=0.03:d=0.15,volume=0.8", "-y", str(p)], check=True)
+    if not p.exists():
+        sys.exit(f"ERROR: sound '{name_or_path}' is neither in CapCut's saved sounds (capcut.py sounds) nor a file")
+    mat = copy.deepcopy(load(TEMPLATES)["audio"]["material"])
+    p = p.resolve()   # CapCut reads paths from its own folder: a relative one is offline (red) there
+    mat.update(type="sound", name=p.stem, path=p.as_posix(), duration=probe(p)[0], category_name="local")
+    return mat
+
+
+def write(name, edit_dir):
+    if capcut_running():
+        sys.exit("ERROR: CapCut is open. Close it fully first: it saves over the project when it closes.")
+    if not name.endswith(SUFFIX) and SUFFIX not in name:
+        sys.exit(f"ERROR: '{name}' is not an AI edit copy. Run capcut.py copy first; the original is never written.")
+    pd, ed = project_dir(name), Path(edit_dir)
+    plan = load(ed / "capcut.json")
+    keeps = load(ed / "decisions.json")
+    words = [w for w in load(ed / "words.json") if w.get("type", "word") == "word"]
+    fixes = plan.get("fixes", {})
+    words = [dict(w, text=fixes.get(w["text"], w["text"])) for w in words if fixes.get(w["text"], w["text"])]
+    d = read_draft(pd)
+    first = pd / "draft_content.before-ai.json"
+    if not first.exists():
+        shutil.copy2(pd / "draft_content.json", first)
+    d["tracks"], d["materials"] = [], {k: ([] if isinstance(v, list) else v) for k, v in d["materials"].items()}
+    b = Builder(d)
+    lib = library_audio()
+    hs = house()
+    vols = hs.get("volumes", {})
+    vo = plan.get("voiceover")
+    if vo:   # true: the one voiceover.py made
+        vo = vo if isinstance(vo, dict) else {"file": (ed / "vo" / "voiceover.wav").as_posix()}
+    under = vols.get("main_under_voiceover", 0.0) if vo else 1.0   # the footage's own sound under a voiceover
+
+    # 1. the cut: kept ranges back to back on the main track (each from its own clip when assembled from footage)
+    main = plan.get("main") or keeps[0]["file"]
+    ids = {Path(v["file_Path"]): v.get("id", "") for v in media_entries(pd)}
+    _, mw, mh = probe(main)
+    tall = plan["aspect"] == "9:16" if plan.get("aspect") in ("9:16", "16:9") else mh > mw
+    d["canvas_config"].update(width=1080 if tall else 1920, height=1920 if tall else 1080, ratio="original")
+    segs, pos = [], 0.0
+    for k in keeps:
+        f = k.get("file", main)
+        s = b.video(f, k["start"], pos, pos + (k["end"] - k["start"]), volume=k.get("volume", under),
+                    local_id=ids.get(Path(f), ""))
+        s["target_timerange"]["start"] = us(pos)
+        segs.append(s)
+        pos += s["target_timerange"]["duration"] / 1e6
+    # where the last clip ends: starts snap to the frame grid, so a plain sum of durations can fall a frame short
+    total = max(s["target_timerange"]["start"] + s["target_timerange"]["duration"] for s in segs)
+    d["duration"] = total
+    end_s = total / 1e6
+    tracks = [{"type": "video", "flag": 0, "name": "", "segments": segs}]
+
+    # 2. overlays: b-roll (muted) and passed motion clips (cards), one track, never overlapping.
+    # On a 9:16 canvas every photo, clip and animation sits inside TikTok's safe zone (never edge to edge, clear of
+    # the top bar, the right-hand buttons and the bottom caption area) unless the item says "full": true.
+    def safe(scale, x, y, full=False):
+        if not tall or full:
+            return scale, x, y
+        return min(scale, SAFE_W), max(-0.04, min(x, 0.0)), max(SAFE_Y[0], min(y, SAFE_Y[1]))
+
+    over = []
+    for i, r in enumerate(plan.get("broll", [])):   # no end: an item card, up for the house card_hold
+        end = r.get("end", r["start"] + plan.get("card_hold", hs.get("card_hold", 2.0)))
+        sc, sx, sy = safe(r.get("scale", 1.0), r.get("x", 0.0), r.get("y", 0.0), r.get("full", False))
+        over.append(b.video(r["file"], r.get("from", 0), r["start"], end, sc, sx, sy, volume=0.0, render_index=10 + i))
+    mc = plan.get("motion") or {}
+    if mc:
+        for i, c in enumerate(sorted((ed / "motion").glob("*/gates.json"))):
+            g, beat = load(c), load(c.parent / "beat.json")
+            if g.get("pass") and Path(g.get("render", "")).exists():
+                mt = {**(hs.get("motion_tall", {}) if tall else {}), **mc}   # 9:16: lower, as the user placed it
+                sc, sx, sy = safe(mt.get("scale", 0.74), 0.0, mt.get("y", 0.5))
+                over.append(b.video(g["render"], 0, beat["start"], beat["start"] + beat["dur"], sc, sx, sy,
+                                    volume=0.0, render_index=30 + i))
+            else:
+                print(f"skipped motion clip {c.parent.name}: it did not pass its checks")
+    over.sort(key=lambda s: s["target_timerange"]["start"])
+    for a, z in zip(over, over[1:]):   # a clip that runs into the next one ends where the next begins
+        ta, tz = a["target_timerange"], z["target_timerange"]
+        if ta["start"] + ta["duration"] > tz["start"]:
+            ta["duration"] = a["source_timerange"]["duration"] = tz["start"] - ta["start"]
+    if over:
+        tracks.append({"type": "video", "flag": 2, "name": "ai-overlays", "segments": over})
+
+    # 3. text cards, then captions (CapCut's own caption type) around them. Each role's look: the plan's keys, then the
+    # house style's (learn), then the defaults here
+    font, fx = capcut_font(hs)
+    # a vertical edit takes the house's <role>_tall over <role> (popup_tall: the bigger, higher pop-up on 9:16 only)
+    look = lambda role, p: {**hs.get(role, {}), **(hs.get(role + "_tall", {}) if tall else {}), **p}
+
+    def card(text, L, start, end, n, fill, size, y, scale, outline=None, box=None):
+        o = L.get("outline", outline[0] if outline else None)   # False: the user took the outline off
+        stroke = (o, L.get("outline_width", outline[1] if outline else 0.08)) if o else None
+        fill, box = L.get("color", fill), L.get("box", box)
+        extra = {"type": "text", "text_color": fill, "border_color": stroke[0] if stroke else "",
+                 "border_width": stroke[1] if stroke else 0.0, "has_shadow": False, "line_spacing": 0.0,
+                 "background_style": 1 if box else 0, "background_alpha": 1.0 if box else 0.0, **fx}
+        if box:
+            extra.update(background_color=box, background_round_radius=0.3, background_width=0.28, background_height=0.28)
+        c = style(text, fill, L.get("size", size), font, stroke=stroke, bold=L.get("bold", True), italic=L.get("italic", False))
+        sc = L.get("scale", scale)
+        if tall and not box:   # 9:16: the user's size, shrunk only when the longest line would leave the safe zone
+            fit = hs.get("fit_tall", {})
+            wide = text_width(text, L.get("size", size), sc, fit.get("k", TEXT_K))
+            if wide > fit.get("width", FIT_W):
+                sc *= fit.get("width", FIT_W) / wide
+        return b.text("text", start, end, c, extra, L.get("y", y), sc, 15000 + n)
+
+    cards, pops, cues = [], [], []   # headline and CTA on one track, pop-ups on their own: they may overlap in time
+    h = plan.get("headline")
+    if h:
+        until = word_at(words, h["until"])["start"] if h.get("until") else h.get("end", 3.0)
+        cards.append(card(h["text"], look("headline", h), 0, until, 0, "#ffd400", 39.5, 0.68, 0.35, outline=("#000000", 0.12)))
+    for n, p in enumerate(plan.get("popups", []), 1):   # role "label": the price or name under an item card
+        st = float(p["at"]) if "at" in p else word_at(words, p["word"], p.get("nth", 1))["start"]   # at: footage with no words
+        pops.append(card(p["text"], look(p.get("role", "popup"), p), st, min(st + p.get("hold", 2.5), end_s), n,
+                         "#111111", 12, 0.0, 1.0, box="#ffffff"))
+        cues.append(st)
+    cta, cta_at = plan.get("cta"), None
+    if cta:
+        cta_at = word_at(words, cta["word"], last=True)["start"]
+        cards.append(card(cta["text"], look("cta", cta), cta_at, end_s, 99, "#ffffff", 12, 0.45, 1.0, outline=("#000000", 0.1)))
+    busy = []
+    for group in (cards, pops):
+        group.sort(key=lambda s: s["target_timerange"]["start"])
+        for a, z in zip(group, group[1:]):
+            ta, tz = a["target_timerange"], z["target_timerange"]
+            if ta["start"] + ta["duration"] > tz["start"]:
+                ta["duration"] = tz["start"] - ta["start"]
+        busy += [(s["target_timerange"]["start"] / 1e6, (s["target_timerange"]["start"] + s["target_timerange"]["duration"]) / 1e6)
+                 for s in group]
+
+    cap = plan.get("captions")
+    if cap:   # gaps: only where no card is up; lowercase, punctuation False: as the user types them
+        # a vertical edit takes the house's captions_tall over its captions (bigger text on 9:16 only)
+        L = look("captions", {**(hs.get("captions_tall", {}) if tall else {}), **(cap if isinstance(cap, dict) else {})})
+        say = lambda t: re.sub(r"[^\w\s-]", "", t.lower() if L.get("lowercase") else t) if L.get("punctuation") is False \
+            else (t.lower() if L.get("lowercase") else t)
+        lines, cs = caption_lines(words), []
+        for i, ln in enumerate(lines):
+            st = ln[0]["start"]
+            nxt = lines[i + 1][0]["start"] if i + 1 < len(lines) else None
+            en = min(nxt if nxt is not None and nxt - ln[-1]["end"] < 0.3 else ln[-1]["end"] + 0.1, end_s)
+            if L.get("gaps") and any(st < z and en > a for a, z in busy):
+                continue
+            text = say(" ".join(w["text"] for w in ln).rstrip(","))
+            color = L.get("color", "#ffffff")
+            c = style(text, color, L.get("size", 10), font, bold=L.get("bold", False), italic=L.get("italic", False))
+            cs.append(b.text("subtitle", st, en, c, {
+                "type": "subtitle", "base_content": c, "recognize_text": text, "has_shadow": False, "border_width": 0.0,
+                "background_style": 0, "background_alpha": 0.0, "text_color": color, **fx,
+                "words": {"start_time": [int((w["start"] - st) * 1000) for w in ln], "end_time": [int((w["end"] - st) * 1000) for w in ln],
+                          "text": [say(w["text"]) for w in ln]}}, L.get("y", -0.42), L.get("scale", 0.9), 14000 + i))
+        tracks.append({"type": "text", "flag": 1, "name": "", "segments": cs})
+    tracks += [{"type": "text", "flag": 0, "name": "", "segments": g} for g in (cards, pops) if g]
+
+    # 4. sounds: the hook, each pop-up, each overlay entrance, the CTA; the voiceover; music under it all
+    snd, sv = plan.get("sounds", {}), vols.get("sfx", 1.0)
+    sfx = []
+    if snd.get("hook"):
+        m = sound_material(snd["hook"], lib, ed); sfx.append(b.audio(m, 0, m["duration"], sv, 4))
+    if snd.get("popup"):
+        m = sound_material(snd["popup"], lib, ed); sfx += [b.audio(m, t, m["duration"], sv, 4) for t in cues]
+    sfx.sort(key=lambda s: s["target_timerange"]["start"])
+    if sfx:
+        tracks.append({"type": "audio", "flag": 0, "name": "ai-sfx", "segments": sfx})
+    ov_snd = snd.get("overlay") or hs.get("overlay_sound")   # the house sound on every photo or animation entrance
+    if ov_snd and over:
+        m = sound_material(ov_snd, lib, ed)
+        tracks.append({"type": "audio", "flag": 0, "name": "ai-pops",
+                       "segments": [b.audio(m, s["target_timerange"]["start"] / 1e6, m["duration"], sv, 5) for s in over]})
+    cs_ = snd.get("cta") or hs.get("cta_sound")
+    if cta_at is not None and cs_:
+        cs_ = cs_ if isinstance(cs_, dict) else {"name": cs_}
+        m = sound_material(cs_["name"], lib, ed)
+        tracks.append({"type": "audio", "flag": 0, "name": "ai-cta",
+                       "segments": [b.audio(m, cta_at, min(m["duration"], us(end_s) - us(cta_at)), cs_.get("volume", sv), 5)]})
+    if vo:
+        vv = vo.get("volume", vols.get("voiceover", 1.0))
+        if vo.get("pieces"):   # separate takes, each at its own cut second: [{"file", "at"}], each one movable in CapCut
+            vsegs = []
+            for p in sorted(vo["pieces"], key=lambda p: p["at"]):
+                m = sound_material(p["file"], lib, ed)
+                vsegs.append(b.audio(m, p["at"], min(total - us(p["at"]), m["duration"]), p.get("volume", vv), 7))
+        else:
+            m = sound_material(vo["file"], lib, ed)
+            vsegs = [b.audio(m, 0, min(total, m["duration"]), vv, 7)]
+        tracks.append({"type": "audio", "flag": 0, "name": "ai-voiceover", "segments": vsegs})
+    mu = plan.get("music")
+    if mu is True:   # the music the user put under their last voiceover edit
+        mu = hs.get("music")
+    if mu:
+        m = sound_material(mu["name"], lib, ed)
+        tracks.append({"type": "audio", "flag": 0, "name": "ai-music",
+                       "segments": [b.audio(m, 0, min(total, m["duration"]), mu.get("volume", 0.11), 6)]})
+
+    for i, t in enumerate(tracks):
+        t.update(id=uid(), attribute=0, is_default_name=not t["name"])
+        for s in t["segments"]:
+            s["track_render_index"] = i
+    for t in tracks:   # a card snapped to the frame grid can end a few ms past a take whose length is off the grid
+        for s in t["segments"]:
+            r = s["target_timerange"]
+            if r["start"] < total < r["start"] + r["duration"]:
+                r["duration"] = total - r["start"]
+    d["tracks"] = tracks
+    d["name"] = name
+    for f in timeline_files(pd):
+        if f.exists() or f.name == "draft_content.json":
+            save(f, d)
+    meta = load(pd / "draft_meta_info.json")
+    meta.update(tm_duration=total, tm_draft_modified=int(time.time() * 1_000_000))
+    save(pd / "draft_meta_info.json", meta)
+    print(f"wrote {name}: {len(segs)} clips, {end_s:.1f}s; " + ", ".join(
+        f"{t['name'] or t['type'] + (' captions' if t['flag'] == 1 else '')} {len(t['segments'])}" for t in tracks[1:]))
+    return check(name)
+
+
+def check(name):
+    pd = project_dir(name)
+    d = read_draft(pd)
+    m = d["materials"]
+    ids = {x["id"] for v in m.values() if isinstance(v, list) for x in v}
+    problems = []
+    for t in d["tracks"]:
+        end = 0
+        for s in sorted(t["segments"], key=lambda s: s["target_timerange"]["start"]):
+            r = s["target_timerange"]
+            where = f"{t['type']} {t.get('name') or ''} at {r['start'] / 1e6:.2f}s"
+            if r["start"] < end:
+                problems.append(f"{where}: overlaps the clip before it")
+            if r["duration"] <= 0 or r["start"] + r["duration"] > d["duration"] + 1:
+                problems.append(f"{where}: runs past the end or has no length")
+            if s["material_id"] not in ids or any(x not in ids for x in s["extra_material_refs"]):
+                problems.append(f"{where}: links to a material that is not there")
+            end = r["start"] + r["duration"]
+    for kind in ("videos", "audios"):
+        for x in m.get(kind, []):
+            if x.get("path") and not os.path.isabs(x["path"]):   # exists from here, offline (red) in CapCut
+                problems.append(f"relative path, offline in CapCut: {x['path']}")
+            elif x.get("path") and not os.path.exists(x["path"]):
+                problems.append(f"missing file: {x['path']}")
+    copies = [f for f in timeline_files(pd) if f.exists() and f.name == "draft_content.json"]
+    if len({f.read_bytes() for f in copies}) > 1:
+        problems.append("the project's timeline copies differ")
+    for p in problems:
+        print("PROBLEM", p)
+    print("check ok" if not problems else f"{len(problems)} problem(s)")
+    return 0 if not problems else 1
+
+
+# ---------------------------------------------------------------- voiceover first
+
+def voiceover(name, edit_dir, script=None):
+    """The voiceover the user recorded in the project (CapCut's Record, trimmed there or not), on the timeline's own
+    clock, as <edit_dir>/vo/voiceover.wav, and its words (the transcriber) as words.json: the edit is
+    built on these, so the voiceover sets the length and every shot, card and caption lands on its words."""
+    pd, ed = project_dir(name), Path(edit_dir)
+    d = read_draft(pd)
+    mats = {a["id"]: a for a in d["materials"].get("audios", [])}
+    pieces = []
+    for t in d["tracks"]:
+        for s in t["segments"] if t["type"] == "audio" else []:
+            a = mats.get(s["material_id"], {})
+            if a.get("type") != "record" and "audio_record" not in a.get("path", ""):
+                continue
+            f = pd / "audio_record" / Path(a["path"]).name   # CapCut stores it as ##_draftpath_placeholder_..##/audio_record/
+            f = f if f.exists() else Path(a["path"])
+            if not f.exists():
+                sys.exit(f"ERROR: the voiceover file {Path(a['path']).name} is not on disk")
+            pieces.append((s["target_timerange"]["start"] / 1e6, s["source_timerange"]["start"] / 1e6,
+                           s["target_timerange"]["duration"] / 1e6, f))
+    if not pieces:
+        sys.exit(f"ERROR: no voiceover recorded in '{name}': record it in CapCut (Record, under the player) and save first")
+    pieces.sort()
+    files = sorted({p[3] for p in pieces})
+    out = ed / "vo" / "voiceover.wav"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    args = ["ffmpeg", "-v", "error", "-y"] + [x for f in files for x in ("-i", str(f))]
+    fc = [f"[{files.index(f)}:a]atrim=start={src}:duration={dur},asetpts=PTS-STARTPTS,aresample=48000,"
+          f"adelay={int(at * 1000)}|{int(at * 1000)}[s{n}]" for n, (at, src, dur, f) in enumerate(pieces)]
+    fc.append("".join(f"[s{n}]" for n in range(len(pieces))) + f"amix=inputs={len(pieces)}:normalize=0[out]")
+    subprocess.run(args + ["-filter_complex", ";".join(fc), "-map", "[out]", "-ac", "2", "-c:a", "pcm_s16le", str(out)], check=True)
+    # TODO phase 2: the transcriber is rewritten with the cut scripts; until then this step stops here.
+    tr = HERE.parent.parent / "cut" / "scripts" / "transcribe.py"
+    if not tr.exists():
+        sys.exit(f"voiceover: {out} written; transcribing it needs the cut scripts (phase 2)")
+    subprocess.run([sys.executable, str(tr), str(out), str(ed / "vo" / "words.json")] + (["--script", script] if script else []),
+                   check=True, stdout=subprocess.DEVNULL)
+    words = [w for w in load(ed / "vo" / "words.json") if w.get("type", "word") == "word"]
+    save(ed / "words.json", words)
+    end = max(at + dur for at, _, dur, _ in pieces)
+    print(f"voiceover: {len(pieces)} pieces, {end:.1f}s, {len(words)} words -> {out}, words.json "
+          f"(capcut.json: \"voiceover\": true; build decisions.json to {end:.1f}s)")
+    return 0
+
+
+# ---------------------------------------------------------------- learn
+
+def learn(name, edit_dir):
+    """What the user changed by hand in a written copy, against the plan it was written from (capcut.json), kept as
+    their house style (capcut-style.json in the app's data folder): font, each text role's look (headline, pop-up,
+    label, CTA, captions), volumes, music, the CTA's sound and how long item cards stay up. Prints each finding and
+    what they removed or added by hand, for the taste rules no setting covers."""
+    pd, ed = project_dir(name), Path(edit_dir)
+    d = read_draft(pd)
+    plan = load(ed / "capcut.json") if (ed / "capcut.json").exists() else {}
+    mats = {x["id"]: (k, x) for k, v in d["materials"].items() if isinstance(v, list) for x in v if isinstance(x, dict) and "id" in x}
+    rng = lambda s: (s["target_timerange"]["start"] / 1e6, (s["target_timerange"]["start"] + s["target_timerange"]["duration"]) / 1e6)
+    first = lambda t: re.sub(r"\W", "", t.split("\n")[0].lower())
+    texts, auds = [], []
+    for t in d["tracks"]:
+        for s in t["segments"]:
+            k, m = mats.get(s["material_id"], ("", {}))
+            if k == "texts":
+                c = json.loads(m["content"])
+                texts.append({"text": c.get("text", ""), "type": m.get("type"), "at": rng(s), "st": (c.get("styles") or [{}])[0],
+                              "m": m, "y": s["clip"]["transform"]["y"], "scale": s["clip"]["scale"]["x"]})
+            elif k == "audios":
+                auds.append((t.get("name") or "", m, s))
+
+    def look_of(xs):
+        los = []
+        for x in xs:
+            st, m = x["st"], x["m"]
+            o = {"color": hexc(st["fill"]["content"]["solid"]["color"]), "size": st.get("size"), "y": round(x["y"], 3),
+                 "scale": round(x["scale"], 3), "bold": bool(st.get("bold")), "italic": bool(st.get("italic")),
+                 "box": m.get("background_color") if m.get("background_style") else None, "outline": False}
+            if st.get("strokes"):
+                o.update(outline=hexc(st["strokes"][0]["content"]["solid"]["color"]), outline_width=round(st["strokes"][0]["width"], 3))
+            los.append(o)
+        num = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool)
+        return {k: (median([l[k] for l in los if k in l]) if all(num(l.get(k)) for l in los if k in l) else mode([l.get(k) for l in los]))
+                for k in {k for l in los for k in l}}
+
+    used, roles, gone = set(), {"headline": [], "popup": [], "label": [], "cta": []}, []
+    def pick(txt):
+        i = next((i for i, x in enumerate(texts) if i not in used and x["type"] != "subtitle" and first(x["text"]) == first(txt)), None)
+        if i is not None:
+            used.add(i)
+            return texts[i]
+    for role in ("headline", "cta"):
+        x = plan.get(role) and pick(plan[role]["text"])
+        if x:
+            roles[role].append(x)
+    card_at = {round(r["start"], 1) for r in plan.get("broll", [])}
+    for p in plan.get("popups", []):
+        x = pick(p["text"])
+        if not x:
+            gone.append(p["text"].replace("\n", " "))
+        else:
+            roles[p.get("role") or ("label" if round(float(p.get("at", -1)), 1) in card_at else "popup")].append(x)
+    h, found = house(), []
+    fonts = [x["st"].get("font", {}) for x in texts if x["st"].get("font", {}).get("path")]
+    if fonts:
+        f = mode([(x.get("id", ""), x["path"]) for x in fonts])
+        title = next((y.get("title", "") for x in texts for y in x["m"].get("fonts", []) if y.get("path") == f[1]), "")
+        h["font"] = {"id": f[0], "path": f[1], "title": title}
+        found.append(f"font: {title or Path(f[1]).name}")
+    for role, xs in roles.items():
+        if xs:
+            h[role] = look_of(xs)
+            found.append(f"{role}: " + ", ".join(f"{k} {v}" for k, v in sorted(h[role].items())))
+    subs = [x for x in texts if x["type"] == "subtitle"]
+    if subs:
+        other = [x["at"] for x in texts if x["type"] != "subtitle"]
+        c = look_of(subs)
+        c.update(lowercase=all(x["text"] == x["text"].lower() for x in subs),
+                 punctuation=any(re.search(r"[^\w\s-]", x["text"]) for x in subs),
+                 gaps=not any(s["at"][0] < z - 0.25 and s["at"][1] > a + 0.25 for s in subs for a, z in other))   # a hand-placed edge
+        h["captions"] = c
+        found.append("captions: " + ", ".join(f"{k} {v}" for k, v in sorted(c.items())))
+    vols = h.setdefault("volumes", {})
+    main = next((t for t in d["tracks"] if t["type"] == "video"), None)
+    if main and main["segments"] and any(n == "ai-voiceover" or "voiceover" in Path(m.get("path", "")).stem for n, m, _ in auds):
+        vols["main_under_voiceover"] = round(median([s.get("volume", 1.0) for s in main["segments"]]), 3)
+    for n, m, s in auds:
+        if n == "ai-voiceover" or m.get("type") == "record" or Path(m.get("path", "")).stem == "voiceover":
+            vols["voiceover"] = round(s.get("volume", 1.0), 3)
+        elif n in ("ai-sfx", "ai-pops"):
+            vols["sfx"] = round(s.get("volume", 1.0), 3)
+        elif m.get("type") == "music" and s["target_timerange"]["duration"] >= 0.5 * d["duration"]:
+            h["music"] = {"name": m.get("name", ""), "volume": round(s.get("volume", 1.0), 3)}
+            found.append(f"music: {m.get('name')} at {s.get('volume', 1.0):.3f}")
+        elif m.get("type") == "sound" and roles["cta"] and abs(s["target_timerange"]["start"] / 1e6 - roles["cta"][0]["at"][0]) < 0.15:
+            h["cta_sound"] = {"name": m.get("name", ""), "volume": round(s.get("volume", 1.0), 3)}
+            found.append(f"cta sound: {m.get('name')} at {s.get('volume', 1.0):.3f}")
+    if vols:
+        found.append("volumes: " + ", ".join(f"{k} {v}" for k, v in sorted(vols.items())))
+    over = next((t for t in d["tracks"] if t.get("name") == "ai-overlays"), None)
+    held = [s["target_timerange"]["duration"] / 1e6 for s in (over or {}).get("segments", []) if s["target_timerange"]["duration"] > 200_000]
+    if held and plan.get("broll") and all(not r.get("motion") for r in plan["broll"]):
+        h["card_hold"] = round(median(held), 2)
+        found.append(f"item cards up for {h['card_hold']}s")
+    h["learned_from"] = (h.get("learned_from", []) + [name])[-10:]
+    p = app_home() / "capcut-style.json"
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(json.dumps(h, indent=1, ensure_ascii=False), encoding="utf-8")
+    for f in found:
+        print("learned", f)
+    for g in gone:
+        print("removed", g)
+    for t in d["tracks"]:   # an unnamed video track besides the cut: images or clips the user laid on by hand
+        if t["type"] == "video" and t is not main and not t.get("name"):
+            for s in t["segments"]:
+                k, m = mats.get(s["material_id"], ("", {}))
+                if k in ("videos", "audios"):
+                    print(f"added by hand: {m.get('name') or Path(m.get('path', '')).name} at {rng(s)[0]:.1f}s")
+    for n, m, s in auds:
+        if not n and (m.get("type") != "music" or s["target_timerange"]["duration"] < 0.5 * d["duration"]) \
+                and not (roles["cta"] and abs(s["target_timerange"]["start"] / 1e6 - roles["cta"][0]["at"][0]) < 0.15):
+            print(f"added by hand: {m.get('name')} at {rng(s)[0]:.1f}s")
+    print(f"-> {p}")
+    return 0
+
+
+# ---------------------------------------------------------------- demo
+
+def demo():
+    if not shutil.which("ffmpeg"):
+        print("demo skipped: no ffmpeg")
+        return 0
+    with tempfile.TemporaryDirectory() as t:
+        t = Path(t)
+        os.environ["CAPCUT_DRAFTS"] = str(t / "drafts")
+        os.environ["CCA_HOME"] = str(t / "home")   # no house style yet: the defaults
+        take, roll, pop = t / "take.mp4", t / "roll.mp4", t / "pop.wav"
+        subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc=s=108x192:d=6:r=30", "-f", "lavfi", "-i",
+                        "sine=d=6", "-shortest", "-y", str(take)], check=True)
+        subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc=s=144x192:d=4:r=30", "-y", str(roll)], check=True)
+        subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "sine=d=0.3", "-y", str(pop)], check=True)
+        pd = t / "drafts" / "Take"
+        (pd / "Timelines" / "TL").mkdir(parents=True)
+        empty = {"canvas_config": {"width": 1920, "height": 1080, "ratio": "original"}, "duration": 0, "tracks": [],
+                 "materials": {"videos": [], "texts": [], "audios": []}, "name": "Take"}
+        for f in ("draft_content.json", "Timelines/TL/draft_content.json"):
+            save(pd / f, empty)
+        save(pd / "Timelines" / "project.json", {"main_timeline_id": "TL"})
+        save(pd / "draft_meta_info.json", {"draft_name": "Take", "draft_materials": [{"type": 0, "value": [
+            {"file_Path": take.as_posix(), "id": "m1", "metetype": "video", "duration": 6000000}]}]})
+        save(t / "drafts" / "root_meta_info.json", {"all_draft_store": [{"draft_name": "Take", "draft_fold_path": pd.as_posix()}]})
+        assert copy_project("Take") == "Take - AI edit"
+        try:
+            write("Take", t)
+            raise AssertionError("wrote the original")
+        except SystemExit as e:
+            assert "not an AI edit copy" in str(e)
+        ed = t / "edit"
+        (ed / "motion").mkdir(parents=True)
+        save(ed / "decisions.json", [{"start": 0.5, "end": 2.5}, {"start": 3.0, "end": 5.5}])
+        save(ed / "words.json", [{"text": t_, "start": s_, "end": s_ + 0.3, "type": "word"} for t_, s_ in
+                                 [("Una", 0.2), ("ito", 0.8), ("ay", 1.2), ("test.", 1.6), ("Pangalawa,", 2.2),
+                                  ("pul", 2.6), ("reason.", 3.0), ("Ikaw,", 3.6), ("ano?", 4.0)]])
+        save(ed / "capcut.json", {"main": take.as_posix(), "fixes": {"pul": "full"}, "captions": True,
+                                  "headline": {"text": "TEST", "until": "Pangalawa,"},
+                                  "popups": [{"word": "Una", "text": "ONE"}, {"word": "Pangalawa,", "text": "TWO"}],
+                                  "cta": {"word": "Ikaw,", "text": "ASK"},
+                                  "broll": [{"start": 1.0, "end": 2.0, "file": roll.as_posix(), "from": 0.5, "scale": 1.333}],
+                                  "sounds": {"popup": pop.as_posix(), "overlay": "pop"}, "music": {"name": pop.as_posix()}})
+        assert write("Take - AI edit", ed) == 0
+        d = load(pd.parent / "Take - AI edit" / "draft_content.json")
+        assert abs(d["duration"] / 1e6 - 4.5) < 0.05, d["duration"]
+        assert d["canvas_config"]["height"] == 1920
+        caps = next(x for x in d["tracks"] if x["type"] == "text" and x["flag"] == 1)["segments"]
+        texts = {x["recognize_text"] for x in d["materials"]["texts"] if x.get("type") == "subtitle"}
+        assert any("full reason" in x for x in texts) and caps, texts
+        head = next(s for x in d["tracks"] if x["type"] == "text" and x["flag"] == 0 for s in x["segments"] if s["target_timerange"]["start"] == 0)
+        assert head["target_timerange"]["duration"] > 2_000_000   # a pop-up inside it does not cut the headline short
+        roll_mat = next(v for v in d["materials"]["videos"] if v["path"].endswith("roll.mp4"))
+        assert (roll_mat["width"], roll_mat["height"]) == (144, 192)
+        assert load(pd.parent / "Take - AI edit" / "Timelines" / "TL" / "draft_content.json") == d
+        assert write("Take - AI edit", ed) == 0   # a second write rebuilds, it never stacks
+        assert len(load(pd.parent / "Take - AI edit" / "draft_content.json")["materials"]["videos"]) == len(d["materials"]["videos"])
+        assert load(pd / "draft_content.json")["tracks"] == []   # the original is untouched
+        # no take: two clips of footage, picked in story order, one of them talking; a wide canvas asked for
+        fe = t / "footage"
+        (fe / "transcripts").mkdir(parents=True)
+        save(fe / "selects.json", [{"file": roll.as_posix(), "from": 1.0, "to": 3.0}, {"file": take.as_posix(), "from": 2.0, "to": 4.0}])
+        save(fe / "transcripts" / "take.json", [{"text": "Narita!", "start": 2.5, "end": 3.0, "type": "word"},
+                                               {"text": "gone", "start": 4.5, "end": 5.0, "type": "word"}])
+        save(fe / "capcut.json", {"aspect": "16:9", "captions": True, "music": {"name": pop.as_posix()},
+                                  "popups": [{"at": 0.2, "text": "MANILA"}]})
+        assert assemble(fe) == 0
+        assert load(fe / "decisions.json")[1] == {"file": take.as_posix(), "start": 2.0, "end": 4.0}
+        assert load(fe / "words.json") == [{"text": "Narita!", "start": 2.5, "end": 3.0, "type": "word"}]
+        assert write("Take - AI edit", fe) == 0
+        d = load(pd.parent / "Take - AI edit" / "draft_content.json")
+        main_segs = next(x for x in d["tracks"] if x["type"] == "video" and x["flag"] == 0)["segments"]
+        paths = {v["id"]: v["path"] for v in d["materials"]["videos"]}
+        assert [Path(paths[s["material_id"]]).name for s in main_segs] == ["roll.mp4", "take.mp4"], main_segs
+        assert abs(d["duration"] / 1e6 - 4.0) < 0.05 and d["canvas_config"]["width"] == 1920
+        # voiceover first: its own track, the footage muted under it, an item card with no end up for the card hold
+        save(fe / "capcut.json", {"aspect": "16:9", "voiceover": {"file": pop.as_posix()}, "captions": True,
+                                  "popups": [{"at": 1.0, "text": "ITEM\n100", "role": "label", "hold": 1.0}],
+                                  "broll": [{"start": 1.0, "file": roll.as_posix(), "scale": 0.4}]})
+        assert write("Take - AI edit", fe) == 0
+        dp = pd.parent / "Take - AI edit"
+        d = load(dp / "draft_content.json")
+        assert "ai-voiceover" in [x["name"] for x in d["tracks"]]
+        assert all(s["volume"] == 0.0 for s in d["tracks"][0]["segments"])
+        card_seg = next(x for x in d["tracks"] if x["name"] == "ai-overlays")["segments"][0]
+        assert abs(card_seg["target_timerange"]["duration"] / 1e6 - 2.0) < 0.05
+        # the user retouches the label (smaller, lime, no box) and the caption (lowercase, italic): learn keeps it,
+        # and the next write starts from it
+        for x in d["materials"]["texts"]:
+            c = json.loads(x["content"])
+            if "ITEM" in c["text"]:
+                c["styles"][0].update(size=5, fill={"content": {"solid": {"color": rgb("#f0ff00")}}})
+                x.update(content=json.dumps(c), background_style=0)
+            elif x.get("type") == "subtitle":
+                c["text"] = c["text"].lower()
+                c["styles"][0]["italic"] = True
+                x["content"] = json.dumps(c)
+        for f in timeline_files(dp):
+            if f.exists():
+                save(f, d)
+        assert learn("Take - AI edit", fe) == 0
+        hs = load(t / "home" / "capcut-style.json")
+        assert hs["label"]["size"] == 5 and hs["label"]["color"] == "#f0ff00" and hs["label"]["box"] is None, hs
+        assert hs["captions"]["italic"] and hs["captions"]["lowercase"] and hs["volumes"]["main_under_voiceover"] == 0.0, hs
+        assert write("Take - AI edit", fe) == 0
+        d = load(dp / "draft_content.json")
+        lab = next(x for x in d["materials"]["texts"] if "ITEM" in x["content"])
+        assert json.loads(lab["content"])["styles"][0]["size"] == 5 and lab["background_style"] == 0
+        sub = next(x for x in d["materials"]["texts"] if x.get("type") == "subtitle")
+        assert json.loads(sub["content"])["text"] == "narita!" and json.loads(sub["content"])["styles"][0].get("italic"), sub["content"]
+    print("demo ok")
+    return 0
+
+
+def main(argv):
+    if not argv:
+        print(__doc__); return 2
+    cmd, rest = argv[0], argv[1:]
+    if cmd == "doctor": return doctor()
+    if cmd == "projects": return projects()
+    if cmd == "media": return media(rest[0])
+    if cmd == "sounds": return sounds()
+    if cmd == "copy": return 0 if copy_project(rest[0]) else 1
+    if cmd == "sheets":
+        step = int(rest.pop(rest.index("--step") + 1)) if "--step" in rest else 10
+        rest = [x for x in rest if x != "--step"]
+        return 0 if sheets(rest[0], rest[1:], step=step) else 1
+    if cmd == "footage": return footage(rest[0], rest[1])
+    if cmd == "assemble": return assemble(rest[0])
+    if cmd == "voiceover":
+        script = rest.pop(rest.index("--script") + 1) if "--script" in rest else None
+        rest = [x for x in rest if x != "--script"]
+        return voiceover(rest[0], rest[1], script)
+    if cmd == "write": return write(rest[0], rest[1])
+    if cmd == "learn": return learn(rest[0], rest[1])
+    if cmd == "check": return check(rest[0])
+    if cmd == "demo": return demo()
+    print(__doc__); return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]) or 0)

@@ -12,6 +12,10 @@ the app's engine folder).
     py motion.py template <clip_dir> <name> <props.json>   Fast: a ready template filled with the line's PROPS
     py motion.py stills <clip_dir> [t ...]   the look before the render: stills at the given seconds (3 by default)
     py motion.py check <clip_dir>            one round: every check, the render and the contact sheet
+    py motion.py build <edit_dir>            every clip not passed yet, built at once by its builder helper (the
+                                             effort's: clip-builder or clip-builder-fast; Strong adds the
+                                             clip-reviewer and a rebuild with its fixes while rounds are left),
+                                             waits for all of them, then finish. Minutes: run it in the background
     py motion.py finish <edit_dir>           sum up, record time and tokens, a pop-up for each clip that failed
     py motion.py stats [--json]              the user's own averages per style and effort
     py motion.py proof <style> [--template|--fast|--strong]   the style's proof clip from its proof line
@@ -855,9 +859,76 @@ def check(d):
 
 # ---------------------------------------------------------------- finish, record, stats
 
+def fanout_mod():
+    sys.path.insert(0, str(SKILL.parents[1] / "lib" / "cca"))
+    import fanout
+    return fanout
+
+
+def build(edit):
+    """Every clip not passed yet, built at once by the effort's builder helper; Strong: each passed clip reviewed,
+    and rebuilt with the reviewer's fixes while it has rounds left. Then finish."""
+    edit = Path(edit)
+    beats = load(edit / "motion" / "beats.json") or {}
+    ef = EFFORTS.get(beats.get("effort") or DEFAULT_EFFORT, EFFORTS[DEFAULT_EFFORT])
+    fo = fanout_mod()
+
+    def gates(d):
+        return load(d / "gates.json") or {}
+
+    def rounds_left(d):
+        return int(gates(d).get("round", 0)) < int((load(d / "beat.json") or {}).get("rounds", ef["rounds"]))
+
+    def run(agent, items):
+        n = {}
+        for d, prompt in items:
+            k = len(list((d / "agents").glob(f"{agent}-*.cost.json"))) + 1 if (d / "agents").exists() else 1
+            n[d.name] = f"{agent}-{k}"
+        res = fo.run_all(agent, [{"stem": n[d.name], "prompt": p, "out_dir": d / "agents"} for d, p in items], edit)
+        for (d, _), r in zip(items, res):
+            print(f"{d.name}: {agent} {'done' if r['ok'] else 'FAILED: ' + str(r['error'])[:200]} in {r['minutes']} min")
+        return res
+
+    todo = [d for d in clip_dirs(edit) if not gates(d).get("pass") and rounds_left(d)]
+    if not todo:
+        print("nothing to build: every clip passed or used its rounds")
+    fixes = {}
+    while todo:
+        run(ef["agent"], [(d, f"Build clip {d.name}. Brief: {(d / 'brief.md').as_posix()}"
+                           + (f"\nA reviewer looked at your last version. Fix these first: " + "; ".join(fixes[d.name])
+                              if fixes.get(d.name) else "")) for d in todo])
+        if not ef["review"]:
+            break
+        passed = [d for d in todo if gates(d).get("pass")]
+        if not passed:
+            break
+        res = run("clip-reviewer", [(d, f"Review clip {d.name}: {d.as_posix()}") for d in passed])
+        fixes, again = {}, []
+        for d, r in zip(passed, res):
+            v = fo.json_answer(r["text"], dict) or {}
+            if v.get("pass") is False and v.get("fixes") and rounds_left(d):
+                fixes[d.name] = [str(x) for x in v["fixes"]][:4]
+                g = gates(d)
+                g["pass"] = False           # back to the builder with the reviewer's fixes
+                save(d / "gates.json", g)
+                again.append(d)
+        todo = again
+    return finish(edit)
+
+
 def agent_costs(edit):
-    """Tokens and time of every builder or reviewer agent that worked on a clip, from the job's Claude log."""
+    """Tokens and time of every builder or reviewer that worked on a clip: from its helper runs
+    (motion/<id>/agents/*.cost.json), else from the job's Claude log (agents launched from the session)."""
     out = {}
+    for d in clip_dirs(edit):
+        for c in sorted((d / "agents").glob("*.cost.json")) if (d / "agents").exists() else []:
+            r = load(c) or {}
+            x = out.setdefault(d.name, {"tokens": 0, "ms": 0, "agents": []})
+            x["tokens"] += r.get("tokens") or 0
+            x["ms"] += int((r.get("minutes") or 0) * 60000)
+            x["agents"].append(r.get("agent") or "")
+    if out:
+        return out
     logs = sorted((Path(edit) / "job").glob("claude*.log"))
     if not logs:
         return out
@@ -1043,8 +1114,62 @@ def demo():
         assert len(stats_path().read_text(encoding="utf-8").splitlines()) == 2, "recorded once per round"
         a = averages()[(DEFAULT_STYLE, "fast")]
         assert a["n"] == 2 and a["passed"] == 1, a
+        build_demo(t)
     print("motion demo ok")
     return 0
+
+
+BUILD_FAKE = r'''
+import json, re, sys, time
+from pathlib import Path
+args = sys.argv[1:]
+prompt, model = args[-1], args[args.index("--model") + 1]
+cid = re.search(r"(?:Build|Review) clip (\S+?)[.:]", prompt).group(1)
+d = Path(sys.argv[0]).parent / "edit" / "motion" / cid
+log = d / "calls.txt"
+log.write_text((log.read_text() if log.exists() else "") + prompt.split(".")[0].split(":")[0] + f" {model}\n")
+g = json.loads((d / "gates.json").read_text()) if (d / "gates.json").exists() else {}
+if prompt.startswith("Build"):
+    g = {"pass": cid != "02-never", "round": g.get("round", 0) + 1, "rounds": 5, "at": time.time()}
+    (d / "gates.json").write_text(json.dumps(g))
+    out = json.dumps({"id": cid, "pass": g["pass"]})
+else:
+    first = "Fix these first" not in (d / "agents" / "seen.txt").read_text() if (d / "agents" / "seen.txt").exists() else True
+    out = json.dumps({"id": cid, "pass": not first, "fixes": ["make the label bigger"] if first else []})
+    (d / "agents" / "seen.txt").write_text("Fix these first")
+print(json.dumps({"type": "assistant", "message": {"usage": {"input_tokens": 100, "output_tokens": 10}}}))
+print(json.dumps({"type": "result", "is_error": False, "result": out}))
+'''
+
+
+def build_demo(t):
+    """build with a stand-in for claude: Strong reviews each passed clip and rebuilds it once with the fixes."""
+    old = os.environ.get("CCA_CLAUDE")
+    fake = t / "fake_build.py"
+    fake.write_text(BUILD_FAKE, encoding="utf-8")
+    os.environ["CCA_CLAUDE"] = json.dumps([sys.executable, str(fake)])
+    try:
+        ed = t / "edit"
+        for d in clip_dirs(ed):
+            shutil.rmtree(d)
+        bj = load(ed / "motion" / "beats.json")
+        bj["effort"] = "strong"
+        bj["beats"] = [dict(bj["beats"][0], id="01-ok"), dict(bj["beats"][1], id="02-never")]
+        save(ed / "motion" / "beats.json", bj)
+        brief(ed, force=True)
+        assert build(ed) == 0
+        calls = (ed / "motion" / "01-ok" / "calls.txt").read_text().splitlines()
+        assert calls == ["Build clip 01-ok opus", "Review clip 01-ok opus"] * 2, calls
+        calls = (ed / "motion" / "02-never" / "calls.txt").read_text().splitlines()
+        assert calls == ["Build clip 02-never opus"], calls
+        assert load(ed / "motion" / "01-ok" / "gates.json")["pass"]
+        assert load(ed / "motion" / "01-ok" / "cost.json")["tokens"] == 440, "4 helper runs of 110 tokens"
+        assert any(p.get("from_motion") == "02-never" for p in load(ed / "capcut.json")["popups"])
+    finally:
+        if old is None:
+            os.environ.pop("CCA_CLAUDE", None)
+        else:
+            os.environ["CCA_CLAUDE"] = old
 
 
 def main(argv):
@@ -1083,6 +1208,8 @@ def main(argv):
         return check(pos[0])
     if cmd == "finish" and pos:
         return finish(pos[0])
+    if cmd == "build" and pos:
+        return build(pos[0])
     if cmd == "stats":
         return stats_cmd("--json" in flags)
     if cmd == "proof" and pos:

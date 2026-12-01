@@ -52,7 +52,8 @@ After the yes, write `edits/<name>/motion/beats.json`:
 ```
 
 - `word`/`nth`: the cue (the clip starts 0.1 s before it); `until` (a later word) or `dur` (seconds) ends it.
-  Times come from `words.json` (the cut), so cue words are spelled as it spells them.
+  Times come from `words.json` (the cut), so cue words are spelled as it spells them (`cut.md` shows them, before
+  any `fixes`). A beat always starts on a spoken word: there is no `at`. On footage, pick lines someone says.
 - `build`: each step's word must be said inside the clip. The clip is held long enough after the last one to read.
 - `motif`: one thing that recurs in every clip of this video, so they read as a set (optional).
 - `fallback`: the pop-up text if the clip fails (short, the idea, like any pop-up).
@@ -63,19 +64,19 @@ the style's assets) and prints the agent for each.
 
 ## 3. Build (all clips at once)
 
-`jobs.py step <job> "Building animations (<n> clips)"`. Launch one agent per clip **in one message** (they run
-side by side), each with the prompt: `Build clip <id>. Brief: <path to brief.md>`. Agent type from the table
-above (`clip-builder` or `clip-builder-fast`). Wait for all of them.
+`jobs.py step <job> "Building animations (<n> clips)"`, then `M build edits/<name>` with `run_in_background` (it
+takes minutes), and end your turn; you are woken once, when every clip is done. It runs one builder per clip that
+has not passed yet, all at once, as its own Claude with the agent from the table above (`clip-builder` or
+`clip-builder-fast`, prompt `Build clip <id>. Brief: <path to brief.md>`), and waits for all of them. Strong:
+it then runs `clip-reviewer` on each clip that passed, and a clip the reviewer fails goes back to a `clip-builder`
+with the reviewer's fixes, while rounds are left (`gates.json` `round` < `rounds`). The job page follows each clip
+from its `gates.json`. Do not launch builder agents yourself: each one that finished would wake this session.
 
-Strong only: for each clip that passed, launch `clip-reviewer` (all in one message) with `Review clip <id>:
-<clip dir>`. A clip it fails goes back to a `clip-builder` with the reviewer's fixes in the prompt, if rounds are
-left (`gates.json` `round` < `rounds`).
-
-Never build or fix a clip in this session yourself: the agents keep the drawing code out of it.
+Never build or fix a clip in this session yourself: the builders keep the drawing code out of it.
 
 ## 4. Finish
 
-`M finish edits/<name>`: it records each clip's time and tokens, sets `"motion": true` in `capcut.json` when a
+`M build` ends with `M finish edits/<name>` (run it on its own only after building some other way): it records each clip's time and tokens, sets `"motion": true` in `capcut.json` when a
 clip passed, and adds the `fallback` pop-up to `capcut.json` for each clip that failed. Then `capcut.py write` as
 usual: it places every passed clip at its beat's time (9:16: the house `motion_tall` spot, lower, over the face;
 16:9: `motion`), with the house entrance sound.
@@ -85,9 +86,9 @@ At the hand-over, say which lines got an animation and which fell back to a pop-
 ## Changing one later
 
 "Redo the animation on X" / "make the second one show Y": edit that beat in `beats.json`, `M brief edits/<name>`
-(passed clips are kept; `--force` rebuilds all), launch the builder for the changed clip only, `M finish`, then
+(passed clips are kept; `--force` rebuilds all), `M build edits/<name>` (it builds only the clips not passed), then
 write again with CapCut closed. "Change the animation style": the job page's Change style sets the new style for
-the project; update `beats.json` `style`, `M brief edits/<name> --force`, build every clip again.
+the project; update `beats.json` `style`, `M brief edits/<name> --force`, then `M build edits/<name>`.
 
 ## Adding or changing a style
 

@@ -403,9 +403,13 @@ def voiceover_start(job_id):
 
 
 def insert_start(job_id):
+    """Insert voiceover: a fresh session with the voiceover-insert skill (everything it needs is in the edit folder),
+    not the edit's own long session."""
     j = jobs.get(job_id)
     if not (Path(j["edit"]) / "vo" / "script.md").exists():
         raise ValueError("Write the voiceover script first")
+    if os.environ.get("CCA_NO_RUNNER") != "1":
+        runner.fresh(job_id, "insert")
     return chat(job_id, INSERT_ASK.format(edit=Path(j["edit"]).as_posix(), job=job_id))
 
 
@@ -457,11 +461,49 @@ LEARN_ASK = ("I retouched the AI edit in CapCut. Learn from my changes: run capc
              "jobs.py wait <job> \"Review what I learned\".")
 
 
+LEARN_FOUND = ("I retouched the AI edit in CapCut. The app already ran capcut.py learn on the copy ({copy}): every "
+               "setting I changed is a proposal in {edit}/learn.json, and it printed this:\n\n{out}\n\nDo not run "
+               "learn again. For each new rule you see in what I changed (a `removed` or `added by hand` line, "
+               "anything no setting covers), run recipes.py propose {edit} rule \"<rule in my words>\". Do not save "
+               "anything to the style or taste yourself: I pick where each change goes on the job page. Then tell me "
+               "in plain words what you found and run jobs.py wait {job} \"Review what I learned\".")
+
+
+def run_learn(j):
+    """capcut.py learn on the job's copy, no model: (exit code, what it printed, the copy's name) or None with no
+    copy.txt."""
+    cp = Path(j["edit"]) / "copy.txt"
+    if not cp.exists():
+        return None
+    copy = cp.read_text(encoding="utf-8").strip()
+    r = subprocess.run([sys.executable, str(ROOT / "skills" / "capcut" / "scripts" / "capcut.py"), "learn", copy,
+                        j["edit"]], capture_output=True, text=True, encoding="utf-8", errors="replace",
+                       env={**os.environ, "PYTHONIOENCODING": "utf-8"})
+    return r.returncode, (r.stdout + r.stderr).strip(), copy
+
+
 def learn_start(job_id):
-    """Learn from my changes: Claude reads the retouch and leaves proposals for the user to place."""
+    """Learn from my changes. The comparison is a script: it runs here first. Nothing changed by hand: say so, no
+    model at all. Something changed: a fresh, small session turns it into rule proposals for the user to place."""
     j = jobs.get(job_id)
     jobs.set_project(j["project"], stages={"learn": "doing", "retouch": "done"}, needs_you=None)
-    return chat(job_id, LEARN_ASK.format(edit=Path(j["edit"]).as_posix(), job=job_id))
+    ed = Path(j["edit"]).as_posix()
+    got = None if runner.alive(j) else run_learn(j)
+    if got and got[0] == 0:
+        code, out, copy = got
+        items = [x for x in recipes.proposals(j["edit"])["items"] if not x.get("done")]
+        by_hand = any(ln.startswith(("removed", "added by hand")) for ln in out.splitlines())
+        if not items and not by_hand:
+            chatfeed.feed(j["edit"], "tool", f"Reading your changes in {copy}")
+            chatfeed.feed(j["edit"], "claude", f"I compared **{copy}** with what I wrote and found nothing you "
+                          "changed by hand, so there is nothing to learn: no rules proposed, and nothing saved to "
+                          "your style or taste.")
+            jobs.set_project(j["project"], stages={"learn": "done"}, needs_you=None)
+            return jobs.get(job_id)
+        if os.environ.get("CCA_NO_RUNNER") != "1":
+            runner.fresh(job_id, "learn")
+        return chat(job_id, LEARN_FOUND.format(copy=copy, edit=ed, out=out[-3000:], job=job_id))
+    return chat(job_id, LEARN_ASK.format(edit=ed, job=job_id))
 
 
 def learn_decide(job_id, body):
@@ -772,6 +814,23 @@ def demo():
         except ValueError:
             pass
         assert "Review what I learned" in LEARN_ASK.format(edit="x", job="y")
+        # Learn with nothing changed by hand: the script says so and no Claude runs at all
+        global run_learn
+        real_run_learn = run_learn
+        try:
+            jobs.set_project("Talk", stages={"learn": "todo"})
+            run_learn = lambda j: (0, "found font: Inter-SB\nno style changes: the edit matches its recipe", "Talk - AI edit")
+            n_feed = len(chatfeed.read_feed(jt["edit"], 400))
+            learn_start(jt["id"])
+            last = chatfeed.read_feed(jt["edit"], 400)[n_feed:]
+            assert state("Talk")["stages"]["learn"] == "done" and "nothing to learn" in last[-1]["text"], last
+            assert not any(x["kind"] == "user" for x in last), "no message to Claude"
+            run_learn = lambda j: (0, "removed pop-up 'TIP' at 12.0s", "Talk - AI edit")
+            learn_start(jt["id"])
+            asked = [x for x in chatfeed.read_feed(jt["edit"], 400) if x["kind"] == "user"][-1]["text"]
+            assert "Do not run learn again" in asked and "removed pop-up" in asked, asked
+        finally:
+            run_learn = real_run_learn
         # Voiceover and Post: a talking head has no voiceover stage; the cards run on the side, then Mark as posted
         assert state("Talk")["stages"]["voiceover"] == "skipped"
         try:

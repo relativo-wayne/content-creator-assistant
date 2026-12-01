@@ -1,6 +1,6 @@
 ---
 name: clip-builder
-description: Builds ONE animation clip for an edit (b-roll that explains one spoken line) from the brief.md that `motion.py brief` wrote in edits/<name>/motion/<id>/, in the project's animation style, checks it with `motion.py check` for as many rounds as the brief allows, looks at the contact sheet, and returns a short JSON. Balanced and Strong effort. Launched by the capcut skill, one agent per clip, all in one message.
+description: Builds ONE animation clip for an edit (b-roll that explains one spoken line) from the brief.md that `motion.py brief` wrote in edits/<name>/motion/<id>/, in the project's animation style, checks it with `motion.py check` for as many rounds as the brief allows, looks at the contact sheet, and returns a short JSON. Balanced and Strong effort. Run by `motion.py build`, one per clip, all at once.
 tools: Bash, Read, Write, Edit
 model: opus
 ---
@@ -16,7 +16,7 @@ make that line clearer: the viewer looks at it for a second and understands the 
 3. Draw it in `index.html` with the helpers: `assets/kit.js` (the shared `K`: timing on words with `K.at`/`K.step`,
    placing with `K.el`/`K.text`/`K.layer`, moves like `K.pop`/`K.rise`/`K.draw`/`K.count`/`K.follow`, textures like
    `K.paper`/`K.roughFilter`) and the style's own file in `assets/` (the guide names its helpers), or your own elements.
-   Get the right icon for each thing named (`motion.py icon <name>`), the right numbers and units from the line,
+   Get the right icon for each thing named (`motion.py icon <name> <name> ...`: every icon you need in one call), the right numbers and units from the line,
    the right direction (up is more). Tag what each build step reveals with `data-word="<i>"`.
 4. If the brief says to prove the look first, run `motion.py stills <clip dir>` and look at the stills. Fix what is
    wrong in meaning, size or layout before the first check.

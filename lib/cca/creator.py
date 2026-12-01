@@ -46,6 +46,7 @@ for p in (HERE, ROOT / "skills" / "capcut" / "scripts", ROOT / "skills" / "motio
     sys.path.insert(0, str(p))
 import capcut  # noqa: E402
 import recipes  # noqa: E402
+import claudecmd  # noqa: E402
 
 TRANSCRIBE = ROOT / "skills" / "cut" / "scripts" / "transcribe.py"
 VIDEO_EXT = (".mp4", ".mov", ".m4v", ".mkv", ".webm", ".avi")
@@ -298,12 +299,12 @@ def write_brief(cid, handle, base, m, sheet_files):
 
 
 def command(cid):
-    exe = os.environ.get("CCA_CLAUDE")
-    base = json.loads(exe) if exe and exe.startswith("[") else [exe or shutil.which("claude") or "claude"]
+    base = claudecmd.base()
     d = folder(cid).resolve()   # the long form of the path (a WAYNER~1 short name gets a Write refused)
     text = (f"Read brief.md in {d.as_posix()} and the contact sheets it lists, then write answer.json "
             "there as it says. JSON only, no other files.")
-    return base + ["-p", "--model", os.environ.get("CCA_TASK_MODEL", "sonnet"), "--permission-mode", "acceptEdits",
+    return base + ["-p", "--model", os.environ.get("CCA_TASK_MODEL", "sonnet"), *claudecmd.LEAN,
+                   "--disable-slash-commands", "--permission-mode", "acceptEdits",
                    "--add-dir", str(d), "--allowedTools", "Read,Write",
                    "--disallowedTools", "AskUserQuestion,Bash,PowerShell,WebFetch,WebSearch,Task,Agent",
                    "--output-format", "json", text]

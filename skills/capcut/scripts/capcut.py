@@ -10,11 +10,27 @@ and sounds, every one an ordinary editable CapCut layer. CapCut must be closed w
     python3 capcut.py new "<name>" <file|folder>... [--aspect 9:16|16:9]   a new project with these clips and photos
                                                  in its media panel, listed in CapCut, made without opening CapCut
                                                  (newproject.py)
-    python3 capcut.py sheets <out_dir> <file|folder>... [--step S]   contact sheets, one frame every S s (10), true shape
-    python3 capcut.py footage <project> <edit_dir>   no take: every video in the project, in the order it was shot,
-                                                 as <edit_dir>/footage.json (path, shot, duration, width, height)
-    python3 capcut.py assemble <edit_dir>         selects.json (picked moments in story order) -> decisions.json, and
-                                                 words.json from transcripts/<clip stem>.json for the clips that talk
+    python3 capcut.py sheets <out_dir> <file|folder>... [--step S]   contact sheets, one frame every S s (10), true
+                                                 shape; prints one line, lists them in <out_dir>/sheets.txt
+    python3 capcut.py footage <project> <edit_dir> [--no-transcribe] [--no-scout] [--batch N]
+                                                 no take: everything the plan needs from the project's videos, in
+                                                 one command (several minutes: run it in the background):
+                                                 footage.json (every video still on disk, oldest shot first),
+                                                 transcripts/ (every clip with sound, one model load; <stem>.txt to
+                                                 read) and speech.md (who says what in which clip), contact sheets
+                                                 every 3 s in footage/, the scout batches (scout/batch-N.md, N clips
+                                                 each, 15) and the footage-scout helpers, all at once, merged into
+                                                 scouts.json and scouts.md (one line a moment, numbered m1, m2...).
+                                                 The brief the scouts get: scout-brief.md, else the job's notes.
+    python3 capcut.py scout <edit_dir>               the footage-scout helpers again, only for batches with no answer
+    python3 capcut.py broll <edit_dir> <file|folder>...   b-roll for a talking-head cut: contact sheets of the
+                                                 videos (photos go in as they are) and the broll-scout helper on
+                                                 paper-edit.md -> broll-picks.json
+    python3 capcut.py assemble <edit_dir>         selects.json (picked moments in story order: {"m": 12} takes
+                                                 scouts.json's m12, "from"/"to" beside it override) -> decisions.json,
+                                                 words.json (speech inside the picks, on the cut's clock; clips that
+                                                 are only noise left out) and cut.md (each moment's cut time, clip,
+                                                 what it shows and says). A pick past its clip's end moves back inside.
     python3 capcut.py voiceover <project> <edit_dir> [--script F]   the voiceover the user recorded and trimmed in the
                                                  project, as one file (<edit_dir>/vo/voiceover.wav) and its words
                                                  (words.json): the clock every shot and cue of the edit is built on
@@ -204,6 +220,27 @@ def recipes_mod():
     return recipes
 
 
+def fanout_mod():
+    sys.path.insert(0, str(HERE.parents[2] / "lib" / "cca"))
+    import fanout
+    return fanout
+
+
+def transcribe_mod():
+    sys.path.insert(0, str(HERE.parents[1] / "cut" / "scripts"))
+    import transcribe
+    return transcribe
+
+
+def job_notes(ed):
+    """The user's notes on the job that made this edit folder ("" when there is none)."""
+    try:
+        jid = load(Path(ed) / "job" / "job-id.json")["id"]
+        return load(app_home() / "jobs" / f"{jid}.json").get("notes") or ""
+    except (OSError, ValueError, KeyError):
+        return ""
+
+
 def recipe_of(ed, plan=None):
     """The recipe an edit was made with: capcut.json's "recipe", else the job that made the edit folder, else None."""
     if plan and plan.get("recipe"):
@@ -323,27 +360,40 @@ def copy_project(name):
     return dst_name
 
 
+def sheet_tag(path):
+    return re.sub(r"[^\w-]", "_", Path(path).stem)
+
+
 def sheets(out_dir, sources, step=10, cols=8, rows=6, long=240):
+    """Contact sheets of every video in sources, the frames made several at a time. Writes <out_dir>/sheets.txt
+    (sheet, source file, size, the seconds it covers: one sheet a line) and prints one summary line.
+    Returns [(sheet, source file)]."""
+    from concurrent.futures import ThreadPoolExecutor
     out = Path(out_dir); (out / "frames").mkdir(parents=True, exist_ok=True)
     font = "C\\:/Windows/Fonts/arial.ttf" if os.name == "nt" else "/System/Library/Fonts/Helvetica.ttc"
     files = []
     for s in sources:
         p = Path(s)
         files += sorted(x for x in p.iterdir() if x.suffix.lower() in (".mp4", ".mov", ".m4v")) if p.is_dir() else [p]
-    made = []
+    plan, grab = [], []
     for f in files:
         dur, w, h = probe(f)
         tw, th = (long, int(long * h / w) // 2 * 2) if w >= h else (int(long * w / h) // 2 * 2, long)
-        tag = re.sub(r"[^\w-]", "_", f.stem)
+        tag = sheet_tag(f)
         frames = []
         for t in range(0, max(1, int(dur / 1e6)), step):
             fp = out / "frames" / f"{tag}_{t:05d}.jpg"
             if not fp.exists():
-                subprocess.run(["ffmpeg", "-v", "error", "-ss", str(t), "-i", str(f), "-frames:v", "1", "-vf",
-                                f"scale={tw}:{th},drawtext=fontfile='{font}':text='{t // 60}\\:{t % 60:02d}':x=4:y=4:"
-                                "fontsize=18:fontcolor=yellow:box=1:boxcolor=black@0.7", "-y", str(fp)], check=True)
+                grab.append(["ffmpeg", "-v", "error", "-ss", str(t), "-i", str(f), "-frames:v", "1", "-vf",
+                             f"scale={tw}:{th},drawtext=fontfile='{font}':text='{t // 60}\\:{t % 60:02d}':x=4:y=4:"
+                             "fontsize=18:fontcolor=yellow:box=1:boxcolor=black@0.7", "-y", str(fp)])
             frames.append(fp)
-        per = cols * rows
+        plan.append((f, w, h, tw, th, tag, frames))
+    workers = min(8, os.cpu_count() or 4)
+    with ThreadPoolExecutor(workers) as ex:
+        list(ex.map(lambda a: subprocess.run(a, check=True), grab))
+    per, jobs_, rows_out = cols * rows, [], []
+    for f, w, h, tw, th, tag, frames in plan:
         for i in range(0, len(frames), per):
             part = frames[i:i + per]
             sheet = out / f"sheet_{tag}_{i // per + 1}.jpg"
@@ -351,10 +401,14 @@ def sheets(out_dir, sources, step=10, cols=8, rows=6, long=240):
             layout = "|".join(f"{k % cols * tw}_{k // cols * th}" for k in range(len(part)))
             args += ["-filter_complex", "".join(f"[{k}:v]" for k in range(len(part))) + f"xstack=inputs={len(part)}:layout={layout}:fill=black"
                      if len(part) > 1 else "null", "-y", str(sheet)]
-            subprocess.run(args, check=True)
-            made.append(sheet)
-            print(f"{sheet}  {f.name} {w}x{h}  frames {i * step}-{(i + len(part) - 1) * step}s")
-    return made
+            jobs_.append(args)
+            rows_out.append((sheet, f, f"{sheet.name}\t{Path(f).as_posix()}\t{w}x{h}\tframes {i * step}-{(i + len(part) - 1) * step}s"))
+    with ThreadPoolExecutor(workers) as ex:
+        list(ex.map(lambda a: subprocess.run(a, check=True), jobs_))
+    (out / "sheets.txt").write_text("".join(r[2] + "\n" for r in rows_out), encoding="utf-8")
+    print(f"{len(rows_out)} contact sheets of {len(files)} videos, a frame every {step} s -> {out.as_posix()} "
+          f"(listed in sheets.txt)")
+    return [(r[0], r[1]) for r in rows_out]
 
 
 def shot_time(path):
@@ -372,7 +426,25 @@ def shot_time(path):
     return time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(os.path.getmtime(path)))
 
 
-def footage(name, edit_dir):
+def footage(name, edit_dir, transcribe=True, scout_too=True, size=15, step=3):
+    """Everything the plan needs from a footage-only project: footage.json, the transcripts and speech.md, the
+    contact sheets, the scout batches and the scouts' moments (scouts.json, scouts.md). One summary line each."""
+    code = footage_list(name, edit_dir)
+    if code:
+        return code
+    ed = Path(edit_dir)
+    rows = load(ed / "footage.json")
+    if transcribe:
+        t = transcribe_mod().batch(ed / "transcripts", [r["path"] for r in rows])
+        if t:
+            return t
+        speech_md(ed, rows)
+    sheets(ed / "footage", [r["path"] for r in rows], step=step)
+    batches(ed, rows, size)
+    return scout(ed) if scout_too else 0
+
+
+def footage_list(name, edit_dir):
     """Every video in the project's media panel that is still on disk, oldest shot first, ties by file name."""
     ed = Path(edit_dir); ed.mkdir(parents=True, exist_ok=True)
     rows = []
@@ -389,26 +461,200 @@ def footage(name, edit_dir):
     return 0 if rows else 1
 
 
+def noise_index(ed):
+    """{clip stem: True} for clips whose transcript is only noise (transcripts/index.json)."""
+    idx = load(Path(ed) / "transcripts" / "index.json") if (Path(ed) / "transcripts" / "index.json").exists() else {}
+    return {k: bool(v.get("noise")) for k, v in idx.items()}
+
+
+def speech_md(ed, rows):
+    """speech.md: every clip someone talks in, in shot order, its phrases with their seconds in the clip. What the
+    plan reads instead of the transcripts themselves."""
+    ed = Path(ed)
+    noise = noise_index(ed)
+    out, quiet = ["# Who says what (clip seconds)", ""], []
+    for r in rows:
+        stem = Path(r["path"]).stem
+        tf = ed / "transcripts" / f"{stem}.txt"
+        if noise.get(stem):
+            quiet.append(stem)
+            continue
+        if not tf.exists():
+            continue
+        out += [f"## {stem} ({r['duration']:.1f} s)", tf.read_text(encoding="utf-8").rstrip(), ""]
+    if quiet:
+        out += ["Only noise (wind, crowd, another language), left out of captions: " + ", ".join(quiet), ""]
+    (ed / "speech.md").write_text("\n".join(out), encoding="utf-8")
+    print(f"speech.md: {sum(1 for x in out if x.startswith('## '))} clips with someone talking -> {(ed / 'speech.md').as_posix()}")
+
+
+def scout_brief(ed):
+    p = Path(ed) / "scout-brief.md"
+    return (p.read_text(encoding="utf-8").strip() if p.exists() else "") or job_notes(ed).strip() or "(no brief)"
+
+
+def batches(ed, rows, size=15):
+    """scout/batch-N.md: one footage-scout prompt per batch of about `size` clips, in shot order, each clip with its
+    sheets and transcript named, so a scout never has to look for them."""
+    ed = Path(ed)
+    d = ed / "scout"
+    d.mkdir(parents=True, exist_ok=True)
+    for old in d.glob("batch-*"):   # new batches: the answers to the old ones no longer fit
+        old.unlink()
+    listed = {}
+    sl = ed / "footage" / "sheets.txt"
+    for line in (sl.read_text(encoding="utf-8").splitlines() if sl.exists() else []):
+        sheet, src = line.split("\t")[:2]
+        listed.setdefault(src, []).append(sheet)
+    noise = noise_index(ed)
+    n = max(1, round(len(rows) / size))
+    per = -(-len(rows) // n)
+    brief = scout_brief(ed)
+    for b in range(n):
+        part = rows[b * per:(b + 1) * per]
+        lines = [f"SHEETS = {(ed / 'footage').as_posix()}", f"TRANSCRIPTS = {(ed / 'transcripts').as_posix()}", "",
+                 "CLIPS (this batch, in the order shot: path | seconds | its sheets | its transcript):"]
+        for r in part:
+            p = Path(r["path"]).as_posix()
+            stem = Path(r["path"]).stem
+            tf = ed / "transcripts" / f"{stem}.txt"
+            talk = "no one talking" if not tf.exists() or noise.get(stem) else f"{stem}.txt"
+            lines.append(f"- {p} | {r['duration']:.1f} | {', '.join(listed.get(p, [])) or 'no sheet'} | {talk}")
+        lines += ["", "BRIEF:", brief]
+        (d / f"batch-{b + 1}.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    print(f"{n} scout batches of about {per} clips -> {d.as_posix()}")
+
+
+def clip_lengths(ed):
+    return {r["path"]: r["duration"] for r in (load(Path(ed) / "footage.json") if (Path(ed) / "footage.json").exists() else [])}
+
+
+def scout(edit_dir):
+    """The footage-scout helpers, all at once, for every batch with no answer yet; then scouts.json and scouts.md
+    from every answer."""
+    ed = Path(edit_dir)
+    d = ed / "scout"
+    files = sorted(d.glob("batch-*.md"), key=lambda p: int(p.stem.split("-")[1]))
+    if not files:
+        sys.exit("ERROR: no scout/batch-N.md: run footage first")
+    fo = fanout_mod()
+    todo = [p for p in files if fo.json_answer((d / f"{p.stem}.answer.txt").read_text(encoding="utf-8")
+                                               if (d / f"{p.stem}.answer.txt").exists() else "") is None]
+    if todo:
+        res = fo.run_all("footage-scout", [{"stem": p.stem, "prompt": p.read_text(encoding="utf-8"), "out_dir": d}
+                                           for p in todo], ed)
+        for r in res:
+            print(f"{r['stem']}: {'done' if r['ok'] else 'FAILED: ' + str(r['error'])[:200]} in {r['minutes']} min")
+    lengths, moments, missing = clip_lengths(ed), [], []
+    for p in files:
+        a = d / f"{p.stem}.answer.txt"
+        got = fo.json_answer(a.read_text(encoding="utf-8")) if a.exists() else None
+        if got is None:
+            missing.append(p.stem)
+            continue
+        for x in got:
+            if not isinstance(x, dict) or not x.get("file"):
+                continue
+            fr, to = float(x.get("from", 0)), float(x.get("to", 0))
+            dur = lengths.get(Path(x["file"]).as_posix())
+            if dur and to > dur:
+                fr, to = max(0.0, fr - (to - dur)), dur
+            moments.append({"m": len(moments) + 1, "file": Path(x["file"]).as_posix(), "from": round(fr, 2),
+                            "to": round(to, 2), "score": x.get("score"), "shows": x.get("shows", ""),
+                            "says": x.get("says", "")})
+    save(ed / "scouts.json", moments)
+    md = ["# The scouts' moments (clip seconds). Pick them in selects.json by number: {\"m\": 12}", "",
+          "m | clip | from-to | score | shows | says"]
+    md += [f"m{x['m']} | {Path(x['file']).stem} | {x['from']:.1f}-{x['to']:.1f} | {x['score']} | {x['shows']} | {x['says']}"
+           for x in moments]
+    (ed / "scouts.md").write_text("\n".join(md) + "\n", encoding="utf-8")
+    top = sum(1 for x in moments if x.get("score") == 3)
+    print(f"{len(moments)} moments ({top} score 3) from {len(files) - len(missing)} of {len(files)} batches -> "
+          f"{(ed / 'scouts.md').as_posix()}" + (f". No answer from {', '.join(missing)}: run scout again" if missing else ""))
+    return 1 if missing else 0
+
+
+def broll(edit_dir, sources):
+    """B-roll for a talking-head cut: sheets of the videos (photos and screenshots go in as they are) and one
+    broll-scout on paper-edit.md -> broll-picks.json."""
+    ed = Path(edit_dir)
+    if not (ed / "paper-edit.md").exists():
+        sys.exit("ERROR: no paper-edit.md: build the cut first")
+    vids, imgs = [], []
+    for s_ in sources:
+        p = Path(s_)
+        for x in (sorted(p.iterdir()) if p.is_dir() else [p]):
+            ext = x.suffix.lower()
+            if ext in (".mp4", ".mov", ".m4v"):
+                vids.append(x)
+            elif ext in (".png", ".jpg", ".jpeg", ".webp"):
+                imgs.append(x)
+    made = sheets(ed / "broll", vids) if vids else []
+    by = {}
+    for sh, src in made:
+        by.setdefault(Path(src).as_posix(), []).append(sh.name)
+    lines = [f"SHEETS = {(ed / 'broll').as_posix()}", "", "FILES (path | its sheets):"]
+    lines += [f"- {v.as_posix()} | {', '.join(by.get(v.as_posix(), []))}" for v in vids]
+    if imgs:
+        lines += ["", "IMAGES (open each directly; second is 0):"] + [f"- {i.as_posix()}" for i in imgs]
+    lines += ["", f"LINES = {(ed / 'paper-edit.md').as_posix()}"]
+    notes = job_notes(ed).strip()
+    if notes:
+        lines += ["", "NOTES:", notes]
+    d = ed / "broll"
+    d.mkdir(parents=True, exist_ok=True)
+    fo = fanout_mod()
+    r = fo.run_all("broll-scout", [{"stem": "scout", "prompt": "\n".join(lines) + "\n", "out_dir": d}], ed)[0]
+    picks = fo.json_answer(r["text"])
+    if picks is None:
+        print(f"FAILED: the b-roll scout gave no picks ({str(r['error'] or r['text'])[:200]}); see {(d / 'scout.log').as_posix()}")
+        return 1
+    save(ed / "broll-picks.json", picks)
+    print(f"{len(picks)} b-roll picks ({sum(1 for p in picks if p.get('known_person'))} with a known person) from "
+          f"{len(vids)} videos and {len(imgs)} images in {r['minutes']} min -> {(ed / 'broll-picks.json').as_posix()}")
+    return 0
+
+
 def assemble(edit_dir):
     """selects.json [{"file", "from", "to"}] in story order -> decisions.json [{"file", "start", "end"}] and words.json:
     each clip's transcript (transcripts/<stem>.json, word timings) inside its range, moved onto the cut's clock."""
     ed = Path(edit_dir)
     sel = load(ed / "selects.json")
-    keeps, words, pos = [], [], 0.0
+    scouted = {x["m"]: x for x in load(ed / "scouts.json")} if (ed / "scouts.json").exists() else {}
+    noise = noise_index(ed)
+    keeps, words, pos, rows, moved, lengths = [], [], 0.0, [], [], {}
     for s in sel:
+        if "m" in s:
+            base = scouted.get(int(str(s["m"]).lstrip("m")))
+            if not base:
+                sys.exit(f"ERROR: no moment m{s['m']} in scouts.json")
+            s = {**base, **{k: v for k, v in s.items() if k != "m"}, "m": base["m"]}
         a, z = float(s["from"]), float(s["to"])
         if z - a < 1 / FPS:
             sys.exit(f"ERROR: a select of {Path(s['file']).name} is empty ({a}-{z})")
+        if s["file"] not in lengths:
+            lengths[s["file"]] = probe(s["file"])[0] / 1e6 - 0.05
+        if z > lengths[s["file"]]:   # a scout's guess past the clip's end: the same length, ending at the end
+            end = lengths[s["file"]]
+            a, z = max(0.0, round(a - (z - end), 2)), round(end, 2)
+            moved.append(Path(s["file"]).stem)
         keeps.append({"file": s["file"], "start": a, "end": z})
         tp = ed / "transcripts" / f"{Path(s['file']).stem}.json"
-        if tp.exists():
+        said = []
+        if tp.exists() and not noise.get(Path(s["file"]).stem):
             for w in load(tp):
                 if w.get("type", "word") == "word" and w["start"] >= a and w["end"] <= z:
                     words.append(dict(w, start=round(w["start"] - a + pos, 3), end=round(w["end"] - a + pos, 3)))
+                    said.append(w["text"])
+        rows.append(f"{int(pos // 60)}:{pos % 60:04.1f} | {z - a:.1f} s | {('m' + str(s['m'])) if s.get('m') else '-'} | "
+                    f"{Path(s['file']).stem} | {s.get('shows', '')} | {' '.join(said)}")
         pos += z - a
     save(ed / "decisions.json", keeps)
     save(ed / "words.json", words)
-    print(f"{len(keeps)} moments, {pos / 60:.1f} min, {len(words)} spoken words -> decisions.json, words.json")
+    (ed / "cut.md").write_text(f"# The cut: {len(keeps)} moments, {pos / 60:.1f} min (cut time | length | moment | "
+                               "clip | shows | says)\n\n" + "\n".join(rows) + "\n", encoding="utf-8")
+    print(f"{len(keeps)} moments, {pos / 60:.1f} min, {len(words)} spoken words -> decisions.json, words.json, cut.md"
+          + (f"; moved back inside their clip's end: {', '.join(moved)}" if moved else ""))
     return 0
 
 
@@ -1145,6 +1391,11 @@ def demo():
 
 
 def main(argv):
+    for stream in (sys.stdout, sys.stderr):   # names like "♬ lo-fi" would stop a cp1252 console mid-list
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, ValueError):
+            pass
     if not argv:
         print(__doc__); return 2
     cmd, rest = argv[0], argv[1:]
@@ -1160,7 +1411,14 @@ def main(argv):
         step = int(rest.pop(rest.index("--step") + 1)) if "--step" in rest else 10
         rest = [x for x in rest if x != "--step"]
         return 0 if sheets(rest[0], rest[1:], step=step) else 1
-    if cmd == "footage": return footage(rest[0], rest[1])
+    if cmd == "footage":
+        size = int(rest.pop(rest.index("--batch") + 1)) if "--batch" in rest else 15
+        flags = {x for x in rest if x.startswith("--")}
+        rest = [x for x in rest if not x.startswith("--")]
+        return footage(rest[0], rest[1], transcribe="--no-transcribe" not in flags, scout_too="--no-scout" not in flags,
+                       size=size)
+    if cmd == "scout": return scout(rest[0])
+    if cmd == "broll": return broll(rest[0], rest[1:])
     if cmd == "assemble": return assemble(rest[0])
     if cmd == "voiceover":
         script = rest.pop(rest.index("--script") + 1) if "--script" in rest else None

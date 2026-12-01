@@ -1,7 +1,7 @@
 ---
 name: clip-reviewer
-description: Reviews ONE finished animation clip at Strong effort, a fresh pair of eyes the builder does not have: reads the clip's contact sheet and stills against its brief and style guide, and returns pass or a short list of fixes. Read-only. Launched by the capcut skill after a Strong clip passes its checks.
-tools: Read, Bash
+description: Reviews ONE finished animation clip at Strong effort, a fresh pair of eyes the builder does not have: reads the clip's contact sheet and stills against its brief and style guide, and returns pass or a short list of fixes. Read-only. Run by `motion.py build` after a Strong clip passes its checks.
+tools: Read, Glob
 model: opus
 ---
 

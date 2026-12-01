@@ -24,11 +24,11 @@ Every key but `main` is optional: leave a layer out and it is not written.
 |---|---|
 | `main` | the take, exactly as `capcut.py media` prints it (the project's media panel). Left out when assembled from footage (`capcut.py assemble`): each `decisions.json` range names its `file` |
 | `aspect` | `"9:16"` or `"16:9"`: the canvas. Left out: the main clip's shape |
-| `fixes` | misheard words, transcript spelling -> caption spelling; `""` drops the word |
+| `fixes` | misheard words, transcript spelling -> caption spelling; `""` drops the word. Applied before cue words are matched: a pop-up, headline or CTA cue is spelled the fixed way. Animations keep the times `motion.py brief` gave them, so fixes never move them |
 | `captions` | 9:16: left out by default (the user generates them in CapCut: Auto captions, Filipino), `true` only when they ask, at the bigger house `captions_tall` size. 16:9: `true` for the defaults, at the house `captions` size. CapCut's own caption type either way |
 | `headline` | on from 0:00 until the cue word `until` (or `end` seconds). Yellow, black outline, top |
 | `popups` | each on its cue `word` (`nth` for a repeat), or at `at` cut seconds (footage with no words), for `hold` s, a white box in the middle. Pop-ups share their own track, so they may overlap the headline |
-| `cta` | from the LAST time its `word` is said to the end, no animation |
+| `cta` | from the LAST time its `word` is said to the end, no animation. A `word` only: it takes no `at` |
 | `broll` | cut-clock `start`/`end`, the source second `from`, muted. Framing below |
 | `motion` | `true` (set by `motion.py finish`) or `{"scale", "y"}`: places every clip in `motion/*/` whose gates passed, at its beat's time, as a card (a `full` beat fills the frame) |
 | `sounds` | a name from `capcut.py sounds` (CapCut's cache) or a file path (`"pop"`: a short pop the script makes). `hook` at 0:00, `popup` on each pop-up, `overlay` on each b-roll or motion entrance (left out: the house `overlay_sound`, "Cut the wind Hew somewhat lower") |

@@ -1,6 +1,6 @@
 ---
 name: clip-builder-fast
-description: Builds ONE animation clip at Fast effort by filling one of the animation style's ready templates (its PROPS JSON) with the line's labels, numbers and icons, then runs `motion.py check` once. Launched by the capcut skill, one agent per clip, all in one message, when the job's effort is Fast.
+description: Builds ONE animation clip at Fast effort by filling one of the animation style's ready templates (its PROPS JSON) with the line's labels, numbers and icons, then runs `motion.py check` once. Run by `motion.py build`, one per clip, all at once, when the job's effort is Fast.
 tools: Bash, Read, Write, Edit
 model: sonnet
 ---
@@ -13,7 +13,7 @@ say one line, and makes that line clearer.
 2. Pick the template that fits the line (the brief lists them; the comment at the top of each says what it is for
    and what its PROPS mean). Its pieces arrive in BUILD order, so give it as many items as the beat has build steps.
 3. Write `props.json` in the clip folder: labels from the line, numbers exactly as said, and each icon by its Lucide
-   name (`"icon": "train-front"`; `motion.py icon <word>` lists the names close to a word): the template command
+   name (`"icon": "train-front"`; `motion.py icon <word> <word> ...` lists the names close to each word, all in one call): the template command
    swaps each name for its drawing. Then run the brief's `motion.py template` command.
 4. Run `motion.py check <clip dir>` once. Fast has one round: if it fails, say why in one line.
 5. Return only: `{"id": "<clip id>", "pass": true|false, "round": 1, "shows": "<one line>", "unsure": "<one line or empty>"}`

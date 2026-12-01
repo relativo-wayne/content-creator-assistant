@@ -29,6 +29,8 @@ py app/server.py demo
 py lib/cca/chatfeed.py demo
 py lib/cca/jobs.py demo
 py lib/cca/runner.py demo
+py lib/cca/fanout.py demo
+py skills/motion/scripts/motion.py demo
 py skills/cut/scripts/cut.py demo
 py skills/cut/scripts/transcribe.py doctor
 ```
@@ -37,8 +39,12 @@ py skills/cut/scripts/transcribe.py doctor
 
 - `skills/capcut/`: the CapCut skill (`capcut.py`: doctor, projects, media, sounds, copy, write, learn, check).
 - `skills/cut/scripts/`: `transcribe.py` (local word-timed transcription) and `cut.py` (prep, build, scriptmap).
-- `agents/`: the b-roll and footage scouts (Sonnet).
+- `agents/`: the b-roll and footage scouts (Sonnet), the animation builders and reviewer. They run through
+  `lib/cca/fanout.py` (all at once, as their own `claude -p`, one summary back), never from the edit session's
+  Agent tool, so a finishing helper never wakes the whole edit session.
 - `app/server.py`, `app/web/index.html`: the local server and its page (Projects, project panel, job page).
 - `lib/cca/jobs.py`: the job queue (steps, wait, done). `lib/cca/runner.py`: runs a job's Claude (`claude -p`),
-  resuming it for each chat message. `lib/cca/chatfeed.py`: the job page's feed and chat, fed by `hooks/hooks.json`.
+  resuming it for each chat message; Learn and Insert voiceover start a fresh, small session instead.
+  `lib/cca/claudecmd.py`: the lean `claude` command every run uses (this plugin only: no other plugins, connectors
+  or account skills). `lib/cca/chatfeed.py`: the job page's feed and chat, fed by `hooks/hooks.json`.
 - App data: `~/.content-creator-assistant` (per-project state, jobs, edit folders, house style, thumbnails, venv).

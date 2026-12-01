@@ -26,6 +26,7 @@ ROOT = HERE.parent.parent
 sys.path.insert(0, str(HERE))
 import chatfeed  # noqa: E402
 import jobs  # noqa: E402
+import claudecmd  # noqa: E402
 
 KINDS = ("voiceover", "post", "card", "facts")
 CARD_NAMES = {"hooks": "the hooks", "youtube": "the YouTube card", "tiktok": "the TikTok caption",
@@ -91,14 +92,13 @@ def prompt(j, kind, card=None):
 
 
 def command(j, text):
-    exe = os.environ.get("CCA_CLAUDE")
-    base = json.loads(exe) if exe and exe.startswith("[") else [exe or shutil.which("claude") or "claude"]
+    base = claudecmd.base()
     roots = {ROOT.as_posix(), str(ROOT)}
     shells = ("Bash", "PowerShell") if os.name == "nt" else ("Bash",)
     allow = [f"{sh}({x} {q}{r}{sep}*)" for sh in shells for x in (py_cmd(), "python3", "python")
              for q in ('"', "") for r in roots for sep in ("/", "\\")]
     allow += ["Read", "Glob", "Grep", "Write", "Edit", "WebSearch", "WebFetch", "Skill"]
-    return base + ["-p", "--model", os.environ.get("CCA_TASK_MODEL", "sonnet"), "--plugin-dir", str(ROOT),
+    return base + ["-p", "--model", os.environ.get("CCA_TASK_MODEL", "sonnet"), "--plugin-dir", str(ROOT), *claudecmd.LEAN,
                    "--permission-mode", "acceptEdits", "--add-dir", str(jobs.home()),
                    "--settings", json.dumps({"permissions": {"allow": allow}}),
                    "--disallowedTools", "AskUserQuestion", "--output-format", "stream-json", "--verbose", text]

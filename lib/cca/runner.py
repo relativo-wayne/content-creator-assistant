@@ -11,6 +11,9 @@ the conversation under the job's session id; every later run resumes it with the
 Claude. A message typed while Claude works reaches it through the hooks (chatfeed.py); one typed after it stopped
 starts the runner again (the server does that). The session's own output goes to job/claude.log.
 
+Learn and Insert voiceover start a fresh session (fresh()): the edit session holds 100-200k tokens that every step
+of theirs would re-read, and they need only the edit folder's files. Chat after that goes to the fresh session.
+
 No question box here: Claude asks in its reply, marks the job waiting (jobs.py wait) and ends its turn; the user's
 answer in the chat box resumes it. Permissions are the user's own plus a narrow allow list (allow_rules): the app's
 own scripts, ffmpeg and ffprobe, and file edits inside the app's data folder. Anything else is refused, never asked.
@@ -24,6 +27,7 @@ import subprocess
 import sys
 import threading
 import time
+import uuid
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -32,6 +36,7 @@ sys.path.insert(0, str(HERE))
 import chatfeed  # noqa: E402
 import recipes  # noqa: E402
 import jobs  # noqa: E402
+import claudecmd  # noqa: E402
 
 BEAT_S = 5
 SKILL = "content-creator-assistant:capcut"
@@ -46,15 +51,10 @@ def script(rel):
 
 
 def allow_rules():
-    """The narrowest allow list the skill needs: the app's own scripts (quoted or not, either slash), ffmpeg,
-    ffprobe, reading anything (footage, b-roll, CapCut's projects) and the subagents and skills it launches."""
-    roots = {ROOT.as_posix(), str(ROOT)}
-    # Windows sessions may run a command through the PowerShell tool instead of Bash, so allow both.
-    shells = ("Bash", "PowerShell") if os.name == "nt" else ("Bash",)
-    own = [f"{sh}({exe} {q}{r}{sep}*)" for sh in shells for exe in (py_cmd(), "python3", "python")
-           for q in ('"', "") for r in roots for sep in ("/", "\\")]
-    tools = [f"{sh}({t} *)" for sh in shells for t in ("ffmpeg", "ffprobe")]
-    return own + tools + ["Read", "Glob", "Grep", "Agent", "Task", "Skill", "TodoWrite", "mcp__ccd_turn__update_plan"]
+    """The narrowest allow list the skill needs: the app's own scripts, ffmpeg, ffprobe, reading anything (footage,
+    b-roll, CapCut's projects) and the subagents and skills it launches."""
+    return claudecmd.allow_rules(["Read", "Glob", "Grep", "Agent", "Task", "Skill", "TodoWrite",
+                                  "mcp__ccd_turn__update_plan"])
 
 
 def first_prompt(j):
@@ -72,8 +72,8 @@ def first_prompt(j):
         f"When you need the user: {J} wait {j['id']} \"<what you need>\", say it in your reply, end your turn.",
         f"When the edit is written and check passed: {J} done {j['id']}, then the hand-over in a few lines.",
         *([f"Animations: the motion skill, style {(j.get('choices') or {}).get('motion_style') or 'explainer-cards'}, "
-           f"effort {(j.get('choices') or {}).get('effort') or 'balanced'}; motion.py is "
-           f"\"{script('skills/motion/scripts/motion.py')}\"."]
+           f"effort {(j.get('choices') or {}).get('effort') or 'balanced'}: read \"{script('skills/motion/SKILL.md')}\" "
+           f"when the plan picks the beats; motion.py is \"{script('skills/motion/scripts/motion.py')}\"."]
           if "motion" in ((j.get("choices") or {}).get("add") or []) else []),
         f"Scripts: capcut.py is \"{script('skills/capcut/scripts/capcut.py')}\", the cut scripts are in "
         f"\"{script('skills/cut/scripts')}\". Run each with {py_cmd()} and its full quoted path, one command per "
@@ -83,11 +83,46 @@ def first_prompt(j):
     ])
 
 
+def stage_prompt(j, msgs):
+    """The first message of a fresh session on a job whose edit is already written (Learn, Insert voiceover): where
+    everything is, then the user's request."""
+    jp = jobs.path(j["id"]).as_posix()
+    ed = Path(j["edit"]).as_posix()
+    J = f'{py_cmd()} "{script("lib/cca/jobs.py")}"'
+    return "\n".join([
+        f"Content Creator Assistant job {j['id']}: project \"{j['project']}\", recipe {j.get('recipe') or 'none'}. "
+        f"The edit is already written into the copy named in {ed}/copy.txt; its plan is {ed}/capcut.json. "
+        f"The job file: {jp}. The edit folder: {ed}.",
+        f"Post each step as you start it: {J} step {j['id']} \"<what you are doing, a few plain words>\".",
+        f"When you need the user: {J} wait {j['id']} \"<what you need>\", say it in your reply, end your turn.",
+        f"Scripts: capcut.py is \"{script('skills/capcut/scripts/capcut.py')}\", recipes.py is "
+        f"\"{script('lib/cca/recipes.py')}\", the cut scripts are in \"{script('skills/cut/scripts')}\". Run each "
+        f"with {py_cmd()} and its full quoted path, one command per Bash call (no cd, no &&, no variables): only "
+        "those, ffmpeg and ffprobe are allowed here.",
+        "There is no question box on this page: never use AskUserQuestion. Everything you write shows in the job "
+        "page's chat, so keep it short and plain.",
+        "A later message asking to change the edit itself: the content-creator-assistant:capcut skill, section "
+        f"\"Chat after the hand-over\", then {J} done {j['id']}.",
+        "",
+        chatfeed.chat_text(j["edit"], msgs),
+    ])
+
+
+def fresh(job_id, mode):
+    """The job's next turn starts a new, small session (mode "learn" or "insert"), unless a runner is on the job
+    right now: then the message reaches the running session as before. Returns True when it will start fresh."""
+    j = jobs.get(job_id)
+    if alive(j):
+        return False
+    j.setdefault("sessions", []).append(j["session"])
+    j["session"], j["started"], j["mode"] = str(uuid.uuid4()), False, mode
+    jobs.save(j)
+    return True
+
+
 def command(j, prompt, resume):
-    exe = os.environ.get("CCA_CLAUDE")
-    base = json.loads(exe) if exe and exe.startswith("[") else [exe or shutil.which("claude") or "claude"]
-    cmd = base + ["-p", "--model", os.environ.get("CCA_MODEL", "opus"),
-                  "--plugin-dir", str(ROOT),
+    cmd = claudecmd.base() + ["-p", "--model", os.environ.get("CCA_MODEL", "opus"),
+                  "--plugin-dir", str(ROOT), *claudecmd.LEAN,
                   "--permission-mode", "acceptEdits",
                   "--add-dir", str(jobs.home()),
                   "--settings", json.dumps({"permissions": {"allow": allow_rules()}}),
@@ -189,7 +224,13 @@ def run(job_id):
         while True:
             j = jobs.get(job_id)
             if not j.get("started"):
-                prompt, resume = first_prompt(j), False
+                if (j.get("mode") or "edit") == "edit":
+                    prompt = first_prompt(j)
+                else:
+                    msgs = chatfeed.unread(j["edit"])
+                    jobs.reopen(job_id)
+                    prompt = stage_prompt(j, msgs)
+                resume = False
                 j["started"] = True
                 if j["state"] == "queued":
                     j["state"] = "working"
@@ -279,6 +320,19 @@ def demo():
         assert '"resume": true' in log and "make the hook shorter" in log
         replies = [x["text"] for x in chatfeed.read_feed(j["edit"]) if x["kind"] == "claude"]
         assert len(replies) == 2 and replies[0].startswith("ok: "), "each turn's reply on the feed, once"
+        first = j["session"]
+        assert fresh(j["id"], "learn")
+        chatfeed.say_user(j["edit"], "Learn from my changes")
+        assert run(j["id"]) == 0
+        j = jobs.get(j["id"])
+        assert j["session"] != first and j["sessions"] == [first] and j["mode"] == "learn"
+        log = (Path(j["edit"]) / "job" / "claude.log").read_text(encoding="utf-8").splitlines()
+        starts = [json.loads(x) for x in log if '"runner": "start"' in x]
+        assert starts[-1]["resume"] is False, "a new session, not the edit's"
+        assert chatfeed.unread(j["edit"], take=False) == []
+        assert "Learn from my changes" in log[-1], "the user's request reached the fresh session"
+        sp = stage_prompt(j, [])
+        assert "copy.txt" in sp and "capcut.json" in sp and "recipes.py" in sp
         assert not post_reply(j, {"result": replies[-1]}), "never twice"
     print("runner demo ok")
     return 0

@@ -41,7 +41,7 @@ Top to bottom:
 - **Recipe**: 4 chips. Picking one fills in everything below.
 - **What's in the project**, detected: "82 s take, 15 screenshots, no voiceover".
 - **Voiceover**: already recorded / record after the edit / none. The recipe sets the default; both orders always stay available.
-- **What to add**: Cut, Pop-ups and headline, B-roll, Animations and music. Pre-ticked from the recipe.
+- **What to add**: Cut, Pop-ups and headline, B-roll, Animations, Music. Pre-ticked from the recipe. Animations are built silent (their entrance sound comes from the house style); Music is the music bed, on its own tick.
 - **Script**: drop or paste, plus "Generate one".
 - **Notes for Claude**.
 - **Write without asking**: on by default. Claude shows the plan in the chat and writes it.

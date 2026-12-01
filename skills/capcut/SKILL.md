@@ -29,7 +29,8 @@ never ask it again:
 - `choices.voiceover`: `"recorded"` (do "Voiceover first"), `"after"` (the user records after the edit: keep 4-8 s
   of quiet, steady shots where it goes and say where in the hand-over) or `"none"`.
 - `choices.add`: the "What to add" ticks: `cut`, `popups` (headline, pop-ups and CTA), `broll`, `motion`
-  (animations and music). Do only what is listed.
+  (animations: built silent, the entrance sound comes from the house style), `music` (a music bed under the video).
+  Do only what is listed: no `music`, no music bed.
 - `choices.motion_style` and `choices.effort`: the project's animation style and how hard to build (the motion
   skill). Only with `motion` in `add`.
 - `choices.broll_from`: the b-roll sources (the project's other media and/or the b-roll folder).

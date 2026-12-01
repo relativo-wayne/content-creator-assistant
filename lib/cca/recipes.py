@@ -37,14 +37,14 @@ from pathlib import Path
 
 DEFAULTS = [
     {"id": "talking-head", "name": "Talking head 9:16", "aspect": "9:16", "media": "take", "voiceover": "none",
-     "add": ["cut", "popups", "broll", "motion"]},
+     "add": ["cut", "popups", "broll", "motion", "music"]},
     {"id": "vo-vlog-wide", "name": "Voiceover vlog 16:9", "aspect": "16:9", "media": "all", "voiceover": "after",
-     "add": ["cut", "popups", "motion"],
+     "add": ["cut", "popups", "motion", "music"],
      # the user's Japan vlogs: small animations inside the safe zone, their travel music at 11%, the soft pop
      "overrides": {"motion_wide": {"scale": 0.30, "x": 0.0, "y": 0.35},
                    "music_wide": {"name": "Travel Vlog Chill", "volume": 0.11}, "overlay_sound": "capcut-pop"}},
     {"id": "vo-vlog-tall", "name": "Voiceover vlog 9:16", "aspect": "9:16", "media": "all", "voiceover": "recorded",
-     "add": ["cut", "popups", "motion"]},
+     "add": ["cut", "popups", "motion", "music"]},
     {"id": "free-form", "name": "Free-form", "aspect": "9:16", "media": "take", "voiceover": "none", "add": ["cut"]},
 ]
 ATOMIC = ("font", "cta_sound", "music", "music_tall", "music_wide")   # change as one value, never field by field
@@ -150,6 +150,16 @@ def seed():
             cur["overrides"] = diff(sh, cur.pop("style"))
             _write(p, cur)
             did.append(f"layered {r['id']}")
+    for p in folder().glob("*.json"):
+        # music used to ride on the animations tick ("Animations and music"): it is its own tick now, so a recipe
+        # that had animations keeps its music
+        cur = _read(p, None)
+        if isinstance(cur, dict) and isinstance(cur.get("add"), list) and cur.get("add_version", 1) < 2:
+            if "motion" in cur["add"] and "music" not in cur["add"]:
+                cur["add"].insert(cur["add"].index("motion") + 1, "music")
+            cur["add_version"] = 2
+            _write(p, cur)
+            did.append(f"music tick {p.stem}")
     return did
 
 

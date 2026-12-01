@@ -20,7 +20,7 @@ POST /api/jobs (Edit in CapCut), /api/job/<id>/chat, /api/job/<id>/done, /api/jo
 /api/creator {"handle", "base", "paths"?, "folder"?, "links"?} (New recipe from @creator),
 /api/job/<id>/post {"card"?} (all cards, or Write again on one), /api/job/<id>/facts, /api/job/<id>/posted,
 /api/settings, /api/new (New from clips: make the CapCut project, then the edit job), /api/upload?project=&file=
-(one dropped file, the raw bytes, saved into the clips folder); GET /api/capcut-open.
+(one dropped file, the raw bytes, saved into the clips folder); GET /api/capcut-open, GET /api/motion?text= (the animation styles before there is a project).
 """
 import json
 import os
@@ -55,7 +55,7 @@ import post  # noqa: E402
 
 VERSION = "0.1.0"
 STAGES = jobs.STAGES
-ADDS = ["cut", "popups", "broll", "motion"]
+ADDS = ["cut", "popups", "broll", "motion", "music"]
 
 
 def recipe_rows():
@@ -288,11 +288,16 @@ def motion_info(name, script=""):
     st = state(name)
     ed = jobs.edit_dir(name)
     text = motion.text_of(ed) if ed.exists() else ""
+    return motion_choices((text + " " + (script or "")).strip()) | {"locked": st.get("motion_style"),
+                                                                     "effort": st.get("motion_effort")}
+
+
+def motion_choices(text=""):
+    """The animation styles and efforts with no project yet (New from clips): suggestions from the notes, if any."""
     return {"styles": motion.styles_view(), "efforts": {k: {"name": v["name"], "model": v["model"], "rounds": v["rounds"],
                                                            "how": v["how"]} for k, v in motion.EFFORTS.items()},
             "default_style": motion.DEFAULT_STYLE, "default_effort": motion.DEFAULT_EFFORT,
-            "locked": st.get("motion_style"), "effort": st.get("motion_effort"),
-            "suggest": motion.suggest((text + " " + (script or "")).strip()) if (text or script) else []}
+            "locked": None, "effort": None, "suggest": motion.suggest(text) if text else []}
 
 
 def motion_view(j):
@@ -613,6 +618,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.js(overview())
             if path == "/api/settings":
                 return self.js(settings() | {"clips_folder": str(clips_folder())})
+            if path == "/api/motion":
+                return self.js(motion_choices((parse_qs(urlparse(self.path).query).get("text") or [""])[0][:4000]))
             if path == "/api/capcut-open":
                 return self.js({"open": capcut.capcut_running()})
             if path.startswith("/api/project/"):
@@ -711,7 +718,9 @@ def demo():
         assert dt["line"] == "82 s take, 1 screenshot, no voiceover" and dt["guess"] == "talking-head", dt
         # Edit in CapCut: a job, the stage bar, the live strip; then Claude waits, then finishes, then a follow-up
         j = start_job({"project": "Talk", "choices": {"go": True}, "script": "Una.\nPangalawa.", "notes": "short"})
-        assert j["recipe"] == "talking-head" and j["choices"]["add"] == ["cut", "popups", "broll", "motion"]
+        assert j["recipe"] == "talking-head" and j["choices"]["add"] == ["cut", "popups", "broll", "motion", "music"]
+        mc = motion_choices("three steps to file your taxes")
+        assert mc["styles"] and mc["locked"] is None and mc["suggest"], mc["suggest"]
         assert j["choices"]["take"] == take.as_posix()
         # animations: the first edit sets the project's style; a later edit keeps it unless the user changes it
         assert j["choices"]["motion_style"] == motion.DEFAULT_STYLE and j["choices"]["effort"] == "balanced"

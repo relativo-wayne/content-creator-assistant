@@ -180,7 +180,7 @@
 <div id="drawer"></div>
 <script>
 const STAGE_NAMES = { edit: "Edit", retouch: "Retouch", learn: "Learn", voiceover: "Voiceover", post: "Post" };
-const ADD_NAMES = { cut: "Cut", popups: "Pop-ups and headline", broll: "B-roll", motion: "Animations and music" };
+const ADD_NAMES = { cut: "Cut", popups: "Pop-ups and headline", broll: "B-roll", motion: "Animations", music: "Music" };
 const VO_NAMES = { recorded: "Already recorded", after: "Record after the edit", none: "None" };
 let data = null, last = "", filter = "all";
 let panel = null;      // {name, info, form}
@@ -415,8 +415,21 @@ const VIDEO_RE = /\.(mp4|mov|m4v|mkv|avi|mts)$/i;
 function openNew() {
   panel = null;
   newp = { name: "", files: [], folder: "", form: { ...recipeDefaults("vo-vlog-tall"), notes: "", go: true },
-           busy: false, err: "", note: "", capcutOpen: false };
+           busy: false, err: "", note: "", capcutOpen: false, motion: null };
   drawNew(); render();
+  api("/api/motion").then(M => {
+    if (!newp) return;
+    newp.motion = M;
+    newMotionDefaults();
+    drawNew();
+  }).catch(() => {});
+}
+function newMotionDefaults() {
+  const M = newp.motion, f = newp.form;
+  if (!M) return;
+  const r = data.recipes.find(x => x.id === f.recipe) || {};
+  f.motion_style = r.motion_style || ((M.suggest || [])[0] || {}).id || M.default_style;
+  f.effort = f.effort || M.default_effort;
 }
 function closeNew() { if (newp && newp.busy) return; newp = null; $("#drawer").innerHTML = ""; render(); }
 function mb(n) { return n >= 1e9 ? (n / 1e9).toFixed(1) + " GB" : n >= 1e6 ? Math.round(n / 1e6) + " MB" : Math.max(1, Math.round(n / 1e3)) + " KB"; }
@@ -447,6 +460,7 @@ function drawNew() {
       <input id="nfolder" ${input} placeholder="C:\\Users\\you\\Videos\\Japan Day 8" value="${esc(newp.folder)}"></div>
     <div class="sec"><div class="k">Recipe</div><div class="chips" style="margin:0">${data.recipes.map(r => `<button class="chip ${f.recipe === r.id ? "on" : ""}" data-nrecipe="${r.id}">${esc(r.name)}</button>`).join("")}</div></div>
     <div class="sec"><div class="k">What to add</div><div class="opts">${Object.entries(ADD_NAMES).map(([k, v]) => `<label><input type="checkbox" name="nadd" value="${k}" ${f.add.includes(k) ? "checked" : ""}> ${v}</label>`).join("")}</div></div>
+    ${f.add.includes("motion") ? (newp.motion ? motionSection(newp.motion, f) : `<div class="sec"><div class="k">Animation style</div><p class="empty">Loading the styles…</p></div>`) : ""}
     <div class="sec"><div class="k">Notes for Claude</div><textarea id="nnotes" rows="3" placeholder="What the video is about, what to open with, a length">${esc(f.notes)}</textarea></div>
     <div class="sec">
       ${newp.capcutOpen ? `<div class="needs" style="margin-bottom:8px"><div class="need"><div><div class="p">CapCut is open</div><div class="meta">Close CapCut so the app can add the project to its list, then carry on.</div></div></div></div>` : ""}
@@ -475,10 +489,16 @@ function addFiles(list) {
 function bindNew() {
   const el = $("#drawer");
   el.querySelector("[data-nclose]").onclick = closeNew;
-  el.querySelectorAll("input, textarea").forEach(x => x.addEventListener("change", readNew));
+  el.querySelectorAll("input, textarea").forEach(x => x.addEventListener("change", () => {
+    const before = newp.form.add.includes("motion");
+    readNew();
+    if (before !== newp.form.add.includes("motion")) drawNew();
+  }));
   el.querySelectorAll("[data-nrecipe]").forEach(b => b.onclick = () => {
-    readNew(); Object.assign(newp.form, recipeDefaults(b.dataset.nrecipe)); drawNew();
+    readNew(); Object.assign(newp.form, recipeDefaults(b.dataset.nrecipe)); newMotionDefaults(); drawNew();
   });
+  el.querySelectorAll("[data-mstyle]").forEach(b => b.onclick = () => { readNew(); newp.form.motion_style = b.dataset.mstyle; drawNew(); });
+  el.querySelectorAll("[data-effort]").forEach(b => b.onclick = () => { readNew(); newp.form.effort = b.dataset.effort; drawNew(); });
   const pick = $("#nfiles");
   el.querySelector("[data-npick]").onclick = e => { e.preventDefault(); readNew(); pick.click(); };
   pick.onchange = () => addFiles([...pick.files]);
@@ -517,7 +537,8 @@ async function makeNew() {
     }
     p.note = "Making the CapCut project…"; drawNew();
     const r = await api("/api/new", { name: p.name, recipe: f.recipe, paths, folder: p.folder.trim(), notes: f.notes,
-      choices: { add: f.add, go: f.go, media: f.media, aspect: f.aspect, voiceover: f.voiceover } });
+      choices: { add: f.add, go: f.go, media: f.media, aspect: f.aspect, voiceover: f.voiceover,
+                 motion_style: f.motion_style, effort: f.effort } });
     if (r.capcut_open) { p.busy = false; p.capcutOpen = true; return drawNew(); }
     newp = null; $("#drawer").innerHTML = ""; last = "";
     location.hash = "#job/" + encodeURIComponent(r.job.id);

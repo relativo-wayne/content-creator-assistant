@@ -1,0 +1,40 @@
+{
+  "description": "Mirrors a job's Claude onto its job page (what it says and does) and brings the page's chat messages to it. Sessions that are not on a job pass straight through.",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "py \"${CLAUDE_PLUGIN_ROOT}/lib/cca/chatfeed.py\" pre 2>/dev/null || python3 \"${CLAUDE_PLUGIN_ROOT}/lib/cca/chatfeed.py\" pre 2>/dev/null || true",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "py \"${CLAUDE_PLUGIN_ROOT}/lib/cca/chatfeed.py\" post 2>/dev/null || python3 \"${CLAUDE_PLUGIN_ROOT}/lib/cca/chatfeed.py\" post 2>/dev/null || true",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "py \"${CLAUDE_PLUGIN_ROOT}/lib/cca/chatfeed.py\" stop 2>/dev/null || python3 \"${CLAUDE_PLUGIN_ROOT}/lib/cca/chatfeed.py\" stop 2>/dev/null || true",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

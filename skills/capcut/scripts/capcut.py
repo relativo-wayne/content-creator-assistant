@@ -22,7 +22,7 @@ and sounds, every one an ordinary editable CapCut layer. CapCut must be closed w
     python3 capcut.py demo                           self-check on a throwaway project
 
 write reads, from <edit_dir> (the project's edit folder):
-    decisions.json   kept source ranges (the cut scripts; TODO phase 2 rewrites them); a range with "file" is from that clip, else the plan's main
+    decisions.json   kept source ranges (skills/cut/scripts/cut.py build, or assemble); a range with "file" is from that clip, else the plan's main
     words.json       the kept words on the cut's clock, for captions and cues (may be empty: no one talks)
     capcut.json      the plan, written after the user approves it (references/plan.md)
     motion/<id>/     passed animation clips, placed as cards (TODO phase 3 rewrites the animation step)
@@ -173,9 +173,52 @@ def app_home():
     return Path(os.environ.get("CCA_HOME") or Path.home() / ".content-creator-assistant")
 
 
-def house():
-    """The user's CapCut house style (capcut.py learn): what they changed by hand last time, so the next write
-    starts there. {} until they have retouched one."""
+CARRY = ("capcut-style.json", "taste.md", "taste.json")   # read once from the earlier editor, then owned here
+
+
+def carry_over():
+    """First run: the house style and taste rules from the earlier editor's data folder (~/.ai-video-editor, or
+    CCA_CARRY_FROM) become this app's own. Never overwrites a file this app already has. Skipped when CCA_HOME is set
+    (a demo or test home) unless CCA_CARRY_FROM names a folder. Returns the names copied."""
+    src = os.environ.get("CCA_CARRY_FROM")
+    if not src:
+        if os.environ.get("CCA_HOME"):
+            return []
+        src = Path.home() / ".ai-video-editor"
+    src, done = Path(src), []
+    for n in CARRY:
+        if (src / n).exists() and not (app_home() / n).exists():
+            app_home().mkdir(parents=True, exist_ok=True)
+            shutil.copy2(src / n, app_home() / n)
+            done.append(n)
+    return done
+
+
+def recipes_mod():
+    sys.path.insert(0, str(HERE.parents[2] / "lib" / "cca"))
+    import recipes
+    return recipes
+
+
+def recipe_of(ed, plan=None):
+    """The recipe an edit was made with: capcut.json's "recipe", else the job that made the edit folder, else None."""
+    if plan and plan.get("recipe"):
+        return plan["recipe"]
+    try:
+        jid = load(Path(ed) / "job" / "job-id.json")["id"]
+        return load(app_home() / "jobs" / f"{jid}.json").get("recipe")
+    except (OSError, ValueError, KeyError):
+        return None
+
+
+def house(recipe=None):
+    """The house style a write starts from: the recipe's own (recipes/<id>.json, learned from its edits), else the
+    shared one (capcut-style.json, carried over from the earlier editor on first run); {} when there is none."""
+    carry_over()
+    if recipe:
+        st = recipes_mod().style(recipe)
+        if st is not None:
+            return st
     p = app_home() / "capcut-style.json"
     return load(p) if p.exists() else {}
 
@@ -215,6 +258,11 @@ def doctor():
     made = load(TEMPLATES)["made_from"]
     print(f"templates  made from draft version {made.get('draft_version')} ({made.get('new_version')})")
     print(f"ffprobe    {'ok' if shutil.which('ffprobe') else 'MISSING (install ffmpeg)'}")
+    got = carry_over()
+    hs = app_home() / "capcut-style.json"
+    print(f"house      {'carried over now: ' + ', '.join(got) if got else ('ok' if hs.exists() else 'none yet (defaults)')}  {hs}")
+    tm = app_home() / "taste.md"
+    print(f"taste      {'ok' if tm.exists() else 'none yet'}  {tm}")
     return 0 if plain else 1
 
 
@@ -500,7 +548,8 @@ def write(name, edit_dir):
     d["tracks"], d["materials"] = [], {k: ([] if isinstance(v, list) else v) for k, v in d["materials"].items()}
     b = Builder(d)
     lib = library_audio()
-    hs = house()
+    recipe = recipe_of(ed, plan)
+    hs = house(recipe)
     vols = hs.get("volumes", {})
     vo = plan.get("voiceover")
     if vo:   # true: the one voiceover.py made
@@ -513,6 +562,7 @@ def write(name, edit_dir):
     _, mw, mh = probe(main)
     tall = plan["aspect"] == "9:16" if plan.get("aspect") in ("9:16", "16:9") else mh > mw
     d["canvas_config"].update(width=1080 if tall else 1920, height=1920 if tall else 1080, ratio="original")
+    shape = "_tall" if tall else "_wide"
     segs, pos = [], 0.0
     for k in keeps:
         f = k.get("file", main)
@@ -545,7 +595,7 @@ def write(name, edit_dir):
         for i, c in enumerate(sorted((ed / "motion").glob("*/gates.json"))):
             g, beat = load(c), load(c.parent / "beat.json")
             if g.get("pass") and Path(g.get("render", "")).exists():
-                mt = {**(hs.get("motion_tall", {}) if tall else {}), **mc}   # 9:16: lower, as the user placed it
+                mt = {**hs.get("motion" + shape, {}), **mc}   # 9:16: lower, as the user placed it
                 sc, sx, sy = safe(mt.get("scale", 0.74), 0.0, mt.get("y", 0.5))
                 over.append(b.video(g["render"], 0, beat["start"], beat["start"] + beat["dur"], sc, sx, sy,
                                     volume=0.0, render_index=30 + i))
@@ -562,10 +612,13 @@ def write(name, edit_dir):
     # 3. text cards, then captions (CapCut's own caption type) around them. Each role's look: the plan's keys, then the
     # house style's (learn), then the defaults here
     font, fx = capcut_font(hs)
-    # a vertical edit takes the house's <role>_tall over <role> (popup_tall: the bigger, higher pop-up on 9:16 only)
-    look = lambda role, p: {**hs.get(role, {}), **(hs.get(role + "_tall", {}) if tall else {}), **p}
+    # each shape has its own learned look: a 9:16 edit takes the house's <role>_tall over <role>, a 16:9 edit its
+    # <role>_wide (learn saves a retouch to the shape it was made on, so one shape never moves the other's cards)
+    look = lambda role, p: {**hs.get(role, {}), **hs.get(role + shape, {}), **p}
 
-    def card(text, L, start, end, n, fill, size, y, scale, outline=None, box=None):
+    written = {}   # the look each role was written with (written.json): learn proposes only what the user changed
+
+    def card(text, L, start, end, n, fill, size, y, scale, outline=None, box=None, role="popup"):
         o = L.get("outline", outline[0] if outline else None)   # False: the user took the outline off
         stroke = (o, L.get("outline_width", outline[1] if outline else 0.08)) if o else None
         fill, box = L.get("color", fill), L.get("box", box)
@@ -581,22 +634,30 @@ def write(name, edit_dir):
             wide = text_width(text, L.get("size", size), sc, fit.get("k", TEXT_K))
             if wide > fit.get("width", FIT_W):
                 sc *= fit.get("width", FIT_W) / wide
+        w = {"color": fill, "size": L.get("size", size), "scale": round(sc, 3), "y": round(L.get("y", y), 3),
+             "bold": bool(L.get("bold", True)), "italic": bool(L.get("italic", False)), "box": box or None,
+             "outline": o or False}
+        if o:
+            w["outline_width"] = round(stroke[1], 3)
+        written.setdefault(role + shape, []).append(w)
         return b.text("text", start, end, c, extra, L.get("y", y), sc, 15000 + n)
 
     cards, pops, cues = [], [], []   # headline and CTA on one track, pop-ups on their own: they may overlap in time
     h = plan.get("headline")
     if h:
         until = word_at(words, h["until"])["start"] if h.get("until") else h.get("end", 3.0)
-        cards.append(card(h["text"], look("headline", h), 0, until, 0, "#ffd400", 39.5, 0.68, 0.35, outline=("#000000", 0.12)))
+        cards.append(card(h["text"], look("headline", h), 0, until, 0, "#ffd400", 39.5, 0.68, 0.35, outline=("#000000", 0.12),
+                          role="headline"))
     for n, p in enumerate(plan.get("popups", []), 1):   # role "label": the price or name under an item card
         st = float(p["at"]) if "at" in p else word_at(words, p["word"], p.get("nth", 1))["start"]   # at: footage with no words
         pops.append(card(p["text"], look(p.get("role", "popup"), p), st, min(st + p.get("hold", 2.5), end_s), n,
-                         "#111111", 12, 0.0, 1.0, box="#ffffff"))
+                         "#111111", 12, 0.0, 1.0, box="#ffffff", role=p.get("role", "popup")))
         cues.append(st)
     cta, cta_at = plan.get("cta"), None
     if cta:
         cta_at = word_at(words, cta["word"], last=True)["start"]
-        cards.append(card(cta["text"], look("cta", cta), cta_at, end_s, 99, "#ffffff", 12, 0.45, 1.0, outline=("#000000", 0.1)))
+        cards.append(card(cta["text"], look("cta", cta), cta_at, end_s, 99, "#ffffff", 12, 0.45, 1.0, outline=("#000000", 0.1),
+                          role="cta"))
     busy = []
     for group in (cards, pops):
         group.sort(key=lambda s: s["target_timerange"]["start"])
@@ -609,8 +670,12 @@ def write(name, edit_dir):
 
     cap = plan.get("captions")
     if cap:   # gaps: only where no card is up; lowercase, punctuation False: as the user types them
-        # a vertical edit takes the house's captions_tall over its captions (bigger text on 9:16 only)
-        L = look("captions", {**(hs.get("captions_tall", {}) if tall else {}), **(cap if isinstance(cap, dict) else {})})
+        L = look("captions", cap if isinstance(cap, dict) else {})   # captions_tall: bigger text on 9:16
+        written["captions" + shape] = [{"color": L.get("color", "#ffffff"), "size": L.get("size", 10),
+                                        "scale": round(L.get("scale", 0.9), 3), "y": round(L.get("y", -0.42), 3),
+                                        "bold": bool(L.get("bold", False)), "italic": bool(L.get("italic", False)),
+                                        "box": None, "outline": False, "lowercase": bool(L.get("lowercase")),
+                                        "punctuation": L.get("punctuation") is not False, "gaps": bool(L.get("gaps"))}]
         say = lambda t: re.sub(r"[^\w\s-]", "", t.lower() if L.get("lowercase") else t) if L.get("punctuation") is False \
             else (t.lower() if L.get("lowercase") else t)
         lines, cs = caption_lines(words), []
@@ -664,8 +729,8 @@ def write(name, edit_dir):
             vsegs = [b.audio(m, 0, min(total, m["duration"]), vv, 7)]
         tracks.append({"type": "audio", "flag": 0, "name": "ai-voiceover", "segments": vsegs})
     mu = plan.get("music")
-    if mu is True:   # the music the user put under their last voiceover edit
-        mu = hs.get("music")
+    if mu is True:   # the music the user kept under their last edit of this shape
+        mu = hs.get("music" + shape) or hs.get("music")
     if mu:
         m = sound_material(mu["name"], lib, ed)
         tracks.append({"type": "audio", "flag": 0, "name": "ai-music",
@@ -688,6 +753,15 @@ def write(name, edit_dir):
     meta = load(pd / "draft_meta_info.json")
     meta.update(tm_duration=total, tm_draft_modified=int(time.time() * 1_000_000))
     save(pd / "draft_meta_info.json", meta)
+    looks = {k: {f: (median([x[f] for x in v if f in x]) if all(isinstance(x.get(f), (int, float)) and not isinstance(x.get(f), bool)
+                                                          for x in v if f in x) else mode([x.get(f) for x in v]))
+                 for f in {f for x in v for f in x}} for k, v in written.items()}
+    save(ed / "written.json", {**looks, "font": font if font.get("path") else None,
+                               "card_hold": plan.get("card_hold", hs.get("card_hold", 2.0)),
+                               "music" + shape: {"name": mu.get("name", ""), "volume": mu.get("volume", 0.11)} if mu else None,
+                               "volumes": {"sfx": sv, **({"main_under_voiceover": under,
+                                                         "voiceover": vo.get("volume", vols.get("voiceover", 1.0))} if vo else {})},
+                               "cta_sound": hs.get("cta_sound")})
     print(f"wrote {name}: {len(segs)} clips, {end_s:.1f}s; " + ", ".join(
         f"{t['name'] or t['type'] + (' captions' if t['flag'] == 1 else '')} {len(t['segments'])}" for t in tracks[1:]))
     return check(name)
@@ -758,10 +832,7 @@ def voiceover(name, edit_dir, script=None):
           f"adelay={int(at * 1000)}|{int(at * 1000)}[s{n}]" for n, (at, src, dur, f) in enumerate(pieces)]
     fc.append("".join(f"[s{n}]" for n in range(len(pieces))) + f"amix=inputs={len(pieces)}:normalize=0[out]")
     subprocess.run(args + ["-filter_complex", ";".join(fc), "-map", "[out]", "-ac", "2", "-c:a", "pcm_s16le", str(out)], check=True)
-    # TODO phase 2: the transcriber is rewritten with the cut scripts; until then this step stops here.
     tr = HERE.parent.parent / "cut" / "scripts" / "transcribe.py"
-    if not tr.exists():
-        sys.exit(f"voiceover: {out} written; transcribing it needs the cut scripts (phase 2)")
     subprocess.run([sys.executable, str(tr), str(out), str(ed / "vo" / "words.json")] + (["--script", script] if script else []),
                    check=True, stdout=subprocess.DEVNULL)
     words = [w for w in load(ed / "vo" / "words.json") if w.get("type", "word") == "word"]
@@ -827,7 +898,12 @@ def learn(name, edit_dir):
             gone.append(p["text"].replace("\n", " "))
         else:
             roles[p.get("role") or ("label" if round(float(p.get("at", -1)), 1) in card_at else "popup")].append(x)
-    h, found = house(), []
+    recipe = recipe_of(ed, plan)
+    h, found = house(recipe), []
+    before = json.loads(json.dumps(h))
+    cv = d.get("canvas_config") or {}
+    shape = "_tall" if cv.get("height", 0) > cv.get("width", 0) else "_wide"   # each shape learns its own look
+    found.append("from a " + ("9:16 (vertical)" if shape == "_tall" else "16:9 (horizontal)") + " edit: saved for that shape only")
     fonts = [x["st"].get("font", {}) for x in texts if x["st"].get("font", {}).get("path")]
     if fonts:
         f = mode([(x.get("id", ""), x["path"]) for x in fonts])
@@ -836,8 +912,8 @@ def learn(name, edit_dir):
         found.append(f"font: {title or Path(f[1]).name}")
     for role, xs in roles.items():
         if xs:
-            h[role] = look_of(xs)
-            found.append(f"{role}: " + ", ".join(f"{k} {v}" for k, v in sorted(h[role].items())))
+            h[role + shape] = look_of(xs)
+            found.append(f"{role + shape}: " + ", ".join(f"{k} {v}" for k, v in sorted(h[role + shape].items())))
     subs = [x for x in texts if x["type"] == "subtitle"]
     if subs:
         other = [x["at"] for x in texts if x["type"] != "subtitle"]
@@ -845,8 +921,8 @@ def learn(name, edit_dir):
         c.update(lowercase=all(x["text"] == x["text"].lower() for x in subs),
                  punctuation=any(re.search(r"[^\w\s-]", x["text"]) for x in subs),
                  gaps=not any(s["at"][0] < z - 0.25 and s["at"][1] > a + 0.25 for s in subs for a, z in other))   # a hand-placed edge
-        h["captions"] = c
-        found.append("captions: " + ", ".join(f"{k} {v}" for k, v in sorted(c.items())))
+        h["captions" + shape] = c
+        found.append(f"captions{shape}: " + ", ".join(f"{k} {v}" for k, v in sorted(c.items())))
     vols = h.setdefault("volumes", {})
     main = next((t for t in d["tracks"] if t["type"] == "video"), None)
     if main and main["segments"] and any(n == "ai-voiceover" or "voiceover" in Path(m.get("path", "")).stem for n, m, _ in auds):
@@ -857,7 +933,7 @@ def learn(name, edit_dir):
         elif n in ("ai-sfx", "ai-pops"):
             vols["sfx"] = round(s.get("volume", 1.0), 3)
         elif m.get("type") == "music" and s["target_timerange"]["duration"] >= 0.5 * d["duration"]:
-            h["music"] = {"name": m.get("name", ""), "volume": round(s.get("volume", 1.0), 3)}
+            h["music" + shape] = {"name": m.get("name", ""), "volume": round(s.get("volume", 1.0), 3)}
             found.append(f"music: {m.get('name')} at {s.get('volume', 1.0):.3f}")
         elif m.get("type") == "sound" and roles["cta"] and abs(s["target_timerange"]["start"] / 1e6 - roles["cta"][0]["at"][0]) < 0.15:
             h["cta_sound"] = {"name": m.get("name", ""), "volume": round(s.get("volume", 1.0), 3)}
@@ -870,11 +946,38 @@ def learn(name, edit_dir):
         h["card_hold"] = round(median(held), 2)
         found.append(f"item cards up for {h['card_hold']}s")
     h["learned_from"] = (h.get("learned_from", []) + [name])[-10:]
-    p = app_home() / "capcut-style.json"
-    p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(json.dumps(h, indent=1, ensure_ascii=False), encoding="utf-8")
+    # nothing is saved here: each change is a proposal the user places on the job page (every video, some recipes,
+    # or skip). learn.json in the edit folder holds them (recipes.py).
+    rec = recipes_mod()
+    wr = load(ed / "written.json") if (ed / "written.json").exists() else None
+    if wr is not None:   # only what the user changed by hand, against what this app wrote
+        def same(a, b):
+            if isinstance(a, (int, float)) and isinstance(b, (int, float)) and not isinstance(a, bool):
+                return abs(a - b) <= 0.005 + 0.02 * abs(b)
+            if isinstance(a, dict) and isinstance(b, dict):
+                return a.get("path", a.get("name")) == b.get("path", b.get("name")) and                     same(a.get("volume", 0), b.get("volume", 0))
+            return a == b
+        after = json.loads(json.dumps(before))
+        for k, v in h.items():
+            if k == "learned_from":
+                continue
+            w = wr.get(k)
+            if isinstance(v, dict) and k not in rec.ATOMIC:
+                ch = {f: x for f, x in v.items() if not same(x, (w or {}).get(f))}
+                if ch:
+                    after[k] = {**(after.get(k) or {}), **ch}
+            elif w is not None and not same(v, w):
+                after[k] = v
+    else:
+        after = h
+    props = rec.propose_style(ed, recipe if recipe and rec.get(recipe) else None, name, before, after, was=wr)
+    p = ed / "learn.json"
     for f in found:
-        print("learned", f)
+        print("found", f)
+    for x in props:
+        print(f"proposal {x['n']}: {x['label']}")
+    if not props:
+        print("no style changes: the edit matches its recipe")
     for g in gone:
         print("removed", g)
     for t in d["tracks"]:   # an unnamed video track besides the cut: images or clips the user laid on by hand
@@ -887,7 +990,7 @@ def learn(name, edit_dir):
         if not n and (m.get("type") != "music" or s["target_timerange"]["duration"] < 0.5 * d["duration"]) \
                 and not (roles["cta"] and abs(s["target_timerange"]["start"] / 1e6 - roles["cta"][0]["at"][0]) < 0.15):
             print(f"added by hand: {m.get('name')} at {rng(s)[0]:.1f}s")
-    print(f"-> {p}")
+    print(f"-> {p} (the user decides each one on the job page)")
     return 0
 
 
@@ -916,6 +1019,16 @@ def demo():
         save(pd / "draft_meta_info.json", {"draft_name": "Take", "draft_materials": [{"type": 0, "value": [
             {"file_Path": take.as_posix(), "id": "m1", "metetype": "video", "duration": 6000000}]}]})
         save(t / "drafts" / "root_meta_info.json", {"all_draft_store": [{"draft_name": "Take", "draft_fold_path": pd.as_posix()}]})
+        old = t / "old"
+        old.mkdir()
+        save(old / "capcut-style.json", {"card_hold": 9})
+        (old / "taste.md").write_text("# taste", encoding="utf-8")
+        os.environ["CCA_CARRY_FROM"] = str(old)
+        assert sorted(carry_over()) == ["capcut-style.json", "taste.md"] and carry_over() == [], "once, never over"
+        assert house()["card_hold"] == 9
+        os.environ.pop("CCA_CARRY_FROM")
+        (t / "home" / "capcut-style.json").unlink()   # the rest of the demo starts from the defaults
+        assert carry_over() == [] and house() == {}, "a test home never reaches the real old folder"
         assert copy_project("Take") == "Take - AI edit"
         try:
             write("Take", t)
@@ -991,10 +1104,23 @@ def demo():
         for f in timeline_files(dp):
             if f.exists():
                 save(f, d)
+        save(fe / "capcut.json", {**load(fe / "capcut.json"), "recipe": "vo-vlog-wide"})
         assert learn("Take - AI edit", fe) == 0
-        hs = load(t / "home" / "capcut-style.json")
-        assert hs["label"]["size"] == 5 and hs["label"]["color"] == "#f0ff00" and hs["label"]["box"] is None, hs
-        assert hs["captions"]["italic"] and hs["captions"]["lowercase"] and hs["volumes"]["main_under_voiceover"] == 0.0, hs
+        rec = recipes_mod()
+        props = rec.proposals(fe)["items"]
+        assert props and all(x["suggest"] == ["vo-vlog-wide"] for x in props), props
+        assert "label_wide" not in rec.style("vo-vlog-wide"), "nothing saved before the user decides"
+        assert any(x["key"] == "label_wide" and x["field"] == "size" and x["new"] == 5 for x in props)
+        assert not any(x["key"] in ("label", "captions", "label_tall") for x in props), "a 16:9 retouch stays 16:9"
+        for x in props:   # the user: everything to this recipe only
+            rec.decide(fe, x["n"], ["vo-vlog-wide"])
+        hs = rec.style("vo-vlog-wide")
+        assert hs["label_wide"]["size"] == 5 and hs["label_wide"]["color"] == "#f0ff00" and hs["label_wide"]["box"] is None, hs
+        assert hs["captions_wide"]["italic"] and hs["captions_wide"]["lowercase"], hs
+        assert not any(x["key"] == "volumes" for x in props), "volumes the user left alone are not proposed"
+        assert not any(x.get("old") == x.get("new") for x in props), props
+        assert "label_wide" not in rec.style("talking-head"), "a recipe learns alone"
+        assert any("Price label (16:9)" in x["change"] for x in rec.history("vo-vlog-wide"))
         assert write("Take - AI edit", fe) == 0
         d = load(dp / "draft_content.json")
         lab = next(x for x in d["materials"]["texts"] if "ITEM" in x["content"])

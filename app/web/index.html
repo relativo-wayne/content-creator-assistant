@@ -6,31 +6,40 @@
 <title>Content Creator Assistant</title>
 <style>
   :root {
-    --bg: #f6f6f4; --panel: #ffffff; --ink: #1c1c1a; --muted: #6b6b66; --line: #e4e4df;
-    --accent: #2f6fed; --done: #2f6fed; --doing: #f0a020; --todo: #e4e4df; --skip: #c9c9c3;
+    --bg: #f6f6f4; --panel: #ffffff; --ink: #1c1c1a; --muted: #6b6b66; --line: #e4e4df; --soft: #f0f0ec;
+    --accent: #2f6fed; --done: #2f6fed; --doing: #f0a020; --todo: #e4e4df; --skip: #c9c9c3; --bad: #c0392b; --good: #1f8a4c;
     --radius: 10px;
   }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.45 "Segoe UI", system-ui, sans-serif; }
-  header { display: flex; align-items: center; gap: 28px; padding: 0 28px; height: 56px; background: var(--panel); border-bottom: 1px solid var(--line); }
+  button, input, textarea, select { font: inherit; color: inherit; }
+  header { display: flex; align-items: center; gap: 28px; padding: 0 28px; height: 56px; background: var(--panel); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 5; }
   header .brand { font-weight: 600; font-size: 15px; }
   nav a { color: var(--muted); text-decoration: none; padding: 17px 2px; margin-right: 20px; border-bottom: 2px solid transparent; }
   nav a.on { color: var(--ink); border-bottom-color: var(--ink); }
   main { max-width: 1240px; margin: 0 auto; padding: 24px 28px 60px; }
+  main.wide { max-width: none; }
   h2 { font-size: 15px; font-weight: 600; margin: 28px 0 12px; }
+  h3 { font-size: 13px; font-weight: 600; margin: 0 0 8px; }
+  a { color: var(--accent); }
   .empty { color: var(--muted); }
-  .live { display: none; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 14px; }
+  .live { display: flex; gap: 8px; align-items: center; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 14px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--doing); flex: none; animation: pulse 1.4s infinite; }
+  @keyframes pulse { 50% { opacity: .35; } }
   .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
-  .chip { border: 1px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 999px; padding: 5px 12px; font: inherit; cursor: pointer; }
+  .chip { border: 1px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 999px; padding: 5px 12px; cursor: pointer; }
   .chip.on { background: var(--ink); border-color: var(--ink); color: #fff; }
   .chip .n { color: var(--muted); margin-left: 4px; }
   .chip.on .n { color: #bbb; }
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 16px; }
   .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; display: flex; flex-direction: column; }
+  .card.proj { cursor: pointer; }
+  .card.proj:hover, .card.sel { border-color: var(--ink); }
   .thumb { position: relative; aspect-ratio: 4 / 3; background: #ececE8; display: flex; align-items: center; justify-content: center; }
   .thumb img { width: 100%; height: 100%; object-fit: contain; }
   .thumb .none { color: var(--muted); font-size: 12px; }
   .tag { position: absolute; top: 8px; left: 8px; background: rgba(28,28,26,.78); color: #fff; font-size: 11px; padding: 2px 7px; border-radius: 4px; }
+  .tag.r { left: auto; right: 8px; background: var(--doing); color: #1c1c1a; }
   .body { padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 4px; }
   .name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .meta { color: var(--muted); font-size: 12px; }
@@ -43,7 +52,83 @@
   .new .title { color: var(--ink); font-weight: 600; }
   .row { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; margin-bottom: 10px; }
   .row .k { color: var(--muted); font-size: 12px; }
+  .needs { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; }
+  .need { background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--doing); border-radius: var(--radius); padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
+  .need .p { font-weight: 600; }
+  .btn { border: 1px solid var(--line); background: var(--panel); border-radius: 8px; padding: 7px 14px; cursor: pointer; }
+  .btn:hover { border-color: var(--ink); }
+  .btn.primary { background: var(--ink); border-color: var(--ink); color: #fff; }
+  .btn.primary:hover { background: #000; }
+  .btn:disabled { opacity: .45; cursor: default; border-color: var(--line); }
+  .btn.small { padding: 4px 10px; font-size: 12px; }
   .foot { color: var(--muted); font-size: 12px; margin-top: 40px; }
+  .err { color: var(--bad); font-size: 12px; min-height: 16px; }
+
+  /* the project panel */
+  .drawer { position: fixed; top: 56px; right: 0; bottom: 0; width: 35%; min-width: 380px; background: var(--panel); border-left: 1px solid var(--line); box-shadow: -8px 0 24px rgba(0,0,0,.06); overflow-y: auto; padding: 20px 22px 28px; z-index: 4; }
+  .drawer .x { float: right; border: none; background: none; font-size: 20px; cursor: pointer; color: var(--muted); }
+  .drawer h2 { margin-top: 0; }
+  .sec { margin: 18px 0 0; }
+  .sec > .k { color: var(--muted); font-size: 12px; margin-bottom: 6px; font-weight: 600; text-transform: uppercase; letter-spacing: .03em; }
+  .opts { display: flex; flex-direction: column; gap: 6px; }
+  .opts label { display: flex; gap: 8px; align-items: center; cursor: pointer; }
+  textarea { width: 100%; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; resize: vertical; background: #fff; }
+  textarea.drop { border-style: dashed; }
+  textarea.over { border-color: var(--accent); background: #f3f7ff; }
+  .toggle { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+  .hint { color: var(--muted); font-size: 12px; }
+
+  /* the job page */
+  .job { display: grid; grid-template-columns: 300px minmax(0, 1fr) 320px; gap: 16px; height: calc(100vh - 56px - 48px); }
+  .job.noscript { grid-template-columns: 300px minmax(0, 1fr); }
+  .col { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); display: flex; flex-direction: column; min-height: 0; }
+  .col .hd { padding: 14px 16px; border-bottom: 1px solid var(--line); }
+  .col .bd { padding: 14px 16px; overflow-y: auto; flex: 1; min-height: 0; }
+  .steps { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 10px; }
+  .steps li { display: flex; gap: 10px; align-items: flex-start; }
+  .steps .ic { width: 18px; height: 18px; border-radius: 50%; flex: none; margin-top: 1px; display: flex; align-items: center; justify-content: center; font-size: 11px; }
+  .steps .ic.ok { background: var(--done); color: #fff; }
+  .steps .ic.now { border: 2px solid var(--doing); }
+  .steps .ic.now::after { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--doing); animation: pulse 1.2s infinite; }
+  .status { font-size: 15px; font-weight: 600; }
+  .status.done { color: var(--good); }
+  .status.wait { color: #a36a00; }
+  .feed { display: flex; flex-direction: column; gap: 8px; }
+  .msg { max-width: 86%; padding: 8px 12px; border-radius: 12px; white-space: pre-wrap; word-wrap: break-word; }
+  .msg.claude { background: var(--soft); align-self: flex-start; }
+  .msg.claude { white-space: normal; }
+  .msg .li { padding-left: 12px; text-indent: -10px; }
+  .msg code { font: 12px Consolas, monospace; background: rgba(0,0,0,.06); padding: 0 3px; border-radius: 3px; }
+  .mdt { border-collapse: collapse; margin: 6px 0; font-size: 13px; }
+  .mdt th, .mdt td { border: 1px solid var(--line); padding: 4px 8px; text-align: left; vertical-align: top; background: #fff; }
+  .mdt th { background: #fafaf8; }
+  .msg.user { background: var(--ink); color: #fff; align-self: flex-end; }
+  .msg.tool { align-self: flex-start; color: var(--muted); font-size: 12px; padding: 0 12px; }
+  .msg.tool::before { content: "› "; }
+  .chatbox { border-top: 1px solid var(--line); padding: 10px; display: flex; gap: 8px; align-items: flex-end; }
+  .chatbox textarea { min-height: 40px; max-height: 160px; }
+  .learn { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); }
+  .learn h3 { margin: 0 0 4px; font-size: 14px; }
+  .lp-item { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin-top: 8px; }
+  .lp-label { font-weight: 600; font-size: 13px; margin-bottom: 6px; }
+  .lp-opts { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12.5px; align-items: center; }
+  .lp-opts label { display: inline-flex; gap: 4px; align-items: center; cursor: pointer; }
+  .lp-opts label.off { opacity: .45; }
+  .lp-all { font-weight: 600; }
+  .lp-or { opacity: .6; }
+  .lp-btns { display: flex; gap: 6px; margin-top: 8px; }
+  .lp-done { margin-top: 10px; font-size: 12.5px; opacity: .75; display: grid; gap: 2px; }
+  .nextrow { display: flex; flex-wrap: wrap; gap: 6px; padding: 12px 16px; border-top: 1px solid var(--line); }
+  .sline { padding: 6px 0; border-bottom: 1px solid var(--soft); display: flex; flex-direction: column; gap: 3px; }
+  .sline .t { white-space: pre-wrap; }
+  .sline.cut .t { text-decoration: line-through; color: var(--muted); }
+  .sline.partly .t { color: #555; }
+  .badges { display: flex; gap: 4px; flex-wrap: wrap; }
+  .badge { font-size: 11px; border-radius: 4px; padding: 1px 6px; background: var(--soft); color: var(--muted); }
+  .badge.pop { background: #fff4d6; color: #7a5600; }
+  .badge.roll { background: #e3edff; color: #1d4fb8; }
+  .badge.cut { background: #fde8e6; color: var(--bad); }
+  .crumbs { margin-bottom: 12px; font-size: 13px; color: var(--muted); }
 </style>
 </head>
 <body>
@@ -56,11 +141,24 @@
   </nav>
 </header>
 <main id="app"></main>
+<div id="drawer"></div>
 <script>
 const STAGE_NAMES = { edit: "Edit", retouch: "Retouch", learn: "Learn", voiceover: "Voiceover", post: "Post" };
+const ADD_NAMES = { cut: "Cut", popups: "Pop-ups and headline", broll: "B-roll", motion: "Animations and music" };
+const VO_NAMES = { recorded: "Already recorded", after: "Record after the edit", none: "None" };
 let data = null, last = "", filter = "all";
+let panel = null;      // {name, info, form}
+let jobData = null, jobLast = "", jobTimer = null, chatDraft = "";
 
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const $ = s => document.querySelector(s);
+
+async function api(path, body) {
+  const r = await fetch(path, body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || "Something went wrong");
+  return j;
+}
 
 function ago(sec) {
   const d = Date.now() / 1000 - sec;
@@ -72,6 +170,8 @@ function ago(sec) {
 }
 
 function stageLine(p) {
+  if (p.job && (p.job.state === "working" || p.job.state === "queued")) return "Claude is editing";
+  if (p.needs_you) return "Needs you: " + p.needs_you.toLowerCase();
   const order = data.stages;
   const doing = order.find(s => p.stages[s] === "doing");
   if (doing) return STAGE_NAMES[doing] + " in progress";
@@ -87,17 +187,21 @@ function matches(p) {
   return p.recipe === filter;
 }
 
+/* ------------------------------------------------------------ Projects */
+
 function card(p) {
   const recipe = data.recipes.find(r => r.id === p.recipe);
   const bar = data.stages.map(s => `<div class="seg ${esc(p.stages[s])}" title="${STAGE_NAMES[s]}: ${esc(p.stages[s])}"></div>`).join("");
   const tag = p.ai_edit ? `<span class="tag" title="${esc(p.ai_edit)}">Has AI edit</span>` : "";
-  return `<div class="card">
-    <div class="thumb">${tag}<img loading="lazy" src="/thumb/${encodeURIComponent(p.name)}" alt="" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'none',textContent:'No preview'}))"></div>
+  const busy = p.job && (p.job.state === "working" || p.job.state === "queued") ? `<span class="tag r">Editing</span>` : "";
+  const sel = panel && panel.name === p.name ? " sel" : "";
+  return `<div class="card proj${sel}" data-project="${esc(p.name)}">
+    <div class="thumb">${tag}${busy}<img loading="lazy" src="/thumb/${encodeURIComponent(p.name)}" alt="" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'none',textContent:'No preview'}))"></div>
     <div class="body">
       <div class="name" title="${esc(p.name)}">${esc(p.name)}</div>
       <div class="meta">Changed ${ago(p.changed)} · ${recipe ? esc(recipe.name) : "No recipe yet"}${p.original_missing ? " · original not found" : ""}</div>
       <div class="bar">${bar}</div>
-      <div class="stage">${stageLine(p)}</div>
+      <div class="stage">${esc(stageLine(p))}</div>
     </div>
   </div>`;
 }
@@ -108,52 +212,360 @@ function projectsPage() {
     .concat(data.recipes.map(r => [r.id, r.name, ps.filter(p => p.recipe === r.id).length]))
     .concat([["unedited", "Not edited yet", ps.filter(p => !p.edited).length], ["needs", "Needs you", ps.filter(p => p.needs_you).length]]);
   const shown = ps.filter(matches);
-  const live = data.live ? `<div class="live" style="display:block">Editing ${esc(data.live.project)} · ${esc(data.live.step)} · <a href="#">Open</a></div>` : "";
-  const needs = data.needs_you.length ? data.needs_you.map(n => `<div class="row">${esc(n.project)} · ${esc(n.action)}</div>`).join("")
+  const live = data.live ? `<div class="live"><span class="dot"></span>Editing ${esc(data.live.project)} · ${esc(data.live.step)} · <a href="#job/${encodeURIComponent(data.live.job)}">Open</a></div>` : "";
+  const needs = data.needs_you.length ? `<div class="needs">${data.needs_you.map(n => `<div class="need">
+      <div><div class="p">${esc(n.project)}</div><div class="meta">${esc(n.action)}</div></div>
+      <div>${n.job ? `<a class="btn primary" style="text-decoration:none;display:inline-block" href="#job/${encodeURIComponent(n.job)}">${esc(n.action)}</a>` : `<button class="btn primary" data-open="${esc(n.project)}">${esc(n.action)}</button>`}</div>
+    </div>`).join("")}</div>`
     : `<div class="empty">Nothing needs you right now.</div>`;
   return `${live}
     <h2>Needs you</h2>${needs}
     <h2>CapCut projects</h2>
     <div class="chips">${chips.map(([id, label, n]) => `<button class="chip ${filter === id ? "on" : ""}" data-filter="${id}">${esc(label)}<span class="n">${n}</span></button>`).join("")}</div>
-    <div class="grid">
+    <div class="grid" style="${panel ? "margin-right:calc(max(35%, 380px) - 28px)" : ""}">
       ${filter === "all" ? `<div class="card new" title="Coming soon"><div class="plus">+</div><div class="title">New from clips</div><div>Drop videos and photos, pick a recipe. Coming soon.</div></div>` : ""}
       ${shown.map(card).join("")}
     </div>
     ${shown.length ? "" : `<p class="empty">No projects here yet.</p>`}`;
 }
 
+/* ------------------------------------------------------------ the project panel */
+
+function recipeDefaults(id) {
+  const r = data.recipes.find(x => x.id === id) || data.recipes[data.recipes.length - 1];
+  return { recipe: r.id, voiceover: r.voiceover, add: [...r.add], media: r.media, aspect: r.aspect };
+}
+
+async function openPanel(name) {
+  panel = { name, info: null, form: null, err: "", busy: false };
+  render();
+  try {
+    const info = await api("/api/project/" + encodeURIComponent(name));
+    if (!panel || panel.name !== name) return;
+    const recipe = info.state.recipe || info.detect.guess || "free-form";
+    const f = recipeDefaults(recipe);
+    if (info.detect.recorded && f.voiceover !== "none") f.voiceover = "recorded";
+    panel.info = info;
+    panel.form = { ...f, script: info.script || "", notes: "", go: true };
+  } catch (e) { panel.err = e.message; }
+  drawPanel();
+}
+
+function closePanel() { panel = null; $("#drawer").innerHTML = ""; render(); }
+
+function drawPanel() {
+  const el = $("#drawer");
+  if (!panel) { el.innerHTML = ""; return; }
+  const i = panel.info, f = panel.form;
+  if (!i) { el.innerHTML = `<div class="drawer"><button class="x" data-close>×</button><h2>${esc(panel.name)}</h2><p class="empty">${esc(panel.err || "Reading the project…")}</p></div>`; bindPanel(); return; }
+  const busy = i.job && (i.job.state === "working" || i.job.state === "queued");
+  const jobLink = i.job ? `<p class="hint">${busy ? "Claude is editing this project." : i.job.state === "waiting" ? "Waiting for you: " + esc(i.job.needs) : "Last edit: " + esc(i.job.state)} <a href="#job/${encodeURIComponent(i.job.id)}">Open the job page</a></p>` : "";
+  const missing = !i.detect.take && f.media === "take" && i.detect.videos !== 1;
+  el.innerHTML = `<div class="drawer">
+    <button class="x" data-close title="Close">×</button>
+    <h2>${esc(i.name)}</h2>
+    ${jobLink}
+    <div class="sec"><div class="k">Recipe</div><div class="chips" style="margin:0">${data.recipes.map(r => `<button class="chip ${f.recipe === r.id ? "on" : ""}" data-recipe="${r.id}">${esc(r.name)}</button>`).join("")}</div></div>
+    <div class="sec"><div class="k">What's in the project</div><div>${esc(i.detect.line)}</div>
+      ${missing ? `<div class="hint">No single take found: Claude will treat every clip as footage.</div>` : ""}</div>
+    <div class="sec"><div class="k">Voiceover</div><div class="opts">${Object.entries(VO_NAMES).map(([k, v]) => `<label><input type="radio" name="vo" value="${k}" ${f.voiceover === k ? "checked" : ""}> ${v}${k === "recorded" && !i.detect.recorded ? ` <span class="hint">(none in the project yet)</span>` : ""}</label>`).join("")}</div></div>
+    <div class="sec"><div class="k">What to add</div><div class="opts">${Object.entries(ADD_NAMES).map(([k, v]) => `<label><input type="checkbox" name="add" value="${k}" ${f.add.includes(k) ? "checked" : ""}> ${v}${k === "motion" ? ` <span class="hint">(music for now; animations come next)</span>` : ""}</label>`).join("")}</div></div>
+    <div class="sec"><div class="k">Script</div>
+      <textarea class="drop" id="script" rows="5" placeholder="Paste the script, or drop a .txt or .md file here (optional)">${esc(f.script)}</textarea>
+      <div class="hint"><a href="#" data-generate title="Script writing stays in the chat with Claude for now">Generate one</a> <span id="genhint"></span></div></div>
+    <div class="sec"><div class="k">Notes for Claude</div><textarea id="notes" rows="3" placeholder="Anything Claude should know: the hook, what to cut, a length">${esc(f.notes)}</textarea></div>
+    <div class="sec toggle"><div><div style="font-weight:600">Write without asking</div><div class="hint">Claude shows the plan in the chat and writes it. Off: it waits for your OK.</div></div>
+      <input type="checkbox" id="go" ${f.go ? "checked" : ""} style="width:18px;height:18px"></div>
+    <div class="sec"><button class="btn primary" id="editbtn" style="width:100%;padding:10px" ${busy || panel.busy || !i.detect.guess ? "disabled" : ""}>${busy ? "Claude is editing…" : panel.busy ? "Starting…" : "Edit in CapCut"}</button>
+      <div class="err">${esc(panel.err)}</div>
+      <div class="hint">Claude writes into a copy, "${esc(i.name)} - AI edit". Your project is never changed. Close CapCut before it writes; Claude asks if it is open.</div></div>
+  </div>`;
+  bindPanel();
+}
+
+function readForm() {
+  const f = panel.form;
+  f.voiceover = (document.querySelector('input[name="vo"]:checked') || {}).value || f.voiceover;
+  f.add = [...document.querySelectorAll('input[name="add"]:checked')].map(x => x.value);
+  f.script = $("#script").value; f.notes = $("#notes").value; f.go = $("#go").checked;
+}
+
+function bindPanel() {
+  const el = $("#drawer");
+  el.querySelectorAll("[data-close]").forEach(b => b.onclick = closePanel);
+  if (!panel || !panel.form) return;
+  el.querySelectorAll("[data-recipe]").forEach(b => b.onclick = () => {
+    readForm();
+    const d = recipeDefaults(b.dataset.recipe);
+    Object.assign(panel.form, d);
+    if (panel.info.detect.recorded && d.voiceover !== "none") panel.form.voiceover = "recorded";
+    drawPanel();
+  });
+  el.querySelectorAll("input, textarea").forEach(x => x.addEventListener("change", readForm));
+  const s = $("#script");
+  s.addEventListener("dragover", e => { e.preventDefault(); s.classList.add("over"); });
+  s.addEventListener("dragleave", () => s.classList.remove("over"));
+  s.addEventListener("drop", e => {
+    e.preventDefault(); s.classList.remove("over");
+    const file = e.dataTransfer.files[0];
+    if (!file) return;
+    file.text().then(t => { s.value = t; readForm(); });
+  });
+  el.querySelector("[data-generate]").onclick = e => { e.preventDefault(); $("#genhint").textContent = "Script writing stays in the chat for now: paste the script here when it is ready."; };
+  $("#editbtn").onclick = async () => {
+    readForm();
+    const f = panel.form;
+    panel.busy = true; panel.err = ""; drawPanel();
+    try {
+      const j = await api("/api/jobs", { project: panel.name, recipe: f.recipe, script: f.script, notes: f.notes,
+        choices: { voiceover: f.voiceover, add: f.add, go: f.go, media: f.media, aspect: f.aspect } });
+      panel = null; $("#drawer").innerHTML = "";
+      location.hash = "#job/" + encodeURIComponent(j.id);
+    } catch (e) { panel.busy = false; panel.err = e.message; drawPanel(); }
+  };
+}
+
+/* ------------------------------------------------------------ the job page */
+
+function jobStatus(j, aiEdit) {
+  if (j.state === "done") return `<div class="status done">Your edit is in CapCut</div><div class="hint">Open “${esc(aiEdit || j.project + " - AI edit")}” in CapCut. Every layer can be changed there.</div>`;
+  if (j.state === "waiting") return `<div class="status wait">Waiting for you</div><div class="hint">${esc(j.needs || "Reply to Claude")}</div>`;
+  if (j.state === "queued") return `<div class="status">Starting Claude…</div>`;
+  const reopened = j.done_once ? "Working on your message" : "Editing";
+  return `<div class="status">${reopened}</div><div class="hint">${esc(j.project)}</div>`;
+}
+
+function waitAction(j) {
+  if (j.state !== "waiting") return "";
+  const n = (j.needs || "").toLowerCase();
+  if (n.includes("close capcut")) return `<button class="btn primary" data-say="CapCut is closed. Carry on.">CapCut is closed</button>`;
+  if (n.includes("approve")) return `<button class="btn primary" data-say="Yes, write it.">Approve the plan</button>`;
+  if (n.includes("learned")) return `<div class="hint">Pick where each change goes, under the steps.</div>`;
+  if (n.includes("stopped")) return `<button class="btn" data-say="Please carry on.">Try again</button>`;
+  return `<div class="hint">Answer in the chat.</div>`;
+}
+
+/* Claude's replies: the little markdown it uses (tables, bold, code, bullets), everything else as text */
+function md(text) {
+  const inline = s => esc(s).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/`([^`]+)`/g, "<code>$1</code>");
+  const out = [], lines = String(text).split("\n");
+  for (let i = 0; i < lines.length; i++) {
+    if (/^\s*\|.*\|\s*$/.test(lines[i])) {
+      const rows = [];
+      while (i < lines.length && /^\s*\|.*\|\s*$/.test(lines[i])) rows.push(lines[i++]);
+      i--;
+      const cells = r => r.trim().slice(1, -1).split("|").map(c => c.trim());
+      const body = rows.filter(r => !/^\s*\|[\s:|-]+\|\s*$/.test(r));
+      out.push(`<table class="mdt">${body.map((r, k) => `<tr>${cells(r).map(c => k === 0 ? `<th>${inline(c)}</th>` : `<td>${inline(c)}</td>`).join("")}</tr>`).join("")}</table>`);
+    } else if (/^\s*[-*] /.test(lines[i])) {
+      out.push(`<div class="li">• ${inline(lines[i].replace(/^\s*[-*] /, ""))}</div>`);
+    } else {
+      out.push(`<div>${inline(lines[i]) || "&nbsp;"}</div>`);
+    }
+  }
+  return out.join("");
+}
+
+/* Learn: each change Claude found waits here; the user sends it to every video, to some recipes, or skips it */
+const learnPick = {};   // n -> Set of targets ("all" or recipe ids), kept across the page's refreshes
+function pickOf(it) {
+  if (!learnPick[it.n]) learnPick[it.n] = new Set(it.suggest || []);
+  return learnPick[it.n];
+}
+function whereName(t, rs) {
+  if (t === "all") return "every video";
+  return (rs.find(r => r.id === t) || { name: t }).name;
+}
+function learnPanel(L) {
+  if (!L || !L.items.length) return "";
+  const rs = L.recipes;
+  const open = L.items.filter(x => !x.done), done = L.items.filter(x => x.done);
+  const row = it => {
+    const pick = pickOf(it), all = pick.has("all");
+    return `<div class="lp-item" data-n="${it.n}">
+      <div class="lp-label">${esc(it.label)}</div>
+      <div class="lp-opts">
+        <label class="lp-all"><input type="checkbox" data-lp="all" ${all ? "checked" : ""}> Every video</label>
+        <span class="lp-or">or only:</span>
+        ${rs.map(r => `<label class="${all ? "off" : ""}"><input type="checkbox" data-lp="${esc(r.id)}" ${all ? "disabled" : ""} ${!all && pick.has(r.id) ? "checked" : ""}> ${esc(r.name)}</label>`).join("")}
+      </div>
+      <div class="lp-btns"><button class="btn small primary" data-lp-apply ${pick.size ? "" : "disabled"}>Apply</button><button class="btn small" data-lp-skip>Skip</button></div>
+    </div>`;
+  };
+  return `<div class="learn">
+    <h3>What I learned from your changes</h3>
+    <div class="hint">${open.length ? `Pick where each change goes. ${L.recipe ? "Ticked: this recipe (" + esc(whereName(L.recipe, rs)) + ")." : ""} “Every video” changes the shared style every recipe starts from.` : "All changes placed."}</div>
+    ${open.map(row).join("")}
+    ${done.length ? `<div class="lp-done">${done.map(it => `<div>✓ ${esc(it.label)} → ${it.applied_to === "skipped" ? "skipped" : it.applied_to.map(t => esc(whereName(t, rs))).join(", ")}</div>`).join("")}</div>` : ""}
+  </div>`;
+}
+function bindLearn() {
+  document.querySelectorAll(".lp-item").forEach(el => {
+    const n = +el.dataset.n, it = jobData.learn.items.find(x => x.n === n), pick = pickOf(it);
+    el.querySelectorAll("[data-lp]").forEach(c => c.onchange = () => {
+      c.checked ? pick.add(c.dataset.lp) : pick.delete(c.dataset.lp);
+      render();
+    });
+    const send = async targets => {
+      try { await api(`/api/job/${encodeURIComponent(jobData.job.id)}/learn`, { n, targets }); } catch (e) { alert(e.message); }
+      jobLast = ""; loadJob(jobData.job.id);
+    };
+    el.querySelector("[data-lp-apply]").onclick = () => send(pick.has("all") ? ["all"] : [...pick]);
+    el.querySelector("[data-lp-skip]").onclick = () => send([]);
+  });
+}
+
+function jobPage(id) {
+  if (!jobData || jobData.job.id !== id) return `<p class="empty">Loading the job…</p>`;
+  const { job: j, feed, script, stages } = jobData;
+  const steps = j.steps.length ? `<ul class="steps">${j.steps.map((s, k) => {
+    const now = !s.done && j.state !== "done" && k === j.steps.length - 1;
+    return `<li><span class="ic ${s.done || j.state === "done" ? "ok" : now ? "now" : ""}">${s.done || j.state === "done" ? "✓" : ""}</span><span>${esc(s.text)}</span></li>`;
+  }).join("")}</ul>` : `<p class="empty">Claude posts its steps here as it works.</p>`;
+  const retouchDone = stages.retouch === "done";
+  const next = `<div class="nextrow">
+    <button class="btn small" data-act="retouched" ${j.done_once && !retouchDone ? "" : "disabled"} title="${retouchDone ? "Done" : "When you have finished fixing things by hand in CapCut"}">${retouchDone ? "Retouching done ✓" : "I'm done retouching"}</button>
+    <button class="btn small" data-act="learn" ${j.done_once && !jobData.running ? "" : "disabled"} title="Claude reads what you changed by hand in the AI edit; you pick where each change goes">${stages.learn === "done" ? "Learn again" : "Learn from my changes"}</button>
+    <button class="btn small" disabled title="Coming in a later version">Voiceover script</button>
+    <button class="btn small" disabled title="Coming in a later version">Insert voiceover</button>
+    <button class="btn small" disabled title="Coming in a later version">Post</button>
+    <button class="btn small" data-act="done" ${j.state === "done" ? "disabled" : ""}>Mark as done</button>
+  </div>`;
+  const msgs = feed.length ? feed.map(m => `<div class="msg ${esc(m.kind)}">${m.kind === "claude" ? md(m.text) : esc(m.text)}</div>`).join("")
+    : `<p class="empty">What Claude does and says shows here.</p>`;
+  const scriptCol = script.length ? `<div class="col"><div class="hd"><h3>Script</h3><div class="hint">Struck through: cut. Tags: what goes on the line.</div></div>
+    <div class="bd">${script.map(s => `<div class="sline ${esc(s.status === "cut" ? "cut" : s.status === "partly" ? "partly" : "")}">
+      <div class="t">${esc(s.text)}</div>
+      <div class="badges">${s.status === "cut" ? `<span class="badge cut">cut</span>` : s.status === "partly" ? `<span class="badge cut">partly cut</span>` : s.status === "not said" ? `<span class="badge">not in the take</span>` : ""}${s.popup ? `<span class="badge pop" title="${esc(s.popup)}">pop-up: ${esc(s.popup.slice(0, 28))}</span>` : ""}${s.broll ? `<span class="badge roll">b-roll</span>` : ""}</div>
+    </div>`).join("")}</div></div>` : "";
+  return `<div class="crumbs"><a href="#projects">Projects</a> › ${esc(j.project)}</div>
+  <div class="job ${script.length ? "" : "noscript"}">
+    <div class="col">
+      <div class="hd">${jobStatus(j, jobData.ai_edit)}<div style="margin-top:10px">${waitAction(j)}</div></div>
+      <div class="bd">${steps}${learnPanel(jobData.learn)}</div>
+      ${next}
+    </div>
+    <div class="col">
+      <div class="hd"><h3>Chat with Claude</h3><div class="hint">${jobData.running ? "Claude is on it. A message reaches it at its next step." : "Type a change or a question: Claude picks it up."}</div></div>
+      <div class="bd" id="feedbox"><div class="feed">${msgs}</div></div>
+      <div class="chatbox"><textarea id="chat" rows="1" placeholder="Message Claude (Enter sends, Shift+Enter for a new line)">${esc(chatDraft)}</textarea><button class="btn primary" id="send">Send</button></div>
+    </div>
+    ${scriptCol}
+  </div>`;
+}
+
+async function loadJob(id) {
+  let text;
+  try { text = await (await fetch("/api/job/" + encodeURIComponent(id))).text(); } catch (e) { return; }
+  if (text === jobLast) return;
+  const fb = $("#feedbox");
+  const atBottom = !fb || fb.scrollHeight - fb.scrollTop - fb.clientHeight < 40;
+  jobLast = text;
+  try { jobData = JSON.parse(text); } catch (e) { return; }
+  if (jobData.error) { $("#app").innerHTML = `<p class="empty">${esc(jobData.error)}</p>`; return; }
+  render();
+  const nb = $("#feedbox");
+  if (nb && atBottom) nb.scrollTop = nb.scrollHeight;
+}
+
+async function sendChat(text) {
+  text = (text || "").trim();
+  if (!text || !jobData) return;
+  chatDraft = "";
+  try { await api(`/api/job/${encodeURIComponent(jobData.job.id)}/chat`, { text }); } catch (e) { alert(e.message); }
+  jobLast = ""; loadJob(jobData.job.id);
+}
+
+function bindJob() {
+  const t = $("#chat");
+  if (!t) return;
+  t.oninput = () => { chatDraft = t.value; };
+  t.onkeydown = e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendChat(t.value); } };
+  $("#send").onclick = () => sendChat(t.value);
+  document.querySelectorAll("[data-say]").forEach(b => b.onclick = () => sendChat(b.dataset.say));
+  bindLearn();
+  document.querySelectorAll("[data-act]").forEach(b => b.onclick = async () => {
+    const j = jobData.job;
+    try {
+      if (b.dataset.act === "done") await api(`/api/job/${encodeURIComponent(j.id)}/done`, {});
+      if (b.dataset.act === "learn") await api(`/api/job/${encodeURIComponent(j.id)}/learn/start`, {});
+      if (b.dataset.act === "retouched") await api(`/api/project/${encodeURIComponent(j.project)}/retouched`, {});
+    } catch (e) { alert(e.message); }
+    jobLast = ""; loadJob(j.id);
+  });
+}
+
+/* ------------------------------------------------------------ Recipes, Settings */
+
 function recipesPage() {
-  return `<h2>Recipes</h2><p class="empty">Recipes learn from your CapCut retouches. Coming soon.</p>
-    ${data.recipes.map(r => `<div class="row">${esc(r.name)}</div>`).join("")}`;
+  return `<h2>Recipes</h2><p class="empty">Each recipe keeps its own house style and taste rules, and learns from its own edits.</p>
+    ${data.recipes.map(r => `<div class="row"><div style="font-weight:600">${esc(r.name)}</div><div class="k">${esc(r.aspect)} · voiceover: ${esc(VO_NAMES[r.voiceover].toLowerCase())} · adds ${r.add.map(a => ADD_NAMES[a].toLowerCase()).join(", ")}</div>
+      ${r.last_change ? `<div class="k">Last change ${esc(r.last_change.at)}: ${esc(r.last_change.change)}${r.last_change.from ? " (from " + esc(r.last_change.from) + ")" : ""}</div>` : ""}</div>`).join("")}`;
 }
 
 function settingsPage() {
+  const s = data.settings || {};
   return `<h2>Settings</h2>
     <div class="row"><div class="k">CapCut drafts folder (found automatically)</div>${esc(data.drafts)}</div>
-    <div class="row"><div class="k">B-roll folder</div>Not set yet</div>`;
+    <div class="row"><div class="k">B-roll folder</div>
+      <div style="display:flex;gap:8px;margin-top:6px"><input id="broll" style="flex:1;border:1px solid var(--line);border-radius:8px;padding:6px 10px" placeholder="C:\\Users\\you\\Videos\\B-roll" value="${esc(s.broll_folder || "")}"><button class="btn" id="savebroll">Save</button></div>
+      <div class="err" id="brollerr"></div></div>`;
 }
 
+/* ------------------------------------------------------------ routing */
+
+function route() { return (location.hash || "#projects").slice(1); }
+
 function render() {
-  const page = (location.hash || "#projects").slice(1);
-  document.querySelectorAll("nav a").forEach(a => a.classList.toggle("on", a.dataset.page === page));
-  const app = document.getElementById("app");
+  const r = route();
+  const page = r.startsWith("job/") ? "job" : r;
+  document.querySelectorAll("nav a").forEach(a => a.classList.toggle("on", a.dataset.page === page || (page === "job" && a.dataset.page === "projects")));
+  const app = $("#app");
+  app.classList.toggle("wide", page === "job");
+  if (page === "job") {
+    const id = decodeURIComponent(r.slice(4));
+    const keep = document.activeElement && document.activeElement.id === "chat";
+    app.innerHTML = jobPage(id);
+    bindJob();
+    if (keep) { const c = $("#chat"); c.focus(); c.setSelectionRange(c.value.length, c.value.length); }
+    return;
+  }
   if (!data) { app.innerHTML = `<p class="empty">Loading your CapCut projects…</p>`; return; }
   app.innerHTML = (page === "recipes" ? recipesPage() : page === "settings" ? settingsPage() : projectsPage())
     + `<div class="foot">Version ${esc(data.version)}</div>`;
   app.querySelectorAll("[data-filter]").forEach(b => b.onclick = () => { filter = b.dataset.filter; render(); });
+  app.querySelectorAll("[data-project]").forEach(c => c.onclick = () => openPanel(c.dataset.project));
+  app.querySelectorAll("[data-open]").forEach(c => c.onclick = () => openPanel(c.dataset.open));
+  const sb = $("#savebroll");
+  if (sb) sb.onclick = async () => {
+    try { await api("/api/settings", { broll_folder: $("#broll").value }); $("#brollerr").textContent = ""; last = ""; load(); }
+    catch (e) { $("#brollerr").textContent = e.message; }
+  };
 }
 
 async function load() {
   let text;
   try { text = await (await fetch("/api/overview")).text(); }
-  catch (e) { document.getElementById("app").innerHTML = `<p class="empty">Could not reach the app's server.</p>`; return; }
+  catch (e) { if (!route().startsWith("job/")) $("#app").innerHTML = `<p class="empty">Could not reach the app's server.</p>`; return; }
   if (text === last) return;
   last = text; data = JSON.parse(text);
-  render();
+  if (!route().startsWith("job/")) render();
 }
-window.addEventListener("hashchange", render);
-render(); load();
-setInterval(load, 15000);
+
+function onRoute() {
+  clearInterval(jobTimer);
+  const r = route();
+  if (r.startsWith("job/")) {
+    if (panel) { panel = null; $("#drawer").innerHTML = ""; }
+    const id = decodeURIComponent(r.slice(4));
+    if (!jobData || jobData.job.id !== id) { jobData = null; jobLast = ""; chatDraft = ""; }
+    render(); loadJob(id);
+    jobTimer = setInterval(() => loadJob(id), 2000);
+  } else { render(); load(); }
+}
+window.addEventListener("hashchange", onRoute);
+onRoute(); if (route().startsWith("job/")) load();
+setInterval(() => { if (!route().startsWith("job/")) load(); }, 5000);
 </script>
 </body>
 </html>

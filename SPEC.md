@@ -2,7 +2,7 @@
 
 A video editing assistant built around CapCut. Claude edits the user's CapCut projects directly. Nothing is rendered in this app: CapCut is where every video is finished and exported.
 
-Status: spec written 2026-12-01. Phase 1 (CapCut bridge and Projects list) built 2026-12-01. Phase 2 (edit job and job page) built 2026-12-01.
+Status: spec written 2026-12-01. Phase 1 (CapCut bridge and Projects list) built 2026-12-01. Phase 2 (edit job and job page) built 2026-12-01, with phase 3's recipes and learning (layered style and taste, Learn with per-change targets). Phase 4 (animations, section 10) designed 2026-12-01, not built.
 
 ## 1. Who it is for and what they make
 
@@ -93,6 +93,7 @@ Not carried over: past edits, the b-roll folder setting, profiles, render preset
 | The cut, the plan, choosing b-roll and animation beats | Opus |
 | Reading footage and b-roll images (scouts) | Sonnet |
 | Hooks, captions, SEO, voiceover script | Sonnet, run as `claude -p --model sonnet` on a small brief file (final cut words, recipe caption rules, 2-3 past captions), never inside the Opus edit session |
+| Building animation clips | By effort (section 10): Fast Sonnet, Balanced Opus (the default), Strong Opus |
 | Checking the written project, inserting voiceover takes, loudness | Scripts, no model |
 
 ## 6. CapCut rules
@@ -131,6 +132,97 @@ Each phase works end to end before the next starts.
 
 1. **CapCut bridge and Projects list.** Copy `capcut.py` (doctor, projects, media, copy, write, check, learn). Server plus Projects screen reading the drafts folder, with thumbnails, filters and the stage bar (stages stored per project). Done when: the page lists every CapCut project with a thumbnail, and `doctor` passes.
 2. **Edit job and job page.** Project panel, job queue, a Claude session that takes the job and runs the capcut skill, steps card, chat feed, script panel, Write without asking, Mark as done, I'm done retouching. Rewrite the cut scripts and scouts here. Done when: a talking-head edit goes from Edit in CapCut to "Your edit is in CapCut" with no question asked, and the card follows every chat follow-up.
-3. **Recipes and learning.** The 4 recipes, house style per recipe, taste rules, Learn from an edit with approve-each changes and a log, carry-over of the old house style and taste. Rewrite animations (motion) here.
-4. **Voiceover and Post.** Both voiceover orders, voiceover script and insert, the Post step on Sonnet with saved cards.
-5. **New from clips** (no CapCut open) and **New recipe from @creator**.
+3. **Recipes and learning.** The 4 recipes, house style per recipe, taste rules, Learn from an edit with approve-each changes and a log, carry-over of the old house style and taste. (Built with phase 2.)
+4. **Animations.** Section 10, in its own build order.
+5. **Voiceover and Post.** Both voiceover orders, voiceover script and insert, the Post step on Sonnet with saved cards.
+6. **New from clips** (no CapCut open) and **New recipe from @creator**.
+
+## 10. Animations
+
+Animations here are b-roll: a 3-14 s visual that explains what the user is saying at that moment, builds up on the spoken words, has no sound of its own (`write` adds CapCut's sounds) and sits over the footage as a card or the full frame. They are not short films: no story arc, character performance, camera grammar, score, voice or subtitles.
+
+### Choices on the edit panel
+
+When **Animations** is ticked, two more choices appear:
+
+- **Animation style**: one per project. The first edit sets it; later edits of the same project show it locked. "Change style" rebuilds every animation of that project in the new one, so a video never mixes styles. Each recipe has a default (all four: Explainer cards). Each style card shows what it suits, an example still, and the time and tokens per clip at the chosen effort.
+- **Effort**:
+
+| Effort | Builder | How | Fix rounds | Time per clip (estimate) | Tokens |
+|---|---|---|---|---|---|
+| Fast | Sonnet | fills a ready template of the style with the line's words, no bespoke drawing | 1 | ~1-3 min | low |
+| **Balanced** (default; what the old clip builder did) | Opus | a bespoke clip from the style guide, stills check before the render | up to 3 | ~5-8 min | high |
+| Strong | Opus | sketches 2-3 visual ideas as stills and keeps the best, then a separate reviewer agent checks the sheet | up to 5 | ~10-15 min | highest |
+
+- **Suggest for this video**: from the script or transcript, Claude ranks the 3 styles that fit best, one line why each ("a route with travel times: Transit map").
+- **Real numbers**: every job records the minutes and tokens each clip took, per style and effort. After a few runs the cards show the user's own averages instead of the estimates.
+
+### The flow inside a job
+
+1. **Pick the beats** (Opus, in the plan): the 2-4 lines that explain something with no shot to show it (a count, a comparison, a route, a process, a trend, a list, a scale, a thought). Never the hook or the CTA. Per recipe: talking head 2-3, vlog 16:9 3-4, vlog 9:16 2-3, free-form none unless asked.
+2. **Visual idea per beat** (in the plan): 2-3 ideas, the chosen one and why, and its build order on the words. The plan table shows it, so the user approves the animations with the rest.
+3. **Build**: one builder agent per clip, all at once, at the chosen effort.
+4. **Prove the look**: 3 stills (first word, middle, end) drawn with the real code and checked before the full render.
+5. **Checks** (every style): it renders; it is not blank; it moves frame to frame; every piece lands on its word; nothing leaves the card or the 9:16 safe zone; the content fills the card and stays centred; every text stays up long enough to read (about letters / 15 + 1.5 s, never under 1.5 s); it does not repeat the style's starter or another clip of the same video. A clip that still fails after the effort's rounds becomes a plain pop-up.
+6. **Write**: `capcut.py write` places each passed clip (`motion/<id>/beat.json` + `gates.json` + the render) on the ai-overlays track at the house `motion` / `motion_tall` spot, as a normal CapCut layer.
+7. **Job page**: "Building animations (2 of 3)" and each clip's contact sheet before the write.
+
+### The brief each builder gets
+
+1. The idea in one sentence, and what the viewer must understand within 1 second.
+2. The line, the line before and after, and when each word lands.
+3. The chosen visual idea and its build order on the words.
+4. The canvas: card or full frame, 9:16 or 16:9, safe zone, the house placement.
+5. The chosen style's guide, and only that one (why styles differ in tokens).
+6. The house rules: accurate to what is said (the right icon, chart or place, never a generic picture), fills the card, centred, readable at phone size.
+7. Continuity across the video: the same palette and one recurring motif in every clip, so the clips read as one set.
+8. The budget: rounds and time from the effort.
+
+### A style is a folder
+
+`skills/motion/styles/<id>/`:
+
+- `style.json`: name, category, what it suits (tags), engine, builder per effort, estimated minutes and tokens, clips per video, needs.
+- `STYLE.md`: the style guide: essence and what it is not, materials, colour rules, type, how things move, signature moves with the kinds of lines each suits, mistakes, the 9:16 and 16:9 card layouts.
+- `templates/`: starters, which Fast fills.
+- `examples/`: stills for the picker.
+
+The pipeline, brief and checks are shared; adding a style is adding a folder.
+
+### Engines and libraries
+
+| Tool | Licence | Use |
+|---|---|---|
+| HyperFrames + GSAP | Apache-2.0 / GSAP standard no-charge licence | the engine for every 2D style (what the old clips used) |
+| three.js | MIT | 3D styles, rendered on the GPU (RTX 4060 laptop, 8 GB) |
+| d3 | ISC | charts and data |
+| Lucide / Tabler icons | ISC / MIT | accurate icons |
+| OFL fonts | OFL | type per style |
+| Natural Earth | public domain | country and region shapes for maps (OpenStreetMap detail only when asked: it needs "© OpenStreetMap contributors" on screen) |
+
+Not used: Remotion (the same job as HyperFrames, in React; free for individuals, but a second toolchain; a style may declare it later if it needs it), AI video or image generation.
+
+### Where the styles come from
+
+Style 1 is the user's own: **Explainer cards** (white card, black ink, orange accents, icons that build up on the words, as in the old Tachikawa route clip). The other styles cover art forms and genres the user picked from a public style library. That library is only a list of which genres exist: every guide, template and name here is written from scratch, from the art form itself and from what a b-roll insert needs. Its style guides, demo code, coined names and notes are not opened for rewording, copied or installed, so nothing in this repo comes from it. Names below are working labels; each style gets its own name in the app.
+
+### The styles
+
+1. **Explainer cards** (the default)
+2. **Painting & illustration** (5): crayon picture book, watercolor, impasto oil, pen & wash sketch, colored-pencil science
+3. **Sketch & board** (7): one-line drawing, whiteboard, chalkboard, sketchnote, stick figures, tablet sketch, marker on paper
+4. **Traditional crafts** (7): ink wash, shadow puppets, ukiyo-e, red paper-cut, paper-cut lightbox, stained glass, gilded illumination
+5. **Print & printmaking** (8): risograph, halftone dossier, woodcut, copperplate engraving, silkscreen travel poster, scratchboard, pop art, vintage engraving collage
+6. **Graphic & type** (7, +1 later): Swiss motion, 60s spy titles, art deco, pictograms, Bauhaus shapes, scale zoom, silhouette rhythm; text flash cuts later (needs an image generator)
+7. **Line diagrams** (8): blueprint, isometric infographic, exploded teardown, line-art cutaway, color-coded mechanism, instruction manual, pen plotter, assembly-line diagram
+8. **Cartoons** (4, +2 later): 1930s rubber hose, 80s cel anime, sci-fi toon, mid-century cartoon; comic history and manga panels later (need an image generator)
+9. **Screens & interfaces** (6): dark tech keynote, mascot screencast (with a mascot of our own design), hologram HUD, app flythrough, spreadsheet, 1-bit dither
+10. **Data & maps** (6): data story, projection-mapped model, data physicalization, transit map, 3D map, blob simulation
+11. **Isometric people scene** (3D): little people in an isometric scene, for everyday explainers
+
+### Build order
+
+1. **The framework and Explainer cards.** The style folder, the brief, the picker with effort and suggest, the checks (stills, reading time), the time and token record, and Explainer cards rewritten as style 1. Done when: Trade Deficit gets its animations at Balanced, and a Nagano rebuild with the Voiceover vlog 16:9 recipe is compared with the old "naganoday1 - AI edit 3" layer by layer.
+2. **One style per category** (about 10): whiteboard, watercolor, ukiyo-e, silkscreen travel poster, Bauhaus shapes, isometric infographic, mid-century cartoon, spreadsheet, data story, transit map, isometric people scene. Each passes a proof clip before it shows in the picker.
+3. **The rest of each category**, about 10 at a time, each with its proof clip.
+4. **Later**: the three image-generator styles, once an image tool is chosen.

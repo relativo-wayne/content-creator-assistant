@@ -187,6 +187,7 @@ def project_list():
             "ai_edit": g["copies"][0].name if g["copies"] else None,
             "original_missing": g["original"] is None,
             "media": len(capcut.media_entries(dirs[0])) if (dirs[0] / "draft_meta_info.json").exists() else 0,
+            "bare": bool(g["original"]) and not has_timeline(g["original"]),   # only media imported, empty timeline
             "recipe": st.get("recipe"),
             "stages": stages,
             "needs_you": (j["needs"] if j and j["state"] == "waiting" else None) or st.get("needs_you"),
@@ -712,7 +713,7 @@ def demo():
         assert sorted(rows) == ["Gone", "Talk", "Trip"], rows
         assert rows["Trip"]["ai_edit"] and rows["Trip"]["stages"]["edit"] == "done" and rows["Trip"]["edited"]
         assert not rows["Talk"]["edited"] and rows["Talk"]["stages"]["edit"] == "todo"
-        assert rows["Gone"]["original_missing"]
+        assert rows["Gone"]["original_missing"] and rows["Talk"]["bare"] and not rows["Gone"]["bare"]
         assert thumb_path("Trip").read_bytes().startswith(b"jpg-Trip - AI edit")   # blank original: the copy's cover
         dt = detect("Talk")
         assert dt["line"] == "82 s take, 1 screenshot, no voiceover" and dt["guess"] == "talking-head", dt

@@ -59,6 +59,8 @@ Saved cards with a copy button each: on-screen hook (1 of 10, flip through), You
 ### New from clips
 The user drops videos and b-roll photos and picks a recipe. The app creates the CapCut project, registers it in CapCut's project list, adds every file to its media panel, and writes the edit, without the user opening CapCut. CapCut must only be closed while the app writes; the app asks once if it is open.
 
+Beside it, **Edit a CapCut project** picks a project already in CapCut (searchable, each marked "Only media imported" or "Has a timeline") and opens its project panel: the same choices, and Claude starts from the media when the timeline is empty.
+
 ### Recipes
 One recipe per format to start (4). A recipe holds:
 - format (shape and type) and the default voiceover order

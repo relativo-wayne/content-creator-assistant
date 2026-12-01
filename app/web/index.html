@@ -75,6 +75,12 @@
   textarea { width: 100%; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; resize: vertical; background: #fff; }
   textarea.drop { border-style: dashed; }
   textarea.over { border-color: var(--accent); background: #f3f7ff; }
+  .picklist { display: flex; flex-direction: column; gap: 6px; }
+  .pickrow { display: flex; gap: 10px; align-items: center; text-align: left; background: none; border: 1px solid var(--line); border-radius: 8px; padding: 6px; cursor: pointer; font: inherit; color: inherit; }
+  .pickrow:hover { border-color: var(--accent); }
+  .pickrow img { width: 44px; height: 44px; object-fit: cover; border-radius: 6px; flex: none; background: #eee; }
+  .pickrow > span { display: flex; flex-direction: column; min-width: 0; }
+  .pickrow b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .dropzone { border: 1.5px dashed var(--line); border-radius: 10px; padding: 18px 12px; text-align: center; }
   .dropzone.over { border-color: var(--accent); background: #f3f7ff; }
   .toggle { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
@@ -185,6 +191,7 @@ const VO_NAMES = { recorded: "Already recorded", after: "Record after the edit",
 let data = null, last = "", filter = "all";
 let panel = null;      // {name, info, form}
 let newp = null;       // New from clips: {name, files: [File], folder, form, busy, err, note, capcutOpen}
+let pick = null;       // Edit a CapCut project: {q}
 let jobData = null, jobLast = "", jobTimer = null, chatDraft = "";
 
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -259,8 +266,9 @@ function projectsPage() {
     <h2>Needs you</h2>${needs}
     <h2>CapCut projects</h2>
     <div class="chips">${chips.map(([id, label, n]) => `<button class="chip ${filter === id ? "on" : ""}" data-filter="${id}">${esc(label)}<span class="n">${n}</span></button>`).join("")}</div>
-    <div class="grid" style="${panel || newp ? "margin-right:calc(max(35%, 380px) - 28px)" : ""}">
-      ${filter === "all" ? `<div class="card new" data-newclips><div class="plus">+</div><div class="title">New from clips</div><div>Drop videos and photos, pick a recipe. The app makes the CapCut project and edits it.</div></div>` : ""}
+    <div class="grid" style="${panel || newp || pick ? "margin-right:calc(max(35%, 380px) - 28px)" : ""}">
+      ${filter === "all" ? `<div class="card new" data-newclips><div class="plus">+</div><div class="title">New from clips</div><div>Drop videos and photos, pick a recipe. The app makes the CapCut project and edits it.</div></div>
+      <div class="card new" data-pickproject><div class="plus">✎</div><div class="title">Edit a CapCut project</div><div>Pick a project already in CapCut, even one with only the media imported. Same choices as New from clips.</div></div>` : ""}
       ${shown.map(card).join("")}
     </div>
     ${shown.length ? "" : `<p class="empty">No projects here yet.</p>`}`;
@@ -274,7 +282,7 @@ function recipeDefaults(id) {
 }
 
 async function openPanel(name) {
-  newp = null;
+  newp = null; pick = null;
   panel = { name, info: null, form: null, err: "", busy: false };
   render();
   try {
@@ -408,12 +416,40 @@ function bindPanel() {
   };
 }
 
+/* ------------------------------------------------------------ Edit a CapCut project: pick one, then its panel */
+
+function openPick() { panel = null; newp = null; pick = { q: "" }; drawPick(); render(); }
+function closePick() { pick = null; $("#drawer").innerHTML = ""; render(); }
+function pickRows() {
+  const q = pick.q.trim().toLowerCase();
+  return data.projects.filter(p => !p.original_missing && (!q || p.name.toLowerCase().includes(q)));
+}
+function drawPick() {
+  const el = $("#drawer");
+  if (!pick) { el.innerHTML = ""; return; }
+  const rows = pickRows();
+  el.innerHTML = `<div class="drawer">
+    <button class="x" data-pclose title="Close">×</button>
+    <h2>Edit a CapCut project</h2>
+    <p class="hint">Pick the project. Claude edits a copy of it ("&lt;project&gt; - AI edit"), so your project stays as it is. A project with only the media imported is fine: Claude starts from the media.</p>
+    <div class="sec"><input id="pq" style="width:100%;border:1px solid var(--line);border-radius:8px;padding:6px 10px" placeholder="Search your projects" value="${esc(pick.q)}"></div>
+    <div class="picklist">${rows.map(p => `<button class="pickrow" data-pick="${esc(p.name)}">
+        <img loading="lazy" src="/thumb/${encodeURIComponent(p.name)}" alt="" onerror="this.style.visibility='hidden'">
+        <span><b>${esc(p.name)}</b><span class="hint">${p.bare ? "Only media imported" : "Has a timeline"} · ${p.media} media${p.ai_edit ? " · has an AI edit" : ""} · changed ${ago(p.changed)}</span></span>
+      </button>`).join("") || `<p class="empty">No project matches.</p>`}</div>
+  </div>`;
+  el.querySelector("[data-pclose]").onclick = closePick;
+  const q = $("#pq");
+  q.oninput = () => { pick.q = q.value; const at = q.selectionStart; drawPick(); const n = $("#pq"); n.focus(); n.setSelectionRange(at, at); };
+  el.querySelectorAll("[data-pick]").forEach(b => b.onclick = () => openPanel(b.dataset.pick));
+}
+
 /* ------------------------------------------------------------ New from clips */
 
 const MEDIA_RE = /\.(mp4|mov|m4v|mkv|avi|mts|jpe?g|png|webp|heic)$/i;
 const VIDEO_RE = /\.(mp4|mov|m4v|mkv|avi|mts)$/i;
 function openNew() {
-  panel = null;
+  panel = null; pick = null;
   newp = { name: "", files: [], folder: "", form: { ...recipeDefaults("vo-vlog-tall"), notes: "", go: true },
            busy: false, err: "", note: "", capcutOpen: false, motion: null };
   drawNew(); render();
@@ -925,6 +961,7 @@ function render() {
   app.querySelectorAll("[data-project]").forEach(c => c.onclick = () => openPanel(c.dataset.project));
   app.querySelectorAll("[data-open]").forEach(c => c.onclick = () => openPanel(c.dataset.open));
   app.querySelectorAll("[data-newclips]").forEach(c => c.onclick = openNew);
+  app.querySelectorAll("[data-pickproject]").forEach(c => c.onclick = openPick);
   if (page === "recipes") bindRecipes();
   const sb = $("#savebroll");
   if (sb) sb.onclick = async () => {

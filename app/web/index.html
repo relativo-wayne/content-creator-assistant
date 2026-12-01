@@ -75,6 +75,8 @@
   textarea { width: 100%; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; resize: vertical; background: #fff; }
   textarea.drop { border-style: dashed; }
   textarea.over { border-color: var(--accent); background: #f3f7ff; }
+  .dropzone { border: 1.5px dashed var(--line); border-radius: 10px; padding: 18px 12px; text-align: center; }
+  .dropzone.over { border-color: var(--accent); background: #f3f7ff; }
   .toggle { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
   .hint { color: var(--muted); font-size: 12px; }
 
@@ -182,6 +184,7 @@ const ADD_NAMES = { cut: "Cut", popups: "Pop-ups and headline", broll: "B-roll",
 const VO_NAMES = { recorded: "Already recorded", after: "Record after the edit", none: "None" };
 let data = null, last = "", filter = "all";
 let panel = null;      // {name, info, form}
+let newp = null;       // New from clips: {name, files: [File], folder, form, busy, err, note, capcutOpen}
 let jobData = null, jobLast = "", jobTimer = null, chatDraft = "";
 
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -256,8 +259,8 @@ function projectsPage() {
     <h2>Needs you</h2>${needs}
     <h2>CapCut projects</h2>
     <div class="chips">${chips.map(([id, label, n]) => `<button class="chip ${filter === id ? "on" : ""}" data-filter="${id}">${esc(label)}<span class="n">${n}</span></button>`).join("")}</div>
-    <div class="grid" style="${panel ? "margin-right:calc(max(35%, 380px) - 28px)" : ""}">
-      ${filter === "all" ? `<div class="card new" title="Coming soon"><div class="plus">+</div><div class="title">New from clips</div><div>Drop videos and photos, pick a recipe. Coming soon.</div></div>` : ""}
+    <div class="grid" style="${panel || newp ? "margin-right:calc(max(35%, 380px) - 28px)" : ""}">
+      ${filter === "all" ? `<div class="card new" data-newclips><div class="plus">+</div><div class="title">New from clips</div><div>Drop videos and photos, pick a recipe. The app makes the CapCut project and edits it.</div></div>` : ""}
       ${shown.map(card).join("")}
     </div>
     ${shown.length ? "" : `<p class="empty">No projects here yet.</p>`}`;
@@ -266,11 +269,12 @@ function projectsPage() {
 /* ------------------------------------------------------------ the project panel */
 
 function recipeDefaults(id) {
-  const r = data.recipes.find(x => x.id === id) || data.recipes[data.recipes.length - 1];
+  const r = data.recipes.find(x => x.id === id) || data.recipes.find(x => x.id === "free-form") || data.recipes[0];
   return { recipe: r.id, voiceover: r.voiceover, add: [...r.add], media: r.media, aspect: r.aspect };
 }
 
 async function openPanel(name) {
+  newp = null;
   panel = { name, info: null, form: null, err: "", busy: false };
   render();
   try {
@@ -402,6 +406,122 @@ function bindPanel() {
       location.hash = "#job/" + encodeURIComponent(j.id);
     } catch (e) { panel.busy = false; panel.err = e.message; drawPanel(); }
   };
+}
+
+/* ------------------------------------------------------------ New from clips */
+
+const MEDIA_RE = /\.(mp4|mov|m4v|mkv|avi|mts|jpe?g|png|webp|heic)$/i;
+const VIDEO_RE = /\.(mp4|mov|m4v|mkv|avi|mts)$/i;
+function openNew() {
+  panel = null;
+  newp = { name: "", files: [], folder: "", form: { ...recipeDefaults("vo-vlog-tall"), notes: "", go: true },
+           busy: false, err: "", note: "", capcutOpen: false };
+  drawNew(); render();
+}
+function closeNew() { if (newp && newp.busy) return; newp = null; $("#drawer").innerHTML = ""; render(); }
+function mb(n) { return n >= 1e9 ? (n / 1e9).toFixed(1) + " GB" : n >= 1e6 ? Math.round(n / 1e6) + " MB" : Math.max(1, Math.round(n / 1e3)) + " KB"; }
+function plural(n, w) { return `${n} ${w}${n === 1 ? "" : "s"}`; }
+function readNew() {
+  if (!newp || !$("#nname")) return;
+  newp.name = $("#nname").value; newp.folder = $("#nfolder").value; newp.form.notes = $("#nnotes").value;
+  newp.form.add = [...document.querySelectorAll('input[name="nadd"]:checked')].map(x => x.value);
+}
+function drawNew() {
+  const el = $("#drawer");
+  if (!newp) { el.innerHTML = ""; return; }
+  const f = newp.form, n = newp.files.length, size = newp.files.reduce((a, x) => a + x.size, 0);
+  const vids = newp.files.filter(x => VIDEO_RE.test(x.name)).length;
+  const input = `style="width:100%;border:1px solid var(--line);border-radius:8px;padding:6px 10px"`;
+  el.innerHTML = `<div class="drawer">
+    <button class="x" data-nclose title="Close">×</button>
+    <h2>New from clips</h2>
+    <p class="hint">The app makes a new CapCut project with these files in its media panel, then Claude edits it as usual. You never have to open CapCut.</p>
+    <div class="sec"><div class="k">Project name</div><input id="nname" ${input} placeholder="Japan Day 8" value="${esc(newp.name)}"></div>
+    <div class="sec"><div class="k">Videos and photos</div>
+      <div id="ndrop" class="dropzone">${n ? `${plural(n, "file")} (${plural(vids, "video")}, ${plural(n - vids, "photo")}), ${mb(size)}` : "Drop videos and photos here, or a whole folder"}
+        <div class="hint"><a href="#" data-npick>Choose files</a>${n ? ` · <a href="#" data-nclear>Clear</a>` : ""}</div></div>
+      <input type="file" id="nfiles" multiple accept="video/*,image/*" style="display:none">
+      ${n ? `<div class="hint">${newp.files.slice(0, 6).map(x => esc(x.name)).join(", ")}${n > 6 ? ` and ${n - 6} more` : ""}</div>
+      <div class="hint">Dropped files are copied to ${esc((data.settings || {}).clips_folder || "your Videos folder")}\\${esc(newp.name || "(project name)")}, where CapCut reads them.</div>` : ""}
+      <div class="k" style="margin-top:10px">Or a folder on this computer (the files stay where they are)</div>
+      <input id="nfolder" ${input} placeholder="C:\\Users\\you\\Videos\\Japan Day 8" value="${esc(newp.folder)}"></div>
+    <div class="sec"><div class="k">Recipe</div><div class="chips" style="margin:0">${data.recipes.map(r => `<button class="chip ${f.recipe === r.id ? "on" : ""}" data-nrecipe="${r.id}">${esc(r.name)}</button>`).join("")}</div></div>
+    <div class="sec"><div class="k">What to add</div><div class="opts">${Object.entries(ADD_NAMES).map(([k, v]) => `<label><input type="checkbox" name="nadd" value="${k}" ${f.add.includes(k) ? "checked" : ""}> ${v}</label>`).join("")}</div></div>
+    <div class="sec"><div class="k">Notes for Claude</div><textarea id="nnotes" rows="3" placeholder="What the video is about, what to open with, a length">${esc(f.notes)}</textarea></div>
+    <div class="sec">
+      ${newp.capcutOpen ? `<div class="needs" style="margin-bottom:8px"><div class="need"><div><div class="p">CapCut is open</div><div class="meta">Close CapCut so the app can add the project to its list, then carry on.</div></div></div></div>` : ""}
+      <button class="btn primary" id="nmake" style="width:100%;padding:10px" ${newp.busy ? "disabled" : ""}>${newp.busy ? esc(newp.note || "Working…") : newp.capcutOpen ? "CapCut is closed, carry on" : "Make the project and edit it"}</button>
+      <div class="err">${esc(newp.err)}</div></div>
+  </div>`;
+  bindNew();
+}
+async function entryFiles(entry) {   // a dropped folder: every file inside it
+  if (entry.isFile) return new Promise(res => entry.file(f => res([f]), () => res([])));
+  if (!entry.isDirectory) return [];
+  const reader = entry.createReader(), all = [];
+  while (true) {
+    const batch = await new Promise(res => reader.readEntries(res, () => res([])));
+    if (!batch.length) break;
+    all.push(...batch);
+  }
+  return (await Promise.all(all.map(entryFiles))).flat();
+}
+function addFiles(list) {
+  const seen = new Set(newp.files.map(x => x.name + x.size));
+  for (const f of list) if (MEDIA_RE.test(f.name) && !seen.has(f.name + f.size)) { newp.files.push(f); seen.add(f.name + f.size); }
+  newp.files.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+  drawNew();
+}
+function bindNew() {
+  const el = $("#drawer");
+  el.querySelector("[data-nclose]").onclick = closeNew;
+  el.querySelectorAll("input, textarea").forEach(x => x.addEventListener("change", readNew));
+  el.querySelectorAll("[data-nrecipe]").forEach(b => b.onclick = () => {
+    readNew(); Object.assign(newp.form, recipeDefaults(b.dataset.nrecipe)); drawNew();
+  });
+  const pick = $("#nfiles");
+  el.querySelector("[data-npick]").onclick = e => { e.preventDefault(); readNew(); pick.click(); };
+  pick.onchange = () => addFiles([...pick.files]);
+  const clr = el.querySelector("[data-nclear]");
+  if (clr) clr.onclick = e => { e.preventDefault(); readNew(); newp.files = []; drawNew(); };
+  const z = $("#ndrop");
+  z.addEventListener("dragover", e => { e.preventDefault(); z.classList.add("over"); });
+  z.addEventListener("dragleave", () => z.classList.remove("over"));
+  z.addEventListener("drop", async e => {
+    e.preventDefault(); z.classList.remove("over"); readNew();
+    const entries = [...e.dataTransfer.items].map(i => i.webkitGetAsEntry && i.webkitGetAsEntry()).filter(Boolean);
+    const files = entries.length ? (await Promise.all(entries.map(entryFiles))).flat() : [...e.dataTransfer.files];
+    if (!newp.name && entries.length === 1 && entries[0].isDirectory) newp.name = entries[0].name;
+    addFiles(files);
+  });
+  $("#nmake").onclick = makeNew;
+}
+async function makeNew() {
+  readNew();
+  const p = newp, f = p.form;
+  p.err = "";
+  if (!p.name.trim()) { p.err = "Give the project a name."; return drawNew(); }
+  if (!p.files.length && !p.folder.trim()) { p.err = "Drop some videos or photos, or give a folder."; return drawNew(); }
+  p.busy = true; p.note = "Checking CapCut…"; drawNew();
+  try {
+    if ((await api("/api/capcut-open")).open) { p.busy = false; p.capcutOpen = true; return drawNew(); }
+    p.capcutOpen = false;
+    const paths = [];
+    for (let i = 0; i < p.files.length; i++) {
+      const file = p.files[i];
+      p.note = `Copying ${i + 1} of ${p.files.length}: ${file.name}`; drawNew();
+      const r = await fetch(`/api/upload?project=${encodeURIComponent(p.name)}&file=${encodeURIComponent(file.name)}`, { method: "POST", body: file });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || `Could not copy ${file.name}`);
+      paths.push(j.path);
+    }
+    p.note = "Making the CapCut project…"; drawNew();
+    const r = await api("/api/new", { name: p.name, recipe: f.recipe, paths, folder: p.folder.trim(), notes: f.notes,
+      choices: { add: f.add, go: f.go, media: f.media, aspect: f.aspect, voiceover: f.voiceover } });
+    if (r.capcut_open) { p.busy = false; p.capcutOpen = true; return drawNew(); }
+    newp = null; $("#drawer").innerHTML = ""; last = "";
+    location.hash = "#job/" + encodeURIComponent(r.job.id);
+  } catch (e) { p.busy = false; p.err = e.message; drawNew(); }
 }
 
 /* ------------------------------------------------------------ the job page */
@@ -672,10 +792,80 @@ function bindJob() {
 
 /* ------------------------------------------------------------ Recipes, Settings */
 
+let cform = { handle: "", base: "talking-head", files: [], folder: "", busy: false, err: "", note: "" };
+const RUN_NOTE = { measuring: "Measuring", reading: "Reading their look", failed: "Could not finish", done: "Ready" };
 function recipesPage() {
+  const runs = data.creators || [];
+  const input = `style="width:100%;border:1px solid var(--line);border-radius:8px;padding:6px 10px"`;
+  const n = cform.files.length;
   return `<h2>Recipes</h2><p class="empty">Each recipe keeps its own house style and taste rules, and learns from its own edits.</p>
-    ${data.recipes.map(r => `<div class="row"><div style="font-weight:600">${esc(r.name)}</div><div class="k">${esc(r.aspect)} · voiceover: ${esc(VO_NAMES[r.voiceover].toLowerCase())} · adds ${r.add.map(a => ADD_NAMES[a].toLowerCase()).join(", ")}</div>
-      ${r.last_change ? `<div class="k">Last change ${esc(r.last_change.at)}: ${esc(r.last_change.change)}${r.last_change.from ? " (from " + esc(r.last_change.from) + ")" : ""}</div>` : ""}</div>`).join("")}`;
+    ${data.recipes.map(r => `<div class="row"><div style="font-weight:600">${esc(r.name)}</div><div class="k">${esc(r.aspect)} · voiceover: ${esc(VO_NAMES[r.voiceover].toLowerCase())} · adds ${r.add.map(a => ADD_NAMES[a].toLowerCase()).join(", ")}${r.motion_style ? ` · animations: ${esc(r.motion_style)}` : ""}</div>
+      ${r.last_change ? `<div class="k">Last change ${esc(r.last_change.at)}: ${esc(r.last_change.change)}${r.last_change.from ? " (from " + esc(r.last_change.from) + ")" : ""}</div>` : ""}</div>`).join("")}
+    <h2>New recipe from @creator</h2>
+    ${runs.map(x => `<div class="row"><div style="font-weight:600">${esc(x.handle)} <span class="k">${esc(RUN_NOTE[x.state] || x.state)}</span></div>
+      <div class="k">${x.state === "failed" ? esc(x.error || "") : esc(x.note || "")}${x.state === "measuring" || x.state === "reading" ? " · this takes a few minutes" : ""}</div></div>`).join("")}
+    <div class="row">
+      <p class="hint" style="margin-top:0">Drop 2 or 3 of the creator's videos that you saved on this computer. The app measures their pace, pauses and music, and Claude (Sonnet) reads their text look from the frames. The new recipe keeps only what the CapCut edit can use: text looks, sizes and heights, pacing rules, music volume and an animation style. Nothing is downloaded.</p>
+      <div class="sec"><div class="k">Creator</div><input id="chandle" ${input} placeholder="@handle" value="${esc(cform.handle)}"></div>
+      <div class="sec"><div class="k">Start from</div><div class="chips" style="margin:0">${data.recipes.filter(r => !r.creator).map(r => `<button class="chip ${cform.base === r.id ? "on" : ""}" data-cbase="${r.id}">${esc(r.name)}</button>`).join("")}</div>
+        <div class="hint">The new recipe takes this one's shape, voiceover and "What to add" ticks.</div></div>
+      <div class="sec"><div class="k">Their videos</div>
+        <div id="cdrop" class="dropzone">${n ? `${n} video${n > 1 ? "s" : ""}: ${cform.files.map(f => esc(f.name)).join(", ")}` : "Drop their videos here"}
+          <div class="hint"><a href="#" data-cpick>Choose files</a>${n ? ` · <a href="#" data-cclear>Clear</a>` : ""}</div></div>
+        <input type="file" id="cfiles" multiple accept="video/*" style="display:none">
+        <div class="k" style="margin-top:10px">Or a folder with their videos</div>
+        <input id="cfolder" ${input} placeholder="C:\\Users\\you\\Videos\\creator" value="${esc(cform.folder)}"></div>
+      <button class="btn primary" id="cmake" ${cform.busy ? "disabled" : ""}>${cform.busy ? esc(cform.note || "Working…") : "Make the recipe"}</button>
+      <div class="err">${esc(cform.err)}</div>
+    </div>`;
+}
+function readCreator() {
+  if (!$("#chandle")) return;
+  cform.handle = $("#chandle").value; cform.folder = $("#cfolder").value;
+}
+function bindRecipes() {
+  const app = $("#app");
+  if (!$("#chandle")) return;
+  app.querySelectorAll("[data-cbase]").forEach(b => b.onclick = () => { readCreator(); cform.base = b.dataset.cbase; render(); });
+  const pick = $("#cfiles");
+  app.querySelector("[data-cpick]").onclick = e => { e.preventDefault(); readCreator(); pick.click(); };
+  const addC = list => { const seen = new Set(cform.files.map(f => f.name + f.size));
+    for (const f of list) if (/\.(mp4|mov|m4v|mkv|webm|avi)$/i.test(f.name) && !seen.has(f.name + f.size)) cform.files.push(f);
+    render(); };
+  pick.onchange = () => addC([...pick.files]);
+  const clr = app.querySelector("[data-cclear]");
+  if (clr) clr.onclick = e => { e.preventDefault(); readCreator(); cform.files = []; render(); };
+  const z = $("#cdrop");
+  z.addEventListener("dragover", e => { e.preventDefault(); z.classList.add("over"); });
+  z.addEventListener("dragleave", () => z.classList.remove("over"));
+  z.addEventListener("drop", async e => {
+    e.preventDefault(); z.classList.remove("over"); readCreator();
+    const entries = [...e.dataTransfer.items].map(i => i.webkitGetAsEntry && i.webkitGetAsEntry()).filter(Boolean);
+    addC(entries.length ? (await Promise.all(entries.map(entryFiles))).flat() : [...e.dataTransfer.files]);
+  });
+  $("#cmake").onclick = async () => {
+    readCreator();
+    const c = cform;
+    c.err = "";
+    if (!c.handle.trim()) { c.err = "Name the creator."; return render(); }
+    if (!c.files.length && !c.folder.trim()) { c.err = "Drop a few of their videos, or give a folder."; return render(); }
+    c.busy = true;
+    try {
+      const paths = [];
+      for (let i = 0; i < c.files.length; i++) {
+        c.note = `Copying ${i + 1} of ${c.files.length}`; render();
+        const f = c.files[i];
+        const r = await fetch(`/api/upload?creator=${encodeURIComponent(c.handle)}&file=${encodeURIComponent(f.name)}`, { method: "POST", body: f });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(j.error || `Could not copy ${f.name}`);
+        paths.push(j.path);
+      }
+      await api("/api/creator", { handle: c.handle, base: c.base, paths, folder: c.folder.trim() });
+      cform = { handle: "", base: c.base, files: [], folder: "", busy: false, err: "", note: "" };
+      $("#chandle").value = ""; $("#cfolder").value = "";
+      last = ""; load();
+    } catch (e) { c.busy = false; c.err = e.message; render(); }
+  };
 }
 
 function settingsPage() {
@@ -706,11 +896,14 @@ function render() {
     return;
   }
   if (!data) { app.innerHTML = `<p class="empty">Loading your CapCut projects…</p>`; return; }
+  readCreator();
   app.innerHTML = (page === "recipes" ? recipesPage() : page === "settings" ? settingsPage() : projectsPage())
     + `<div class="foot">Version ${esc(data.version)}</div>`;
   app.querySelectorAll("[data-filter]").forEach(b => b.onclick = () => { filter = b.dataset.filter; render(); });
   app.querySelectorAll("[data-project]").forEach(c => c.onclick = () => openPanel(c.dataset.project));
   app.querySelectorAll("[data-open]").forEach(c => c.onclick = () => openPanel(c.dataset.open));
+  app.querySelectorAll("[data-newclips]").forEach(c => c.onclick = openNew);
+  if (page === "recipes") bindRecipes();
   const sb = $("#savebroll");
   if (sb) sb.onclick = async () => {
     try { await api("/api/settings", { broll_folder: $("#broll").value }); $("#brollerr").textContent = ""; last = ""; load(); }

@@ -7,6 +7,9 @@ and sounds, every one an ordinary editable CapCut layer. CapCut must be closed w
     python3 capcut.py media <project>                the project's media panel (main take and b-roll)
     python3 capcut.py sounds                         music and sounds saved in the user's projects (CapCut's cache)
     python3 capcut.py copy <project>                 "<project> - AI edit": the copy every write goes to
+    python3 capcut.py new "<name>" <file|folder>... [--aspect 9:16|16:9]   a new project with these clips and photos
+                                                 in its media panel, listed in CapCut, made without opening CapCut
+                                                 (newproject.py)
     python3 capcut.py sheets <out_dir> <file|folder>... [--step S]   contact sheets, one frame every S s (10), true shape
     python3 capcut.py footage <project> <edit_dir>   no take: every video in the project, in the order it was shot,
                                                  as <edit_dir>/footage.json (path, shot, duration, width, height)
@@ -1150,6 +1153,9 @@ def main(argv):
     if cmd == "media": return media(rest[0])
     if cmd == "sounds": return sounds()
     if cmd == "copy": return 0 if copy_project(rest[0]) else 1
+    if cmd == "new":
+        import newproject
+        return newproject.main(argv)
     if cmd == "sheets":
         step = int(rest.pop(rest.index("--step") + 1)) if "--step" in rest else 10
         rest = [x for x in rest if x != "--step"]

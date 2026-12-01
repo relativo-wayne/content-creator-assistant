@@ -11,14 +11,16 @@ lives in its data folder, ~/.content-creator-assistant (CCA_HOME overrides it):
     projects/<slug>/state.json   {"recipe": null, "stages": {"edit": "done", ...}, "needs_you": null}
     jobs/<id>.json               one edit job (lib/cca/jobs.py); its feed and chat are in edits/<slug>/job/
     edits/<slug>/                the project's edit folder (transcript, cut, plan)
-    settings.json                {"broll_folder": "..."}
+    settings.json                {"broll_folder": "...", "clips_folder": "..."} (dropped clips: Videos/Content Creator Assistant)
     thumbs/<slug>.jpg            a first frame, for a project whose CapCut cover is still blank
 
 API (JSON): GET /api/overview, /api/project/<name>, /api/job/<id>, /api/settings;
 POST /api/jobs (Edit in CapCut), /api/job/<id>/chat, /api/job/<id>/done, /api/job/<id>/learn[/start], /api/project/<name>/retouched,
 /api/job/<id>/voiceover (write the script), /api/job/<id>/insert (put the takes on the timeline),
+/api/creator {"handle", "base", "paths"?, "folder"?} (New recipe from @creator),
 /api/job/<id>/post {"card"?} (all cards, or Write again on one), /api/job/<id>/facts, /api/job/<id>/posted,
-/api/settings.
+/api/settings, /api/new (New from clips: make the CapCut project, then the edit job), /api/upload?project=&file=
+(one dropped file, the raw bytes, saved into the clips folder); GET /api/capcut-open.
 """
 import json
 import os
@@ -30,7 +32,7 @@ import tempfile
 import time
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from pathlib import Path
-from urllib.parse import unquote, urlparse
+from urllib.parse import parse_qs, unquote, urlparse
 
 ROOT = Path(__file__).resolve().parent.parent
 WEB = Path(__file__).resolve().parent / "web"
@@ -40,6 +42,8 @@ sys.path.insert(0, str(ROOT / "lib" / "cca"))
 sys.path.insert(0, str(ROOT / "skills" / "motion" / "scripts"))
 sys.path.insert(0, str(ROOT / "skills" / "post" / "scripts"))
 import capcut  # noqa: E402
+import creator  # noqa: E402
+import newproject  # noqa: E402
 import motion  # noqa: E402
 import chatfeed  # noqa: E402
 import cut  # noqa: E402
@@ -60,6 +64,7 @@ def recipe_rows():
     for r in recipes.all_recipes():
         h = recipes.history(r["id"], 1)
         out.append({k: r[k] for k in ("id", "name", "aspect", "media", "voiceover", "add")} |
+                   {"motion_style": r.get("motion_style"), "creator": (r.get("creator") or {}).get("handle")} |
                    {"last_change": h[-1] if h else None})
     return out
 COPY_RE = re.compile(r"^(.*) - AI edit(?: \d+)?$")
@@ -210,7 +215,8 @@ def overview():
         needs.append({"project": p["name"], "action": p["needs_you"],
                       "job": j["id"] if j else None})
     return {"version": VERSION, "drafts": str(capcut.drafts_root()), "recipes": recipe_rows(), "stages": STAGES,
-            "live": live, "needs_you": needs, "projects": ps, "settings": settings()}
+            "live": live, "needs_you": needs, "projects": ps,
+            "settings": settings() | {"clips_folder": str(clips_folder())}, "creators": creator_runs()}
 
 
 # ---------------------------------------------------------------- the project panel
@@ -319,7 +325,7 @@ def start_job(body):
         raise ValueError("Claude is already editing this project")
     recipe = body.get("recipe") or detect(name)["guess"]
     rs = recipe_rows()
-    r = next((x for x in rs if x["id"] == recipe), rs[-1])
+    r = next((x for x in rs if x["id"] == recipe), None) or next(x for x in rs if x["id"] == "free-form")
     c = body.get("choices") or {}
     choices = {
         "media": c.get("media") or r["media"],
@@ -333,7 +339,7 @@ def start_job(body):
     if "motion" in choices["add"]:
         # one animation style per project: the first edit sets it, later edits keep it unless the user changes it
         locked = state(name).get("motion_style")
-        want = c.get("motion_style") or locked or motion.DEFAULT_STYLE
+        want = c.get("motion_style") or locked or r.get("motion_style") or motion.DEFAULT_STYLE
         if locked and want != locked and not body.get("change_style"):
             want = locked
         motion.get_style(want)   # an unknown style stops here
@@ -484,9 +490,100 @@ def save_settings(body):
         if f and not Path(f).is_dir():
             raise ValueError(f"No folder at {f}")
         s["broll_folder"] = f
+    if "clips_folder" in body:
+        f = (body.get("clips_folder") or "").strip().strip('"')
+        if f and not Path(f).parent.is_dir():
+            raise ValueError(f"No folder at {Path(f).parent}")
+        s["clips_folder"] = f
     home().mkdir(parents=True, exist_ok=True)
     (home() / "settings.json").write_text(json.dumps(s, indent=1), encoding="utf-8")
     return s
+
+
+# ---------------------------------------------------------------- New from clips
+
+def clips_folder():
+    """Where dropped clips are kept (CapCut reads them from here for good): Settings, else Videos."""
+    f = settings().get("clips_folder") or os.environ.get("CCA_CLIPS")
+    return Path(f) if f else Path.home() / "Videos" / "Content Creator Assistant"
+
+
+def upload(name, fname, stream, size, handle=None):
+    """One dropped file into <clips folder>/<project name>/ (or, with a creator's handle, into that creator's run
+    folder). The same file again (same name and size) is kept, not copied twice; another file with that name gets
+    a number."""
+    folder = newproject.clean_name(name) if not handle else creator.clean_handle(handle)
+    fname = newproject.clean_name(Path(fname or "").name)
+    if not folder or not fname:
+        raise ValueError("A name and a file name are needed")
+    allowed = creator.VIDEO_EXT if handle else newproject.VIDEO_EXT + newproject.IMAGE_EXT
+    if Path(fname).suffix.lower() not in allowed:
+        raise ValueError(f"{fname} is not a {'video' if handle else 'video or photo'}")
+    d = creator.folder(creator.id_of(folder)) / "videos" if handle else clips_folder() / folder
+    d.mkdir(parents=True, exist_ok=True)
+    out, n = d / fname, 2
+    while out.exists() and out.stat().st_size != size:
+        out, n = d / f"{Path(fname).stem} ({n}){Path(fname).suffix}", n + 1
+    if out.exists():   # already here: read the bytes off the wire and keep the file
+        for i in range(0, size, 1 << 20):
+            stream.read(min(1 << 20, size - i))
+        return {"path": str(out), "kept": True}
+    part = out.with_name(out.name + ".part")
+    left = size
+    with open(part, "wb") as f:
+        while left > 0:
+            chunk = stream.read(min(1 << 20, left))
+            if not chunk:
+                break
+            f.write(chunk)
+            left -= len(chunk)
+    if left:
+        part.unlink(missing_ok=True)
+        raise ValueError(f"{fname} did not arrive whole")
+    os.replace(part, out)
+    return {"path": str(out)}
+
+
+def new_from_clips(body):
+    """Make the CapCut project from the dropped files (and/or a folder), then start the usual edit job on it."""
+    if capcut.capcut_running():
+        return {"capcut_open": True}
+    name = newproject.clean_name(body.get("name"))
+    if not name:
+        raise ValueError("Give the project a name")
+    paths = [p for p in (body.get("paths") or []) if p] + ([body["folder"]] if body.get("folder") else [])
+    if body.get("folder") and not Path(str(body["folder"]).strip().strip('"')).is_dir():
+        raise ValueError(f"No folder at {body['folder']}")
+    files = newproject.gather(paths)
+    if not files:
+        raise ValueError("No videos or photos to put in the project")
+    rs = recipe_rows()
+    r = next((x for x in rs if x["id"] == body.get("recipe")), None) or next(x for x in rs if x["id"] == "free-form")
+    c = dict(body.get("choices") or {})
+    aspect = c.get("aspect") if c.get("aspect") in ("9:16", "16:9") else r["aspect"]
+    try:
+        made = newproject.new_project(name, files, aspect=aspect)
+    except SystemExit as e:
+        raise ValueError(str(e).replace("ERROR: ", ""))
+    c["aspect"] = aspect
+    j = start_job({"project": made, "recipe": r["id"], "choices": c, "script": body.get("script") or "",
+                   "notes": body.get("notes") or ""})
+    return {"project": made, "job": j}
+
+
+# ---------------------------------------------------------------- New recipe from @creator
+
+def creator_runs():
+    """Creator runs still going or failed, and the ones that finished in the last hour, for the Recipes page."""
+    return [{k: r.get(k) for k in ("id", "handle", "state", "note", "error", "recipe", "base")} | {"videos": len(r.get("files", []))}
+            for r in creator.runs() if r.get("state") != "done" or time.time() - (r.get("ended") or 0) < 3600]
+
+
+def creator_start(body):
+    paths = [p for p in (body.get("paths") or []) if p] + ([body["folder"]] if body.get("folder") else [])
+    if body.get("folder") and not Path(str(body["folder"]).strip().strip('"')).is_dir():
+        raise ValueError(f"No folder at {body['folder']}")
+    return creator.start(body.get("handle"), body.get("base") or "talking-head", paths)
 
 
 # ---------------------------------------------------------------- HTTP
@@ -514,7 +611,9 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/overview":
                 return self.js(overview())
             if path == "/api/settings":
-                return self.js(settings())
+                return self.js(settings() | {"clips_folder": str(clips_folder())})
+            if path == "/api/capcut-open":
+                return self.js({"open": capcut.capcut_running()})
             if path.startswith("/api/project/"):
                 return self.js(project_info(path[len("/api/project/"):]))
             if path.startswith("/api/job/"):
@@ -546,11 +645,19 @@ class Handler(BaseHTTPRequestHandler):
             return self.js({"error": "not from this page"}, 403)   # another site cannot start jobs here
         try:
             n = int(self.headers.get("Content-Length") or 0)
+            if path == "/api/upload":   # raw bytes, not JSON
+                q = parse_qs(urlparse(self.path).query)
+                return self.js(upload((q.get("project") or [""])[0], (q.get("file") or [""])[0], self.rfile, n,
+                                      handle=(q.get("creator") or [None])[0]))
             body = json.loads(self.rfile.read(n).decode("utf-8") or "{}") if n else {}
             if path == "/api/jobs":
                 return self.js(start_job(body))
             if path == "/api/settings":
                 return self.js(save_settings(body))
+            if path == "/api/new":
+                return self.js(new_from_clips(body))
+            if path == "/api/creator":
+                return self.js(creator_start(body))
             m = re.match(r"^/api/job/([^/]+)/(chat|done)$", path)
             if m:
                 return self.js(chat(m.group(1), body.get("text", "")) if m.group(2) == "chat" else jobs.mark_done(m.group(1)))
@@ -679,6 +786,54 @@ def demo():
         assert pv["cards"]["posted"] and state("Talk")["stages"]["post"] == "done" and not pv["busy"]
         save_settings({"broll_folder": str(t)})
         assert project_info("Talk")["settings"]["broll_folder"] == str(t) and project_info("Talk")["script"]
+        # New from clips: two dropped files land in the clips folder, then a CapCut project and its edit job
+        if shutil.which("ffmpeg"):
+            import io
+            os.environ["CCA_CLIPS"] = str(t / "clips")
+            tl = t / "drafts" / "Talk" / "Timelines"
+            (tl / "TL").mkdir(parents=True)
+            capcut.save(tl / "project.json", {"id": "P", "main_timeline_id": "TL", "timelines": []})
+            src = t / "src.mp4"
+            subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc=s=192x108:d=2:r=30", "-y", str(src)], check=True)
+            raw = src.read_bytes()
+            u = upload("Beach day", "day1.mp4", io.BytesIO(raw), len(raw))
+            assert Path(u["path"]) == t / "clips" / "Beach day" / "day1.mp4" and Path(u["path"]).read_bytes() == raw
+            assert upload("Beach day", "day1.mp4", io.BytesIO(raw), len(raw)).get("kept"), "the same file is not copied twice"
+            assert Path(upload("Beach day", "day1.mp4", io.BytesIO(raw + b"x"), len(raw) + 1)["path"]).name == "day1 (2).mp4"
+            for bad in (("Beach day", "notes.txt"), ("", "a.mp4")):
+                try:
+                    upload(*bad, io.BytesIO(b"x"), 1)
+                    raise AssertionError(f"uploaded {bad}")
+                except ValueError:
+                    pass
+            r = new_from_clips({"name": "Beach day", "recipe": "vo-vlog-wide", "paths": [u["path"]],
+                                "folder": str(t / "clips" / "Beach day"), "notes": "sunset first"})
+            assert r["project"] == "Beach day" and r["job"]["recipe"] == "vo-vlog-wide", r
+            assert r["job"]["choices"]["aspect"] == "16:9" and r["job"]["notes"] == "sunset first"
+            assert [Path(m["file_Path"]).name for m in capcut.media_entries(t / "drafts" / "Beach day")] == ["day1.mp4", "day1 (2).mp4"]
+            assert "Beach day" in {x["name"] for x in project_list()}
+            try:
+                new_from_clips({"name": "Empty", "paths": [str(t / "nothing.mp4")]})
+                raise AssertionError("a project with no clips")
+            except ValueError:
+                pass
+        # New recipe from @creator: their videos go to the run's folder; the run waits for the runner (off here)
+        if shutil.which("ffmpeg"):
+            u = upload("", "reel.mp4", io.BytesIO(raw), len(raw), handle="@shan.sebastian")
+            assert Path(u["path"]).parent == creator.folder("like-shan-sebastian") / "videos", u
+            try:
+                upload("", "pic.png", io.BytesIO(b"x"), 1, handle="@shan.sebastian")
+                raise AssertionError("a photo is not a creator video")
+            except ValueError:
+                pass
+            cr = creator_start({"handle": "@shan.sebastian", "base": "vo-vlog-tall", "paths": [u["path"]]})
+            assert cr["state"] == "measuring" and overview()["creators"][0]["handle"] == "@shan.sebastian"
+            recipes._write(recipes.folder() / "like-x.json", {"id": "like-x", "name": "Like @x", "aspect": "9:16",
+                           "media": "take", "voiceover": "none", "add": ["cut", "motion"], "overrides": {},
+                           "motion_style": "explainer-cards", "creator": {"handle": "@x"}})
+            row = next(x for x in recipe_rows() if x["id"] == "like-x")
+            assert row["creator"] == "@x" and row["motion_style"] == "explainer-cards"
+            assert start_job({"project": "Beach day", "recipe": "nope"})["recipe"] == "free-form", "unknown: free-form"
     print("server demo ok")
     return 0
 

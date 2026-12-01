@@ -17,7 +17,7 @@ lives in its data folder, ~/.content-creator-assistant (CCA_HOME overrides it):
 API (JSON): GET /api/overview, /api/project/<name>, /api/job/<id>, /api/settings;
 POST /api/jobs (Edit in CapCut), /api/job/<id>/chat, /api/job/<id>/done, /api/job/<id>/learn[/start], /api/project/<name>/retouched,
 /api/job/<id>/voiceover (write the script), /api/job/<id>/insert (put the takes on the timeline),
-/api/creator {"handle", "base", "paths"?, "folder"?} (New recipe from @creator),
+/api/creator {"handle", "base", "paths"?, "folder"?, "links"?} (New recipe from @creator),
 /api/job/<id>/post {"card"?} (all cards, or Write again on one), /api/job/<id>/facts, /api/job/<id>/posted,
 /api/settings, /api/new (New from clips: make the CapCut project, then the edit job), /api/upload?project=&file=
 (one dropped file, the raw bytes, saved into the clips folder); GET /api/capcut-open.
@@ -583,7 +583,8 @@ def creator_start(body):
     paths = [p for p in (body.get("paths") or []) if p] + ([body["folder"]] if body.get("folder") else [])
     if body.get("folder") and not Path(str(body["folder"]).strip().strip('"')).is_dir():
         raise ValueError(f"No folder at {body['folder']}")
-    return creator.start(body.get("handle"), body.get("base") or "talking-head", paths)
+    links = [x for x in re.split(r"\s+", body.get("links") or "") if x] if isinstance(body.get("links"), str) else (body.get("links") or [])
+    return creator.start(body.get("handle"), body.get("base") or "talking-head", paths, links=links)
 
 
 # ---------------------------------------------------------------- HTTP
@@ -828,6 +829,8 @@ def demo():
                 pass
             cr = creator_start({"handle": "@shan.sebastian", "base": "vo-vlog-tall", "paths": [u["path"]]})
             assert cr["state"] == "measuring" and overview()["creators"][0]["handle"] == "@shan.sebastian"
+            lk = creator_start({"handle": "@linked", "base": "talking-head", "links": "https://www.tiktok.com/@linked\n https://x.com/v/1 "})
+            assert lk["links"] == ["https://www.tiktok.com/@linked", "https://x.com/v/1"] and lk["state"] == "downloading", lk
             recipes._write(recipes.folder() / "like-x.json", {"id": "like-x", "name": "Like @x", "aspect": "9:16",
                            "media": "take", "voiceover": "none", "add": ["cut", "motion"], "overrides": {},
                            "motion_style": "explainer-cards", "creator": {"handle": "@x"}})

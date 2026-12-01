@@ -792,8 +792,8 @@ function bindJob() {
 
 /* ------------------------------------------------------------ Recipes, Settings */
 
-let cform = { handle: "", base: "talking-head", files: [], folder: "", busy: false, err: "", note: "" };
-const RUN_NOTE = { measuring: "Measuring", reading: "Reading their look", failed: "Could not finish", done: "Ready" };
+let cform = { handle: "", base: "talking-head", files: [], folder: "", links: "", busy: false, err: "", note: "" };
+const RUN_NOTE = { downloading: "Downloading", measuring: "Measuring", reading: "Reading their look", failed: "Could not finish", done: "Ready" };
 function recipesPage() {
   const runs = data.creators || [];
   const input = `style="width:100%;border:1px solid var(--line);border-radius:8px;padding:6px 10px"`;
@@ -803,13 +803,15 @@ function recipesPage() {
       ${r.last_change ? `<div class="k">Last change ${esc(r.last_change.at)}: ${esc(r.last_change.change)}${r.last_change.from ? " (from " + esc(r.last_change.from) + ")" : ""}</div>` : ""}</div>`).join("")}
     <h2>New recipe from @creator</h2>
     ${runs.map(x => `<div class="row"><div style="font-weight:600">${esc(x.handle)} <span class="k">${esc(RUN_NOTE[x.state] || x.state)}</span></div>
-      <div class="k">${x.state === "failed" ? esc(x.error || "") : esc(x.note || "")}${x.state === "measuring" || x.state === "reading" ? " · this takes a few minutes" : ""}</div></div>`).join("")}
+      <div class="k">${x.state === "failed" ? esc(x.error || "") : esc(x.note || "")}${x.state === "downloading" || x.state === "measuring" || x.state === "reading" ? " · this takes a few minutes" : ""}</div></div>`).join("")}
     <div class="row">
-      <p class="hint" style="margin-top:0">Drop 2 or 3 of the creator's videos that you saved on this computer. The app measures their pace, pauses and music, and Claude (Sonnet) reads their text look from the frames. The new recipe keeps only what the CapCut edit can use: text looks, sizes and heights, pacing rules, music volume and an animation style. Nothing is downloaded.</p>
-      <div class="sec"><div class="k">Creator</div><input id="chandle" ${input} placeholder="@handle" value="${esc(cform.handle)}"></div>
+      <p class="hint" style="margin-top:0">Give their @handle, links, or videos you saved. A handle alone gets their 3 newest TikToks; a profile link gets its 3 newest videos. The app measures their pace, pauses and music, and Claude (Sonnet) reads their text look from the frames. The new recipe keeps only what the CapCut edit can use: text looks, sizes and heights, pacing rules, music volume and an animation style.</p>
+      <div class="sec"><div class="k">Creator</div><input id="chandle" ${input} placeholder="@handle or a link to their profile" value="${esc(cform.handle)}"></div>
       <div class="sec"><div class="k">Start from</div><div class="chips" style="margin:0">${data.recipes.filter(r => !r.creator).map(r => `<button class="chip ${cform.base === r.id ? "on" : ""}" data-cbase="${r.id}">${esc(r.name)}</button>`).join("")}</div>
         <div class="hint">The new recipe takes this one's shape, voiceover and "What to add" ticks.</div></div>
-      <div class="sec"><div class="k">Their videos</div>
+      <div class="sec"><div class="k">Links to their videos or profile (optional, one per line)</div>
+        <textarea id="clinks" rows="2" placeholder="https://www.tiktok.com/@handle/video/...">${esc(cform.links)}</textarea></div>
+      <div class="sec"><div class="k">Or videos you saved (optional)</div>
         <div id="cdrop" class="dropzone">${n ? `${n} video${n > 1 ? "s" : ""}: ${cform.files.map(f => esc(f.name)).join(", ")}` : "Drop their videos here"}
           <div class="hint"><a href="#" data-cpick>Choose files</a>${n ? ` · <a href="#" data-cclear>Clear</a>` : ""}</div></div>
         <input type="file" id="cfiles" multiple accept="video/*" style="display:none">
@@ -821,7 +823,7 @@ function recipesPage() {
 }
 function readCreator() {
   if (!$("#chandle")) return;
-  cform.handle = $("#chandle").value; cform.folder = $("#cfolder").value;
+  cform.handle = $("#chandle").value; cform.folder = $("#cfolder").value; cform.links = $("#clinks").value;
 }
 function bindRecipes() {
   const app = $("#app");
@@ -848,7 +850,6 @@ function bindRecipes() {
     const c = cform;
     c.err = "";
     if (!c.handle.trim()) { c.err = "Name the creator."; return render(); }
-    if (!c.files.length && !c.folder.trim()) { c.err = "Drop a few of their videos, or give a folder."; return render(); }
     c.busy = true;
     try {
       const paths = [];
@@ -860,9 +861,9 @@ function bindRecipes() {
         if (!r.ok) throw new Error(j.error || `Could not copy ${f.name}`);
         paths.push(j.path);
       }
-      await api("/api/creator", { handle: c.handle, base: c.base, paths, folder: c.folder.trim() });
-      cform = { handle: "", base: c.base, files: [], folder: "", busy: false, err: "", note: "" };
-      $("#chandle").value = ""; $("#cfolder").value = "";
+      await api("/api/creator", { handle: c.handle, base: c.base, paths, folder: c.folder.trim(), links: c.links });
+      cform = { handle: "", base: c.base, files: [], folder: "", links: "", busy: false, err: "", note: "" };
+      $("#chandle").value = ""; $("#cfolder").value = ""; $("#clinks").value = "";
       last = ""; load();
     } catch (e) { c.busy = false; c.err = e.message; render(); }
   };

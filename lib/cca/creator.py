@@ -1,15 +1,18 @@
 #!/usr/bin/env python3
 """New recipe from @creator: a few of the creator's own videos -> a recipe that edits like them. Stdlib, ffmpeg.
 
-    py creator.py make "<@handle>" <video|folder>... [--base <recipe>]   the whole run, in the foreground
+    py creator.py make "<@handle>" [<video|folder|link>...] [--base <recipe>]   the whole run, in the foreground
+    py creator.py setup                 install yt-dlp (downloads their videos from links) in the app's own Python
     py creator.py run <id>              the same for a run the server started (detached)
     py creator.py measure <video>...    the numbers alone, as JSON
     py creator.py demo                  self-check with a stand-in for claude
 
-The videos are files on this computer (the user drops them on the Recipes page, or names a folder): nothing is
-downloaded. One run, in ~/.content-creator-assistant/creators/<id>/ (id "like-<handle>"):
+The videos are files on this computer (the user drops them on the Recipes page, or names a folder), or links: a
+profile link gets its newest 3 videos, a video link that one, and a handle alone is looked up on TikTok. Links are
+downloaded with yt-dlp (in the app's own Python, ~/.content-creator-assistant/venv; `setup` installs it) into the
+run's videos/ folder. One run, in ~/.content-creator-assistant/creators/<id>/ (id "like-<handle>"):
 
-    state.json     {"state": "measuring" | "reading" | "done" | "failed", "handle", "base", "files", "error", ...}
+    state.json     {"state": "downloading" | "measuring" | "reading" | "done" | "failed", "handle", "base", "files", "error", ...}
     measure.json   per video and overall: shot length, cuts a minute, words a minute, pauses, music under the voice
     sheets/        contact sheets of each video (a frame every second or two)
     brief.md       what Sonnet reads: the numbers, the sheets, the base recipe's look and how its fields work
@@ -24,7 +27,8 @@ Kept to what the CapCut write applies: the recipe (recipes/<id>.json) gets the b
 style overrides for those text roles in the base recipe's shape, card hold, music volume and an animation style;
 its taste file (recipes/<id>.taste.md) gets the pacing rules and the look rules. Values out of range are dropped.
 
-CCA_CLAUDE overrides the claude command (the demo's stand-in), CCA_TASK_MODEL the model (sonnet).
+CCA_CLAUDE overrides the claude command (the demo's stand-in), CCA_TASK_MODEL the model (sonnet), CCA_YTDLP the
+yt-dlp command (a JSON list).
 """
 import json
 import os
@@ -51,6 +55,8 @@ COLOURS = ("color", "outline", "box")
 FLAGS = ("bold", "italic", "lowercase", "punctuation")
 HEX = re.compile(r"^#[0-9a-fA-F]{6}$")
 STALE_S = 30 * 60
+PER_LINK, MAX_VIDEOS = 3, 6   # a profile link gives its newest 3; never more than 6 videos in one run
+URL = re.compile(r"^https?://\S+$", re.I)
 
 
 def folder(cid=None):
@@ -59,8 +65,13 @@ def folder(cid=None):
 
 
 def clean_handle(text):
-    """"@shan.sebastian", "shan sebastian" or a profile link -> "@shan.sebastian"."""
+    """"@shan.sebastian", "shan sebastian" or a profile link (tiktok.com/@shan.sebastian) -> "@shan.sebastian"."""
     t = str(text or "").strip().rstrip("/")
+    at = re.search(r"/@([\w.]+)", t)
+    if at:
+        return "@" + at.group(1)
+    if URL.match(t):   # a link with no @name in it names no one
+        return ""
     t = t.split("?")[0].rsplit("/", 1)[-1] if "/" in t else t
     t = re.sub(r"[^\w.]+", "", t.lstrip("@"))
     return "@" + t if t else ""
@@ -86,7 +97,7 @@ def _write(p, data):
 
 def state(cid):
     s = _read(folder(cid) / "state.json", None)
-    if s and s.get("state") in ("measuring", "reading") and time.time() - s.get("beat", s.get("started", 0)) > STALE_S:
+    if s and s.get("state") in ("downloading", "measuring", "reading") and time.time() - s.get("beat", s.get("started", 0)) > STALE_S:
         s.update(state="failed", error="the run stopped without saying why")
     return s
 
@@ -381,6 +392,58 @@ def save_recipe(cid, handle, base, m, answer):
     return r
 
 
+def links_of(texts):
+    return list(dict.fromkeys(t.strip() for t in texts if URL.match(str(t).strip())))
+
+
+def ytdlp():
+    """The yt-dlp command, or None: the app's own Python first, then this one."""
+    if os.environ.get("CCA_YTDLP"):
+        return json.loads(os.environ["CCA_YTDLP"])
+    v = recipes.home() / "venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+    for py in ([str(v)] if v.exists() else []) + [sys.executable]:
+        if subprocess.run([py, "-m", "yt_dlp", "--version"], capture_output=True).returncode == 0:
+            return [py, "-m", "yt_dlp"]
+    return None
+
+
+def setup():
+    v = recipes.home() / "venv"
+    py = v / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+    if not py.exists():
+        print(f"Making the app's own Python in {v}")
+        subprocess.run([sys.executable, "-m", "venv", str(v)], check=True)
+    print("Installing yt-dlp (downloads a creator's videos from their links)")
+    return subprocess.run([str(py), "-m", "pip", "install", "-q", "-U", "yt-dlp"]).returncode
+
+
+def download(cid, links):
+    """Each link's newest videos (a profile: up to 3; a video: itself) into the run's videos/ folder. Returns the
+    files, this run's downloads first; an error only when nothing at all came down."""
+    cmd = ytdlp()
+    if not cmd:
+        raise RuntimeError("downloading from links needs yt-dlp: py lib/cca/creator.py setup")
+    out = folder(cid) / "videos"
+    out.mkdir(parents=True, exist_ok=True)
+    before = {p.name for p in out.iterdir()}
+    said = ""
+    with open(folder(cid) / "download.log", "a", encoding="utf-8") as lf:
+        for url in links:
+            r = subprocess.run(cmd + ["--no-progress", "--no-warnings", "--restrict-filenames", "--no-overwrites",
+                                      "-I", f"1:{PER_LINK}", "-f", "b[height<=1080][ext=mp4]/bv*[height<=1080]+ba/b",
+                                      "--merge-output-format", "mp4", "--socket-timeout", "30",
+                                      "-o", str(out / "%(id)s.%(ext)s"), url],
+                               capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=900)
+            lf.write(f"$ {url}\n{r.stdout}{r.stderr}\n")
+            errs = [x for x in r.stderr.splitlines() if "ERROR" in x]
+            said = errs[-1].replace("ERROR: ", "")[:200] if errs else said
+    got = sorted((p for p in out.iterdir() if p.suffix.lower() in VIDEO_EXT and not p.name.endswith(".part")),
+                 key=lambda p: (p.name in before, p.stat().st_mtime))
+    if not got:
+        raise RuntimeError("no video came down from the links" + (f": {said}" if said else ""))
+    return got
+
+
 def gather(paths):
     out = []
     for p in paths:
@@ -396,6 +459,10 @@ def run(cid):
     s = state(cid) or {}
     handle, base, files = s.get("handle"), s.get("base"), [Path(x) for x in s.get("files", [])]
     try:
+        if s.get("links"):
+            _set(cid, state="downloading", note=f"Downloading {handle}'s videos")
+            files = list(dict.fromkeys(files + download(cid, s["links"])))[:MAX_VIDEOS]
+            _set(cid, files=[str(f) for f in files])
         _set(cid, state="measuring", note=f"Measuring {len(files)} videos (cuts, pace, music)")
         m = measure(files, folder(cid))
         _write(folder(cid) / "measure.json", m)
@@ -419,25 +486,29 @@ def run(cid):
     return 0
 
 
-def start(handle, base, paths, spawn=True):
-    """Begin a run (the server calls this). Refused while the same creator is being read."""
-    handle = clean_handle(handle)
+def start(handle, base, paths, spawn=True, links=()):
+    """Begin a run (the server calls this). paths: files and folders; links: profile or video links (a profile link
+    typed as the handle counts too). With neither, the handle is looked up on TikTok. Refused while the same creator
+    is being read."""
+    raw = str(handle or "").strip()
+    handle = clean_handle(raw)
     if not handle:
         raise ValueError("Name the creator (their @handle)")
     if not recipes.get(base):
         raise ValueError("Pick the recipe to start from")
-    files = gather(paths)
-    if not files:
-        raise ValueError(f"Drop a few of {handle}'s videos (or name a folder with them): the app reads their look "
-                         "from the videos themselves")
+    files = gather(p for p in paths if not URL.match(str(p).strip()))
+    links = links_of(list(links) + [str(p) for p in paths] + [raw])
+    if not files and not links:
+        links = [f"https://www.tiktok.com/{handle}"]
     cid = id_of(handle)
     cur = state(cid)
-    if cur and cur.get("state") in ("measuring", "reading"):
+    if cur and cur.get("state") in ("downloading", "measuring", "reading"):
         raise ValueError(f"The app is already reading {handle}'s videos")
     for f in ("answer.json", "brief.md", "measure.json"):
         (folder(cid) / f).unlink(missing_ok=True)
     _write(folder(cid) / "state.json", {"id": cid, "handle": handle, "base": base, "files": [str(f) for f in files],
-                                        "state": "measuring", "note": "Starting", "started": time.time(),
+                                        "links": links, "state": "downloading" if links else "measuring",
+                                        "note": "Starting", "started": time.time(),
                                         "beat": time.time(), "ended": None, "error": None})
     if spawn and os.environ.get("CCA_NO_RUNNER") != "1":
         flags = 0
@@ -470,6 +541,19 @@ print(json.dumps({"type": "result", "is_error": False, "result": "saved"}))
 '''
 
 
+FAKE_YTDLP = r'''
+import shutil, sys
+from pathlib import Path
+args = sys.argv[1:]
+url, out = args[-1], args[args.index("-o") + 1]
+if "nothing" in url:
+    print("ERROR: [TikTok] nothing: Unable to extract", file=sys.stderr); sys.exit(1)
+n = 3 if "/@" in url and "/video/" not in url else 1
+for i in range(n):
+    shutil.copy(sys.argv[0].replace("fake_ytdlp.py", "theirs/reel1.mp4"), out.replace("%(id)s.%(ext)s", f"{url.rstrip('/').rsplit('/', 1)[-1]}-{i}.mp4"))
+'''
+
+
 def demo():
     import tempfile
     if not shutil.which("ffmpeg"):
@@ -477,6 +561,8 @@ def demo():
         return 0
     assert clean_handle("https://www.tiktok.com/@shan.sebastian?lang=en") == "@shan.sebastian"
     assert clean_handle(" @Some Creator ") == "@SomeCreator" and id_of("@Some.Creator") == "like-some-creator"
+    assert clean_handle("https://www.youtube.com/@MrSomeone/videos") == "@MrSomeone"
+    assert clean_handle("https://www.youtube.com/watch?v=abc") == ""
     words = [{"text": t, "start": i * 0.4, "end": i * 0.4 + 0.3, "type": "word"}
              for i, t in enumerate("una dalawa tatlo. apat lima anim. pito walo siyam sampu.".split())]
     sp = speech(words)
@@ -499,13 +585,28 @@ def demo():
         (vids / "notes.txt").write_text("x", encoding="utf-8")
         one = measure_one(vids / "reel1.mp4", t / "w")
         assert one["shots"] == 4 and one["shape"] == "9:16" and abs(one["shot_s"] - 1.5) < 0.1, one
+        # links: a handle alone is looked up on TikTok; a profile link gives 3, a video link 1, capped at 6
+        fy = t / "fake_ytdlp.py"
+        fy.write_text(FAKE_YTDLP, encoding="utf-8")
+        os.environ["CCA_YTDLP"] = json.dumps([sys.executable, str(fy)])
+        s0 = start("@nobody", "talking-head", [vids / "notes.txt"])
+        assert s0["links"] == ["https://www.tiktok.com/@nobody"] and s0["state"] == "downloading", s0
+        got = download("like-nobody", s0["links"] + ["https://www.tiktok.com/@other/video/77"])
+        assert [p.name for p in got] == ["@nobody-0.mp4", "@nobody-1.mp4", "@nobody-2.mp4", "77-0.mp4"], got
         try:
-            start("@nobody", "talking-head", [vids / "notes.txt"])
-            raise AssertionError("a run with no videos")
+            download("like-none", ["https://www.tiktok.com/@nothing"])
+            raise AssertionError("no videos, no error")
+        except RuntimeError as e:
+            assert "Unable to extract" in str(e)
+        s1 = start("https://www.tiktok.com/@linked.one?lang=en", "vo-vlog-tall", [], links=["not a link", "https://x.com/v/1"])
+        assert s1["handle"] == "@linked.one" and s1["links"] == ["https://x.com/v/1", "https://www.tiktok.com/@linked.one?lang=en"], s1
+        try:
+            start("https://www.youtube.com/watch?v=abc", "talking-head", [])
+            raise AssertionError("a link with no @name")
         except ValueError as e:
-            assert "videos" in str(e)
+            assert "@handle" in str(e)
         s = start("@Shan.Sebastian", "talking-head", [vids])
-        assert s["id"] == "like-shan-sebastian" and s["state"] == "measuring" and len(s["files"]) == 1
+        assert s["id"] == "like-shan-sebastian" and s["state"] == "measuring" and len(s["files"]) == 1 and not s["links"]
         try:
             start("shan.sebastian", "talking-head", [vids])
             raise AssertionError("two runs of one creator at once")
@@ -526,7 +627,7 @@ def demo():
         taste = (recipes.folder() / "like-shan-sebastian.taste.md").read_text(encoding="utf-8")
         assert "every 1.5 s" in taste and "two words at a time" in taste and "- \n" not in taste, taste
         assert "made from 1 of @Shan.Sebastian's videos" in recipes.history("like-shan-sebastian")[-1]["change"]
-        assert [x["id"] for x in runs()] == ["like-shan-sebastian"]
+        assert [x["id"] for x in runs()][0] == "like-shan-sebastian"
         # a run whose Sonnet turn writes nothing fails with a reason, and the recipe made before stays
         os.environ["CCA_CLAUDE"] = json.dumps([sys.executable, "-c", "print('{}')"])
         start("@Shan.Sebastian", "talking-head", [vids])
@@ -545,6 +646,8 @@ def main(argv):
         return demo()
     if cmd == "run":
         return run(rest[0])
+    if cmd == "setup":
+        return setup()
     if cmd == "measure":
         print(json.dumps(measure(gather(rest), folder("_measure")), indent=1))
         return 0

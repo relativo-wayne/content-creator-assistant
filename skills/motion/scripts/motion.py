@@ -350,6 +350,14 @@ def brief(edit, force=False):
     for b in beats["beats"]:
         w = word_at(words, b["word"], b.get("nth", 1))
         starts.append(max(0.0, round(w["start"] - 0.1, 2)))
+    # spread out: two animations never back to back (60 s apart on 16:9, 30 s on 9:16) when the video has the room
+    gap = 30.0 if aspect == "9:16" else 60.0
+    order = sorted(zip(starts, (b.get("id") or b["word"] for b in beats["beats"])))
+    if total >= gap * len(order):
+        close = [(a, z) for a, z in zip(order, order[1:]) if z[0] - a[0] < gap]
+        if close:
+            raise SystemExit("ERROR: animations too close together (at least %d s apart): " % gap + "; ".join(
+                f"{a[1]} at {a[0]:.0f} s and {z[1]} at {z[0]:.0f} s" for a, z in close) + ". Pick other lines.")
     made = []
     for i, b in enumerate(beats["beats"]):
         bid = re.sub(r"[^\w-]+", "-", b.get("id") or f"{i + 1:02d}-{norm(b['word'])}").strip("-")

@@ -39,7 +39,10 @@ DEFAULTS = [
     {"id": "talking-head", "name": "Talking head 9:16", "aspect": "9:16", "media": "take", "voiceover": "none",
      "add": ["cut", "popups", "broll", "motion"]},
     {"id": "vo-vlog-wide", "name": "Voiceover vlog 16:9", "aspect": "16:9", "media": "all", "voiceover": "after",
-     "add": ["cut", "popups", "motion"]},
+     "add": ["cut", "popups", "motion"],
+     # the user's Japan vlogs: small animations inside the safe zone, their travel music at 11%, the soft pop
+     "overrides": {"motion_wide": {"scale": 0.30, "x": 0.0, "y": 0.35},
+                   "music_wide": {"name": "Travel Vlog Chill", "volume": 0.11}, "overlay_sound": "capcut-pop"}},
     {"id": "vo-vlog-tall", "name": "Voiceover vlog 9:16", "aspect": "9:16", "media": "all", "voiceover": "recorded",
      "add": ["cut", "popups", "motion"]},
     {"id": "free-form", "name": "Free-form", "aspect": "9:16", "media": "take", "voiceover": "none", "add": ["cut"]},
@@ -140,7 +143,7 @@ def seed():
         p = folder() / f"{r['id']}.json"
         cur = _read(p, None)
         if cur is None:
-            _write(p, {**r, "overrides": {}})
+            _write(p, {**r, "overrides": r.get("overrides", {})})
             log(r["id"], "started from the shared style and taste rules")
             did.append(f"made {r['id']}")
         elif "style" in cur:

@@ -132,7 +132,8 @@ order and the cut; the user's `instructions=` (story, places, length, where thei
 3. Split the clips into batches of about 15 in shot order and launch one `footage-scout` agent per batch in ONE message, with `SHEETS` = `edits/<name>/footage`, its `CLIPS`,
    `TRANSCRIPTS` = `edits/<name>/transcripts` and `BRIEF` = the instructions. Never Read a sheet yourself.
 4. From their JSON, write `edits/<name>/selects.json`: `[{"file", "from", "to"}]` in story order. Fit the length the user
-   gave (no length: about 60 s for 9:16, 2-3 min for 16:9). Keep every score-3 moment that fits, a beat for each place
+   gave (no length: about 60 s for 9:16; for 16:9 the whole day as the user's own vlogs run it, 6-11 min, cutting
+   only repeats, dead air and shaky or blurred bits, never down to a short summary). Keep every score-3 moment that fits, a beat for each place
    or step the instructions name, moments of 1.5-4 s (a sentence someone says may run longer), and the clip's sound.
    Where the user will add a voiceover, keep 4-8 s of quiet, steady shots and note them in the plan. Hook: the most
    striking moment first (a reveal, a line to camera, the destination), then back to the start of the day.

@@ -166,6 +166,7 @@ def system_font():
 
 SAFE_W = 0.8              # 9:16: an overlay at most 80% of the frame wide (864 of 1080 px), never edge to edge
 SAFE_Y = (-0.3, 0.45)     # 9:16: overlay centre kept between the bottom caption/UI band and the top bar
+SAFE_WIDE = 0.8           # 16:9: an overlay's edges stay inside the middle 80% of the frame (10% clear on every side)
 
 
 def app_home():
@@ -581,8 +582,13 @@ def write(name, edit_dir):
     # On a 9:16 canvas every photo, clip and animation sits inside TikTok's safe zone (never edge to edge, clear of
     # the top bar, the right-hand buttons and the bottom caption area) unless the item says "full": true.
     def safe(scale, x, y, full=False):
-        if not tall or full:
+        if full:
             return scale, x, y
+        if not tall:   # 16:9: a smaller overlay is moved in until no edge comes within 10% of the frame's border
+            if scale >= SAFE_WIDE:
+                return scale, x, y
+            lim = SAFE_WIDE - scale   # centre offset (in half-frames) that puts an edge on the safe line
+            return scale, max(-lim, min(x, lim)), max(-lim, min(y, lim))
         return min(scale, SAFE_W), max(-0.04, min(x, 0.0)), max(SAFE_Y[0], min(y, SAFE_Y[1]))
 
     over = []

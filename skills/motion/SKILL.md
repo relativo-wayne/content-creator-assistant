@@ -30,7 +30,8 @@ Every command prints what it did; `M doctor` checks the engine, `M setup` instal
 Pick the beats: the lines that explain something with no shot to show it (a count, a comparison, a route, steps,
 a trend, a scale, a before and after). Never the hook's first 2 s, never the CTA. How many: the recipe's range in
 the style's `style.json` `clips` (talking head 2-3, voiceover vlog 16:9 3-4, voiceover vlog 9:16 2-3, free-form
-none unless asked). For each beat give 2-3 visual ideas and pick one, and its build order on the words (what
+none unless asked). Spread them across the whole video: never two back to back, at least 60 s between two
+animations' starts on a 16:9 edit (30 s on 9:16), and not all in the first minutes. For each beat give 2-3 visual ideas and pick one, and its build order on the words (what
 appears on which word). The plan table shows, per beat: the line, the chosen idea, the build order. That is what
 the user approves.
 

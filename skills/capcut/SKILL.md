@@ -214,7 +214,10 @@ table and carry on to step 5.
 
 On the yes:
 
-1. `python3 "$C" copy "<project>"` once (skip when `<project> - AI edit` exists from this video; it prints the name).
+1. `python3 "$C" copy "<project>"` once per edit: it always makes a new copy (`<project> - AI edit`, then `... - AI edit 2`,
+   and so on) and prints its name. Save that name in `edits/<name>/copy.txt` and write only into it; a later write in
+   the same edit reads `copy.txt` instead of copying again. A copy this edit did not make belongs to an earlier edit
+   (the user may have retouched it, or keeps it to compare): never write into it.
 2. Write `edits/<name>/capcut.json` from the plan: `references/plan.md` (keys, cue words, framing math).
 3. Animations (when `motion` is in `add` and the plan has beats): follow the **motion** skill, steps 2-4 (beats.json,
    briefs, one builder agent per clip at once, `motion.py finish`). The style and effort are the job's.

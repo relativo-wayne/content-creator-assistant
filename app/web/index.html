@@ -300,7 +300,7 @@ function drawPanel() {
       <input type="checkbox" id="go" ${f.go ? "checked" : ""} style="width:18px;height:18px"></div>
     <div class="sec"><button class="btn primary" id="editbtn" style="width:100%;padding:10px" ${busy || panel.busy || !i.detect.guess ? "disabled" : ""}>${busy ? "Claude is editing…" : panel.busy ? "Starting…" : "Edit in CapCut"}</button>
       <div class="err">${esc(panel.err)}</div>
-      <div class="hint">Claude writes into a copy, "${esc(i.name)} - AI edit". Your project is never changed. Close CapCut before it writes; Claude asks if it is open.</div></div>
+      <div class="hint">Claude writes into a new copy, "${esc(i.name)} - AI edit" (numbered when one exists). Your project and earlier copies are never changed. Close CapCut before it writes; Claude asks if it is open.</div></div>
   </div>`;
   bindPanel();
 }

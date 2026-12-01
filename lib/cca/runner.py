@@ -49,10 +49,12 @@ def allow_rules():
     """The narrowest allow list the skill needs: the app's own scripts (quoted or not, either slash), ffmpeg,
     ffprobe, reading anything (footage, b-roll, CapCut's projects) and the subagents and skills it launches."""
     roots = {ROOT.as_posix(), str(ROOT)}
-    own = [f"Bash({exe} {q}{r}{sep}*)" for exe in (py_cmd(), "python3", "python") for q in ('"', "")
-           for r in roots for sep in ("/", "\\")]
-    return own + ["Bash(ffmpeg *)", "Bash(ffprobe *)", "Read", "Glob", "Grep", "Agent", "Task", "Skill",
-                  "TodoWrite", "mcp__ccd_turn__update_plan"]
+    # Windows sessions may run a command through the PowerShell tool instead of Bash, so allow both.
+    shells = ("Bash", "PowerShell") if os.name == "nt" else ("Bash",)
+    own = [f"{sh}({exe} {q}{r}{sep}*)" for sh in shells for exe in (py_cmd(), "python3", "python")
+           for q in ('"', "") for r in roots for sep in ("/", "\\")]
+    tools = [f"{sh}({t} *)" for sh in shells for t in ("ffmpeg", "ffprobe")]
+    return own + tools + ["Read", "Glob", "Grep", "Agent", "Task", "Skill", "TodoWrite", "mcp__ccd_turn__update_plan"]
 
 
 def first_prompt(j):

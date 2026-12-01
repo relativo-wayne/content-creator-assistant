@@ -751,18 +751,31 @@ def check(d):
 
 def agent_costs(edit):
     """Tokens and time of every builder or reviewer agent that worked on a clip, from the job's Claude log."""
-    log = Path(edit) / "job" / "claude.log"
     out = {}
-    if not log.exists():
+    logs = sorted((Path(edit) / "job").glob("claude*.log"))
+    if not logs:
         return out
     dirs = {d.name: [d.as_posix(), str(d)] for d in clip_dirs(edit)}
-    for line in log.read_text(encoding="utf-8", errors="replace").splitlines():
-        if '"totalTokens"' not in line:
+    lines = [ln for log in logs for ln in log.read_text(encoding="utf-8", errors="replace").splitlines()]
+    started = {}  # background agents: task_started has the prompt, task_notification the usage
+    for line in lines:
+        if '"totalTokens"' not in line and '"subtype":"task_' not in line:
             continue
         try:
-            r = json.loads(line).get("tool_use_result") or {}
+            d = json.loads(line)
         except ValueError:
             continue
+        if d.get("subtype") == "task_started" and d.get("task_type") == "local_agent":
+            started[d.get("task_id")] = d
+            continue
+        if d.get("subtype") == "task_notification" and d.get("task_id") in started:
+            s, u = started.pop(d["task_id"]), d.get("usage") or {}
+            r = {"prompt": s.get("prompt"), "agentType": s.get("subagent_type"),
+                 "totalTokens": u.get("total_tokens"), "totalDurationMs": u.get("duration_ms")}
+        else:
+            r = d.get("tool_use_result") or {}
+            if not isinstance(r, dict) or "totalTokens" not in r:
+                continue
         prompt = r.get("prompt") or ""
         for cid, paths in dirs.items():
             if any(p in prompt for p in paths) or f"clip {cid}" in prompt:
@@ -781,7 +794,6 @@ def finish(edit):
     plan_path = edit / "capcut.json"
     plan = load(plan_path) or {}
     pops = plan.setdefault("popups", [])
-    recorded = load(edit / "motion" / "recorded.json") or {}
     for d in clip_dirs(edit):
         beat, g = load(d / "beat.json"), load(d / "gates.json") or {}
         st = (load(d / "started.json") or {}).get("at")
@@ -792,11 +804,14 @@ def finish(edit):
                "tokens": c.get("tokens") or None, "at": time.strftime("%Y-%m-%d %H:%M")}
         save(d / "cost.json", row)
         key = f"{d.name}:{g.get('at')}"
-        if g and key not in recorded.values():
-            stats_path().parent.mkdir(parents=True, exist_ok=True)
-            with open(stats_path(), "a", encoding="utf-8") as f:
-                f.write(json.dumps(row, ensure_ascii=False) + "\n")
-            recorded[d.name] = key
+        if g:  # one stats row per build; finishing the same build again updates its row
+            sp = stats_path()
+            sp.parent.mkdir(parents=True, exist_ok=True)
+            build = f"{edit.name}/{key}"
+            old = sp.read_text(encoding="utf-8").splitlines() if sp.exists() else []
+            old = [ln for ln in old if f'"build": "{build}"' not in ln]
+            sp.write_text("".join(ln + "\n" for ln in old) + json.dumps({**row, "build": build}, ensure_ascii=False)
+                          + "\n", encoding="utf-8")
         if g.get("pass"):
             done.append(row)
         else:
@@ -804,7 +819,6 @@ def finish(edit):
             text = beat.get("fallback") or ""
             if text and not any(x.get("from_motion") == d.name for x in pops):
                 pops.append({"word": beat["word"], "nth": beat.get("nth", 1), "text": text, "from_motion": d.name})
-    save(edit / "motion" / "recorded.json", recorded)
     if failed and plan_path.exists():
         save(plan_path, plan)
     if done and plan_path.exists() and not plan.get("motion"):

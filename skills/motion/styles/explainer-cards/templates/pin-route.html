@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<script src="assets/gsap.min.js"></script>
+<script src="assets/cards.js"></script>
+<style>
+  @font-face { font-family: 'TikTok Sans'; font-weight: 800; src: url('assets/tiktok-sans-800.woff2') format('woff2'); }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: {{W}}px; height: {{H}}px; overflow: hidden; background: #FFFFFF; }
+  #root { position: relative; width: {{W}}px; height: {{H}}px; background: #FFFFFF; color: #171614; }
+</style>
+</head>
+<body>
+<div id="root" data-composition-id="{{ID}}" data-start="0" data-duration="{{DUR}}" data-width="{{W}}" data-height="{{H}}"></div>
+<!-- Fast template: a route of pins joined by a line (a travel day, a delivery, a money path).
+     BUILD in order: stop 1, leg 1, stop 2, leg 2, stop 3 ... (a leg with no build step comes with the next stop).
+     kind: "rail" (solid), "walk" (dotted), "road" (solid grey). -->
+<script id="props" type="application/json">
+{"stops": [{"label": "Home", "icon": ""}, {"label": "Station", "icon": ""}, {"label": "Gate", "icon": ""}],
+ "legs": [{"text": "~50 min", "kind": "rail"}, {"text": "10 min walk", "kind": "walk"}]}
+</script>
+<script>
+  const WORDS = {{WORDS}};
+  const BUILD = {{BUILD}};
+  const DURATION = {{DUR}};
+  const P = JSON.parse(document.getElementById("props").textContent);
+  const C = Cards.init("{{ID}}", WORDS, BUILD, DURATION);
+  const step = (k) => BUILD[Math.min(k, BUILD.length - 1)];
+  C.ready(() => {
+  const n = P.stops.length, x0 = 190, x1 = C.W - 190, y = 300;
+  const X = (k) => n === 1 ? C.W / 2 : x0 + (x1 - x0) * k / (n - 1);
+  const twoSteps = BUILD.length >= 2 * n - 1;
+  const st = (k) => twoSteps ? step(2 * k) : step(k);
+  const lg = (k) => twoSteps ? step(2 * k + 1) : step(k + 1);
+  P.legs.slice(0, n - 1).forEach((leg, k) => {
+    const color = leg.kind === "walk" ? C.look.muted : leg.kind === "road" ? C.look.muted : C.look.ink;
+    const line = C.line([[X(k) + 80, y], [X(k + 1) - 80, y]], { under: true, width: leg.kind === "walk" ? 12 : 16,
+      color, dots: leg.kind === "walk" });
+    const s = lg(k), t0 = C.at(s.i), t1 = C.at(st(k + 1).i);
+    C.draw(line, t0, Math.max(0.5, t1 - t0));
+    if (leg.text) { const l = C.label(leg.text, (X(k) + X(k + 1)) / 2, y - 120, { word: s.i, size: 52 }); C.rise(l, t0); }
+  });
+  P.stops.forEach((sp, k) => {
+    const s = st(k);
+    const b = C.badge(sp.icon, X(k), y, { r: 80, word: s.i, fill: k === n - 1 ? "#FFFFFF" : "#FFFFFF" });
+    const l = C.label(sp.label, X(k), y + 150, { word: s.i, size: 56 });
+    C.pop(b, C.at(s.i)); C.rise(l, C.at(s.i) + 0.15);
+  });
+  C.end();
+  });
+</script>
+</body>
+</html>

@@ -1,0 +1,29 @@
+{
+ "name": "Explainer cards",
+ "category": "Your style",
+ "line": "Clean white cards, thick black outlines and real icons that build up on your words",
+ "suits": ["Routes and travel steps", "Money, prices and totals", "How something works", "Lists and schedules", "Before and after"],
+ "fits": ["train", "station", "walk", "minutes", "route", "from", "billion", "million", "peso", "pesos", "dollar", "price", "exports", "imports", "gap", "app", "apps", "step", "steps", "first", "then", "batch", "schedule", "december", "january", "percent", "%", "total", "vs", "versus", "compare", "bigger", "higher", "lower"],
+ "engine": "hyperframes",
+ "canvas": {"card": [1280, 720]},
+ "look": {
+  "ground": "#FFFFFF",
+  "paper": "#FDF8EC",
+  "ink": "#171614",
+  "muted": "#6B6862",
+  "accent": "#F15A22",
+  "stop": "#FF3040",
+  "ok": "#3DDC84",
+  "font": "TikTok Sans",
+  "radius": 28,
+  "stroke": {"container": 6, "connector": 3}
+ },
+ "estimates": {
+  "fast": {"minutes": 2, "tokens": 25000},
+  "balanced": {"minutes": 7, "tokens": 120000},
+  "strong": {"minutes": 14, "tokens": 260000}
+ },
+ "clips": {"talking-head": [2, 3], "vo-vlog-wide": [3, 4], "vo-vlog-tall": [2, 3], "free-form": [0, 0]},
+ "needs": [],
+ "ready": true
+}

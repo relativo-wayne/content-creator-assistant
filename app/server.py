@@ -35,7 +35,9 @@ WEB = Path(__file__).resolve().parent / "web"
 sys.path.insert(0, str(ROOT / "skills" / "capcut" / "scripts"))
 sys.path.insert(0, str(ROOT / "skills" / "cut" / "scripts"))
 sys.path.insert(0, str(ROOT / "lib" / "cca"))
+sys.path.insert(0, str(ROOT / "skills" / "motion" / "scripts"))
 import capcut  # noqa: E402
+import motion  # noqa: E402
 import chatfeed  # noqa: E402
 import cut  # noqa: E402
 import recipes  # noqa: E402
@@ -266,7 +268,40 @@ def project_info(name):
     return {"name": name, "state": st, "detect": detect(name), "script": script,
             "job": {"id": j["id"], "state": j["state"], "needs": j.get("needs")} if j else None,
             "ai_edit": g["copies"][0].name if g.get("copies") else None,
-            "settings": settings(), "recipes": recipe_rows()}
+            "settings": settings(), "recipes": recipe_rows(), "motion": motion_info(name, script)}
+
+
+def motion_info(name, script=""):
+    """The animation choices for the panel: the styles with their cost per effort, the project's locked style,
+    and the 3 styles that fit this video's words (the take's transcript when there is one, else the script)."""
+    st = state(name)
+    ed = jobs.edit_dir(name)
+    text = motion.text_of(ed) if ed.exists() else ""
+    return {"styles": motion.styles_view(), "efforts": {k: {"name": v["name"], "model": v["model"], "rounds": v["rounds"],
+                                                           "how": v["how"]} for k, v in motion.EFFORTS.items()},
+            "default_style": motion.DEFAULT_STYLE, "default_effort": motion.DEFAULT_EFFORT,
+            "locked": st.get("motion_style"), "effort": st.get("motion_effort"),
+            "suggest": motion.suggest((text + " " + (script or "")).strip()) if (text or script) else []}
+
+
+def motion_view(j):
+    """Each animation clip of the job's edit: its line, state (building, passed, pop-up instead) and sheet."""
+    ed = Path(j["edit"])
+    out = []
+    for d in motion.clip_dirs(ed):
+        beat, g = motion.load(d / "beat.json") or {}, motion.load(d / "gates.json") or {}
+        cost = motion.load(d / "cost.json") or {}
+        state_ = "passed" if g.get("pass") else ("failed" if g and g.get("round", 0) >= g.get("rounds", 1) else
+                                                 "checking" if g else "building")
+        out.append({"id": d.name, "line": beat.get("line", ""), "chosen": beat.get("chosen") or beat.get("idea", ""),
+                    "start": beat.get("start"), "state": state_, "round": g.get("round", 0), "rounds": beat.get("rounds"),
+                    "sheet": f"/clip/{j['id']}/{d.name}/sheet.png" if g.get("sheet") else None,
+                    "minutes": cost.get("minutes"), "tokens": cost.get("tokens"),
+                    "fails": [k for k, v in (g.get("gates") or {}).items() if not v[0]]})
+    beats = motion.load(ed / "motion" / "beats.json") or {}
+    sid = beats.get("style")
+    name = motion.load(motion.STYLES / sid / "style.json", {}).get("name", sid) if sid else None
+    return {"style": sid, "style_name": name, "effort": beats.get("effort"), "clips": out}
 
 
 def start_job(body):
@@ -290,6 +325,17 @@ def start_job(body):
         "take": detect(name)["take"],
         "broll_from": [x for x in (["project media"] + ([settings()["broll_folder"]] if settings().get("broll_folder") else []))],
     }
+    if "motion" in choices["add"]:
+        # one animation style per project: the first edit sets it, later edits keep it unless the user changes it
+        locked = state(name).get("motion_style")
+        want = c.get("motion_style") or locked or motion.DEFAULT_STYLE
+        if locked and want != locked and not body.get("change_style"):
+            want = locked
+        motion.get_style(want)   # an unknown style stops here
+        choices["motion_style"] = want
+        choices["effort"] = c.get("effort") if c.get("effort") in motion.EFFORTS else motion.DEFAULT_EFFORT
+        choices["change_style"] = bool(locked and want != locked)
+        jobs.set_project(name, motion_style=want, motion_effort=choices["effort"])
     j = jobs.create(name, recipe=r["id"], choices=choices, script=body.get("script") or "", notes=body.get("notes") or "")
     if os.environ.get("CCA_NO_RUNNER") != "1":
         runner.spawn(j["id"])
@@ -307,7 +353,7 @@ def job_view(job_id):
     return {"job": j, "feed": feed, "script": smap, "running": runner.alive(j),
             "ai_edit": g["copies"][0].name if g.get("copies") else None,
             "stages": {**{s: "todo" for s in STAGES}, **(state(j["project"]).get("stages") or {})},
-            "learn": learn_view(j)}
+            "learn": learn_view(j), "motion": motion_view(j)}
 
 
 def learn_view(j):
@@ -399,6 +445,18 @@ class Handler(BaseHTTPRequestHandler):
                 return self.js(project_info(path[len("/api/project/"):]))
             if path.startswith("/api/job/"):
                 return self.js(job_view(path[len("/api/job/"):]))
+            m = re.match(r"^/clip/([^/]+)/([\w-]+)/sheet\.png$", path)
+            if m:   # an animation clip's contact sheet, from the job's own edit folder only
+                f = Path(jobs.get(m.group(1))["edit"]) / "motion" / m.group(2) / "renders" / "sheet.png"
+                if f.exists():
+                    return self.send(200, f.read_bytes(), "image/png", "max-age=5")
+                return self.send(404, b"", "text/plain")
+            m = re.match(r"^/motion-style/([\w-]+)/examples/([\w.-]+\.png)$", path)
+            if m:   # a style's example still for the picker
+                f = motion.STYLES / m.group(1) / "examples" / m.group(2)
+                if f.exists():
+                    return self.send(200, f.read_bytes(), "image/png", "max-age=300")
+                return self.send(404, b"", "text/plain")
             if path.startswith("/thumb/"):
                 p = thumb_path(path[len("/thumb/"):])
                 if p:
@@ -467,6 +525,12 @@ def demo():
         j = start_job({"project": "Talk", "choices": {"go": True}, "script": "Una.\nPangalawa.", "notes": "short"})
         assert j["recipe"] == "talking-head" and j["choices"]["add"] == ["cut", "popups", "broll", "motion"]
         assert j["choices"]["take"] == take.as_posix()
+        # animations: the first edit sets the project's style; a later edit keeps it unless the user changes it
+        assert j["choices"]["motion_style"] == motion.DEFAULT_STYLE and j["choices"]["effort"] == "balanced"
+        mi = project_info("Talk")["motion"]
+        assert mi["locked"] == motion.DEFAULT_STYLE and mi["styles"] and set(mi["efforts"]) == {"fast", "balanced", "strong"}
+        assert mi["suggest"] and mi["suggest"][0]["id"], mi["suggest"]
+        assert job_view(j["id"])["motion"]["clips"] == []
         ov = overview()
         assert ov["live"]["project"] == "Talk" and ov["live"]["step"] == "Starting"
         assert next(r for r in ov["projects"] if r["name"] == "Talk")["stages"]["edit"] == "doing"

@@ -590,13 +590,17 @@ def write(name, edit_dir):
         end = r.get("end", r["start"] + plan.get("card_hold", hs.get("card_hold", 2.0)))
         sc, sx, sy = safe(r.get("scale", 1.0), r.get("x", 0.0), r.get("y", 0.0), r.get("full", False))
         over.append(b.video(r["file"], r.get("from", 0), r["start"], end, sc, sx, sy, volume=0.0, render_index=10 + i))
-    mc = plan.get("motion") or {}
+    mc = plan.get("motion")
     if mc:
+        mc = mc if isinstance(mc, dict) else {}   # true: the house placement
         for i, c in enumerate(sorted((ed / "motion").glob("*/gates.json"))):
             g, beat = load(c), load(c.parent / "beat.json")
             if g.get("pass") and Path(g.get("render", "")).exists():
-                mt = {**hs.get("motion" + shape, {}), **mc}   # 9:16: lower, as the user placed it
-                sc, sx, sy = safe(mt.get("scale", 0.74), 0.0, mt.get("y", 0.5))
+                mt = {**hs.get("motion", {}), **hs.get("motion" + shape, {}), **mc}   # 9:16: lower, as the user placed it
+                if beat.get("full"):
+                    sc, sx, sy = 1.0, 0.0, 0.0
+                else:
+                    sc, sx, sy = safe(mt.get("scale", 0.74), 0.0, mt.get("y", 0.5))
                 over.append(b.video(g["render"], 0, beat["start"], beat["start"] + beat["dur"], sc, sx, sy,
                                     volume=0.0, render_index=30 + i))
             else:

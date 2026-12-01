@@ -107,6 +107,13 @@
   .msg.tool::before { content: "› "; }
   .chatbox { border-top: 1px solid var(--line); padding: 10px; display: flex; gap: 8px; align-items: flex-end; }
   .chatbox textarea { min-height: 40px; max-height: 160px; }
+  .anim { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); }
+  .anim h3 { margin: 0 0 6px; font-size: 14px; }
+  .an-row { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; margin-top: 8px; }
+  .an-top { display: flex; gap: 8px; align-items: baseline; }
+  .an-line { font-size: 13px; }
+  .an-sheet { width: 100%; margin-top: 6px; border-radius: 6px; border: 1px solid var(--line); display: block; }
+  .badge.ok { background: #e3f4e8; color: var(--good); }
   .learn { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); }
   .learn h3 { margin: 0 0 4px; font-size: 14px; }
   .lp-item { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin-top: 8px; }
@@ -118,6 +125,17 @@
   .lp-or { opacity: .6; }
   .lp-btns { display: flex; gap: 6px; margin-top: 8px; }
   .lp-done { margin-top: 10px; font-size: 12.5px; opacity: .75; display: grid; gap: 2px; }
+  .mstyles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+  .mstyle { text-align: left; border: 1px solid var(--line); border-radius: 10px; padding: 8px; background: transparent; cursor: pointer; color: inherit; font: inherit; }
+  .mstyle.on { border-color: var(--accent, #2f6fed); box-shadow: 0 0 0 2px var(--accent, #2f6fed) inset; }
+  .mstyle:disabled { cursor: default; }
+  .mstyle img, .mstyle .noimg { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 6px; background: #fff; display: block; margin-bottom: 6px; }
+  .mstyle .nm { font-weight: 600; font-size: 13px; }
+  .mstyle .fit { font-size: 11px; font-weight: 600; color: #1a7f37; }
+  .segs { display: grid; gap: 6px; }
+  .seg { display: grid; grid-template-columns: 80px 1fr auto; gap: 8px; align-items: center; height: auto; text-align: left; border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; background: transparent; cursor: pointer; color: inherit; font: inherit; font-size: 12.5px; }
+  .seg span { opacity: .7; }
+  .seg.on { border-color: var(--accent, #2f6fed); box-shadow: 0 0 0 2px var(--accent, #2f6fed) inset; }
   .nextrow { display: flex; flex-wrap: wrap; gap: 6px; padding: 12px 16px; border-top: 1px solid var(--line); }
   .sline { padding: 6px 0; border-bottom: 1px solid var(--soft); display: flex; flex-direction: column; gap: 3px; }
   .sline .t { white-space: pre-wrap; }
@@ -246,7 +264,10 @@ async function openPanel(name) {
     const f = recipeDefaults(recipe);
     if (info.detect.recorded && f.voiceover !== "none") f.voiceover = "recorded";
     panel.info = info;
-    panel.form = { ...f, script: info.script || "", notes: "", go: true };
+    const M = info.motion || {};
+    panel.form = { ...f, script: info.script || "", notes: "", go: true,
+      motion_style: M.locked || ((M.suggest || [])[0] || {}).id || M.default_style, effort: M.effort || M.default_effort,
+      change_style: false };
   } catch (e) { panel.err = e.message; }
   drawPanel();
 }
@@ -269,7 +290,8 @@ function drawPanel() {
     <div class="sec"><div class="k">What's in the project</div><div>${esc(i.detect.line)}</div>
       ${missing ? `<div class="hint">No single take found: Claude will treat every clip as footage.</div>` : ""}</div>
     <div class="sec"><div class="k">Voiceover</div><div class="opts">${Object.entries(VO_NAMES).map(([k, v]) => `<label><input type="radio" name="vo" value="${k}" ${f.voiceover === k ? "checked" : ""}> ${v}${k === "recorded" && !i.detect.recorded ? ` <span class="hint">(none in the project yet)</span>` : ""}</label>`).join("")}</div></div>
-    <div class="sec"><div class="k">What to add</div><div class="opts">${Object.entries(ADD_NAMES).map(([k, v]) => `<label><input type="checkbox" name="add" value="${k}" ${f.add.includes(k) ? "checked" : ""}> ${v}${k === "motion" ? ` <span class="hint">(music for now; animations come next)</span>` : ""}</label>`).join("")}</div></div>
+    <div class="sec"><div class="k">What to add</div><div class="opts">${Object.entries(ADD_NAMES).map(([k, v]) => `<label><input type="checkbox" name="add" value="${k}" ${f.add.includes(k) ? "checked" : ""}> ${v}</label>`).join("")}</div></div>
+    ${f.add.includes("motion") ? motionSection(i.motion, f) : ""}
     <div class="sec"><div class="k">Script</div>
       <textarea class="drop" id="script" rows="5" placeholder="Paste the script, or drop a .txt or .md file here (optional)">${esc(f.script)}</textarea>
       <div class="hint"><a href="#" data-generate title="Script writing stays in the chat with Claude for now">Generate one</a> <span id="genhint"></span></div></div>
@@ -281,6 +303,38 @@ function drawPanel() {
       <div class="hint">Claude writes into a copy, "${esc(i.name)} - AI edit". Your project is never changed. Close CapCut before it writes; Claude asks if it is open.</div></div>
   </div>`;
   bindPanel();
+}
+
+/* Animations: one style per project (locked after the first edit), and how hard to build */
+function cap(t) { return t ? t[0].toUpperCase() + t.slice(1) : t; }
+function tok(n) { return n == null ? "?" : n >= 1000 ? Math.round(n / 1000) + "k" : String(n); }
+function motionSection(M, f) {
+  if (!M) return "";
+  const locked = M.locked && !f.change_style;
+  const style = M.styles.find(s => s.id === f.motion_style) || M.styles[0];
+  const sug = M.suggest || [];
+  const card = s => {
+    const c = s.cost[f.effort] || {};
+    const fit = sug.findIndex(x => x.id === s.id);
+    return `<button class="mstyle ${s.id === f.motion_style ? "on" : ""}" data-mstyle="${esc(s.id)}" ${locked ? "disabled" : ""}>
+      ${s.example ? `<img src="/motion-style/${esc(s.example.split("/")[0])}/examples/${esc(s.example.split("/").pop())}" alt="">` : `<div class="noimg"></div>`}
+      <div class="nm">${esc(s.name)}${fit === 0 && sug.length ? ` <span class="fit">fits best</span>` : fit > 0 ? ` <span class="fit">fits</span>` : ""}</div>
+      <div class="hint">${esc(s.line)}</div>
+      <div class="hint">~${c.minutes ?? "?"} min · ~${tok(c.tokens)} tokens per clip${c.source && c.source !== "estimate" ? " (" + esc(c.source) + ")" : ""}</div>
+    </button>`;
+  };
+  const effort = Object.entries(M.efforts).map(([k, e]) => {
+    const c = (style && style.cost[k]) || {};
+    return `<button class="seg ${f.effort === k ? "on" : ""}" data-effort="${k}" title="${esc(e.how)}">
+      <b>${esc(e.name)}</b><span>${esc(e.model)} · ${e.rounds} round${e.rounds > 1 ? "s" : ""}</span><span>~${c.minutes ?? "?"} min · ~${tok(c.tokens)}</span></button>`;
+  }).join("");
+  const why = sug.length ? `<div class="hint">Suggested for this video: ${sug.map(x => `<b>${esc(x.name)}</b> (${esc(x.why.split(": ").pop())})`).join(", ")}</div>` : "";
+  return `<div class="sec"><div class="k">Animation style</div>
+      ${locked ? `<div class="hint">This project's animations are in <b>${esc(style ? style.name : M.locked)}</b>, so every clip matches. <a href="#" data-mchange>Change style</a> (rebuilds all of them)</div>` : why}
+      <div class="mstyles">${(locked ? M.styles.filter(s => s.id === M.locked) : M.styles).map(card).join("")}</div>
+    </div>
+    <div class="sec"><div class="k">Effort</div><div class="segs">${effort}</div>
+      <div class="hint">${esc(cap((M.efforts[f.effort] || {}).how || ""))}. Time and tokens are per clip; a video has 2-4.</div></div>`;
 }
 
 function readForm() {
@@ -301,7 +355,14 @@ function bindPanel() {
     if (panel.info.detect.recorded && d.voiceover !== "none") panel.form.voiceover = "recorded";
     drawPanel();
   });
-  el.querySelectorAll("input, textarea").forEach(x => x.addEventListener("change", readForm));
+  el.querySelectorAll("input, textarea").forEach(x => x.addEventListener("change", () => {
+    const before = panel.form.add.includes("motion");
+    readForm();
+    if (before !== panel.form.add.includes("motion")) drawPanel();
+  }));
+  el.querySelectorAll("[data-mstyle]").forEach(b => b.onclick = () => { readForm(); panel.form.motion_style = b.dataset.mstyle; drawPanel(); });
+  el.querySelectorAll("[data-effort]").forEach(b => b.onclick = () => { readForm(); panel.form.effort = b.dataset.effort; drawPanel(); });
+  el.querySelectorAll("[data-mchange]").forEach(a => a.onclick = e => { e.preventDefault(); readForm(); panel.form.change_style = true; drawPanel(); });
   const s = $("#script");
   s.addEventListener("dragover", e => { e.preventDefault(); s.classList.add("over"); });
   s.addEventListener("dragleave", () => s.classList.remove("over"));
@@ -318,7 +379,9 @@ function bindPanel() {
     panel.busy = true; panel.err = ""; drawPanel();
     try {
       const j = await api("/api/jobs", { project: panel.name, recipe: f.recipe, script: f.script, notes: f.notes,
-        choices: { voiceover: f.voiceover, add: f.add, go: f.go, media: f.media, aspect: f.aspect } });
+        change_style: f.change_style,
+        choices: { voiceover: f.voiceover, add: f.add, go: f.go, media: f.media, aspect: f.aspect,
+                   motion_style: f.motion_style, effort: f.effort } });
       panel = null; $("#drawer").innerHTML = "";
       location.hash = "#job/" + encodeURIComponent(j.id);
     } catch (e) { panel.busy = false; panel.err = e.message; drawPanel(); }
@@ -364,6 +427,23 @@ function md(text) {
     }
   }
   return out.join("");
+}
+
+/* Animations: one row per clip while the builders work, then each clip's contact sheet */
+const ANIM_STATE = { building: "Building", checking: "Fixing", passed: "Ready", failed: "Pop-up instead" };
+function animPanel(M) {
+  if (!M || !M.clips || !M.clips.length) return "";
+  const style = M.style_name || M.style;
+  const done = M.clips.filter(c => c.state === "passed" || c.state === "failed").length;
+  return `<div class="anim">
+    <h3>Animations <span class="hint">${esc(style || "")} · ${esc(M.effort || "")} · ${done} of ${M.clips.length} done</span></h3>
+    ${M.clips.map(c => `<div class="an-row">
+      <div class="an-top"><span class="badge ${c.state === "passed" ? "ok" : c.state === "failed" ? "cut" : ""}">${ANIM_STATE[c.state] || c.state}</span>
+        <span class="an-line">“${esc(c.line.length > 70 ? c.line.slice(0, 70) + "…" : c.line)}”</span></div>
+      <div class="hint">${esc(c.chosen)}${c.round ? ` · round ${c.round} of ${c.rounds}` : ""}${c.minutes ? ` · ${c.minutes} min` : ""}${c.tokens ? ` · ${tok(c.tokens)} tokens` : ""}${c.state !== "passed" && c.fails.length ? ` · to fix: ${esc(c.fails.join(", "))}` : ""}</div>
+      ${c.sheet ? `<a href="${c.sheet}?r=${c.round}" target="_blank" title="Open the contact sheet"><img class="an-sheet" src="${c.sheet}?r=${c.round}" alt="contact sheet"></a>` : ""}
+    </div>`).join("")}
+  </div>`;
 }
 
 /* Learn: each change Claude found waits here; the user sends it to every video, to some recipes, or skips it */
@@ -442,7 +522,7 @@ function jobPage(id) {
   <div class="job ${script.length ? "" : "noscript"}">
     <div class="col">
       <div class="hd">${jobStatus(j, jobData.ai_edit)}<div style="margin-top:10px">${waitAction(j)}</div></div>
-      <div class="bd">${steps}${learnPanel(jobData.learn)}</div>
+      <div class="bd">${steps}${animPanel(jobData.motion)}${learnPanel(jobData.learn)}</div>
       ${next}
     </div>
     <div class="col">

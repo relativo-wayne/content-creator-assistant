@@ -69,6 +69,10 @@ def first_prompt(j):
         f"Post each step as you start it: {J} step {j['id']} \"<what you are doing, a few plain words>\".",
         f"When you need the user: {J} wait {j['id']} \"<what you need>\", say it in your reply, end your turn.",
         f"When the edit is written and check passed: {J} done {j['id']}, then the hand-over in a few lines.",
+        *([f"Animations: the motion skill, style {(j.get('choices') or {}).get('motion_style') or 'explainer-cards'}, "
+           f"effort {(j.get('choices') or {}).get('effort') or 'balanced'}; motion.py is "
+           f"\"{script('skills/motion/scripts/motion.py')}\"."]
+          if "motion" in ((j.get("choices") or {}).get("add") or []) else []),
         f"Scripts: capcut.py is \"{script('skills/capcut/scripts/capcut.py')}\", the cut scripts are in "
         f"\"{script('skills/cut/scripts')}\". Run each with {py_cmd()} and its full quoted path, one command per "
         "Bash call (no cd, no &&, no variables): only those, ffmpeg and ffprobe are allowed here.",

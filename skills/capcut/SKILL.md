@@ -29,8 +29,9 @@ never ask it again:
 - `choices.voiceover`: `"recorded"` (do "Voiceover first"), `"after"` (the user records after the edit: keep 4-8 s
   of quiet, steady shots where it goes and say where in the hand-over) or `"none"`.
 - `choices.add`: the "What to add" ticks: `cut`, `popups` (headline, pop-ups and CTA), `broll`, `motion`
-  (animations and music; animations come in a later version, so for now this means music only). Do only what is
-  listed.
+  (animations and music). Do only what is listed.
+- `choices.motion_style` and `choices.effort`: the project's animation style and how hard to build (the motion
+  skill). Only with `motion` in `add`.
 - `choices.broll_from`: the b-roll sources (the project's other media and/or the b-roll folder).
 - `choices.go`: "Write without asking". `true`: step 4 shows the plan in your reply but asks nothing, and you carry
   on to step 5. `false`: show the plan, run `jobs.py wait <id> "Approve the plan"` and end your turn; the user's
@@ -203,8 +204,9 @@ never goes on a line that criticises someone (a red flag, an excuse, a mistake).
 
 Show one table in cut time: the cut (before -> after length, what was cut and why), the hook, every text card
 with its words, every b-roll pick with its line, each motion beat with what it will show, the music and sounds.
-Motion beats: the 2-4 lines that explain something with no shot to show it (a contrast, a list, an escalation),
-never the hook or the CTA. Pop-up and headline wording states the idea, not the exact words.
+Motion beats (the motion skill, step 1): the lines that explain something with no shot to show it (a contrast, a
+list, a route, an escalation), never the hook or the CTA; for each, the chosen visual idea and what appears on which
+word. Pop-up and headline wording states the idea, not the exact words.
 Ask once: write this? Nothing is built before the yes. With `"go": true` in the job, do not ask: show the
 table and carry on to step 5.
 
@@ -214,8 +216,8 @@ On the yes:
 
 1. `python3 "$C" copy "<project>"` once (skip when `<project> - AI edit` exists from this video; it prints the name).
 2. Write `edits/<name>/capcut.json` from the plan: `references/plan.md` (keys, cue words, framing math).
-3. Animations: TODO phase 3 (the animation step and its builder agent are rewritten there). Until then the plan
-   has no animation beats.
+3. Animations (when `motion` is in `add` and the plan has beats): follow the **motion** skill, steps 2-4 (beats.json,
+   briefs, one builder agent per clip at once, `motion.py finish`). The style and effort are the job's.
 4. When every clip is back (or with no animations): the user closes CapCut, then
    `python3 "$C" write "<project> - AI edit" edits/<name>`. It ends with `check`; a PROBLEM line means fix
    `capcut.json` and write again.

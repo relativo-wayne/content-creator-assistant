@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<script src="assets/gsap.min.js"></script>
+<script src="assets/kit.js"></script>
+<script src="assets/mid-century-cartoon.js"></script>
+<style>
+  @font-face { font-family: 'Fredoka'; font-weight: 500; src: url('assets/fredoka-500.woff2') format('woff2'); }
+  @font-face { font-family: 'Fredoka'; font-weight: 700; src: url('assets/fredoka-700.woff2') format('woff2'); }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: {{W}}px; height: {{H}}px; overflow: hidden; background: #F4E9D2; }
+  #root { position: relative; width: {{W}}px; height: {{H}}px; }
+</style>
+</head>
+<body>
+<div id="root" data-composition-id="{{ID}}" data-start="0" data-duration="{{DUR}}" data-width="{{W}}" data-height="{{H}}"></div>
+<!-- Fast template: one striking fact as a starburst, a character reacting to it. BUILD[0]: the starburst with
+     the number in it, and the character pointing at it. BUILD[1]: the ribbon banner with what the number is about.
+     BUILD[2] (optional "then"): the character's pose changes (shrug, cheer) and says the punchline in a bubble.
+     pose: "shrug" (bad news) | "cheer" (good news). -->
+<script id="props" type="application/json">
+{"number": "8/10", "label": "want a business", "then": {"text": "only 1 started!", "pose": "shrug"}}
+</script>
+<script>
+  const WORDS = {{WORDS}};
+  const BUILD = {{BUILD}};
+  const DURATION = {{DUR}};
+  const P = JSON.parse(document.getElementById("props").textContent);
+  K.init("{{ID}}", WORDS, BUILD, DURATION);
+  K.ready(() => {
+  K.backdrop();
+  const t0 = K.when(0), bx = 470, by = 280;
+  const b = K.burst(bx, by, 205, "mustard", { word: K.step(0).i });
+  K.boing(b, t0, { origin: "50% 50%" });
+  const num = K.say(P.number, bx, by + 6, { size: P.number.length > 4 ? 104 : 128 });
+  K.pop(num, t0 + 0.2, { d: 0.3 });
+  const sp1 = K.sparkle(bx - 210, by - 160, 30), sp2 = K.sparkle(bx + 200, by + 150, 24);
+  K.pop(sp1, t0 + 0.35); K.pop(sp2, t0 + 0.45);
+  const guy = K.person(985, 300, { shirt: "turquoise", pose: "point", size: 1.25 });
+  K.hop(guy, t0 + 0.25, { dy: 50 });
+  if (BUILD.length > 1 || P.label) {
+    const s = K.step(1), ban = K.banner(P.label, bx, 532, { word: BUILD.length > 1 ? s.i : null, color: "coral" });
+    K.boing(ban, BUILD.length > 1 ? K.at(s.i) : t0 + 0.6, { origin: "50% 50%" });
+  }
+  if (P.then && BUILD.length > 2) {
+    const s = K.step(2), t = K.at(s.i);
+    K.pose(guy, P.then.pose || "shrug", t);
+    const bub = K.bubble(P.then.text, 985, 70, { word: s.i, size: 44 });
+    K.boing(bub, t + 0.05, { origin: "30% 100%" });
+  }
+  K.end();
+  });
+</script>
+</body>
+</html>

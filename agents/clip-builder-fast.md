@@ -12,8 +12,9 @@ say one line, and makes that line clearer.
    for the label rules (short labels, 1-4 words, numbers with their units).
 2. Pick the template that fits the line (the brief lists them; the comment at the top of each says what it is for
    and what its PROPS mean). Its pieces arrive in BUILD order, so give it as many items as the beat has build steps.
-3. Write `props.json` in the clip folder: labels from the line, numbers exactly as said, and for each icon the SVG
-   string that `motion.py icon <name>` prints. Then run the brief's `motion.py template` command.
+3. Write `props.json` in the clip folder: labels from the line, numbers exactly as said, and each icon by its Lucide
+   name (`"icon": "train-front"`; `motion.py icon <word>` lists the names close to a word): the template command
+   swaps each name for its drawing. Then run the brief's `motion.py template` command.
 4. Run `motion.py check <clip dir>` once. Fast has one round: if it fails, say why in one line.
 5. Return only: `{"id": "<clip id>", "pass": true|false, "round": 1, "shows": "<one line>", "unsure": "<one line or empty>"}`
 

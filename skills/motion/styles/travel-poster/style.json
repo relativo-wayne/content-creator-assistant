@@ -1,0 +1,31 @@
+{
+ "name": "Travel poster",
+ "category": "Print & printmaking",
+ "line": "A silkscreen travel poster: bold flat inks, overprints, halftone dots and a tall title",
+ "suits": ["Destinations and what they're known for", "Travel facts: weather, food, prices", "Openers for a place", "Seasons and events"],
+ "fits": ["travel", "trip", "visit", "visiting", "destination", "city", "island", "beach", "winter", "summer", "snow", "degrees", "weather", "best", "famous", "known", "ramen", "food", "hokkaido", "okinawa", "japan", "korea", "bali", "boracay", "palawan", "cebu", "baguio", "paris"],
+ "engine": "hyperframes",
+ "canvas": {"card": [1280, 720]},
+ "look": {"paper": "#F3EAD7", "navy": "#1B2A4A", "teal": "#0F5C66", "coral": "#E8603C", "sun": "#F2B33D", "sky": "#8CC7D8", "font": "Bebas Neue"},
+ "estimates": {
+  "fast": {"minutes": 2, "tokens": 25000},
+  "balanced": {"minutes": 4, "tokens": 60000},
+  "strong": {"minutes": 10, "tokens": 160000}
+ },
+ "clips": {"talking-head": [1, 2], "vo-vlog-wide": [2, 3], "vo-vlog-tall": [1, 2], "free-form": [0, 0]},
+ "needs": [],
+ "proof": {
+  "line": "Hokkaido in winter: minus ten degrees, fresh snow everywhere, and honestly the best ramen in Japan.",
+  "aspect": "16:9",
+  "template": "poster",
+  "motif": "the coral sun",
+  "beat": {"word": "Hokkaido", "until": "Japan.", "idea": "what Hokkaido in winter is like",
+   "understand": "Hokkaido in winter: very cold, lots of snow, great ramen",
+   "ideas": ["a travel poster with three fact stamps", "a postcard with stamps", "a map of Hokkaido with icons"],
+   "chosen": "a silkscreen poster: snowy peaks, HOKKAIDO / IN WINTER, three fact stamps",
+   "build": [{"word": "Hokkaido", "show": "the poster scene and the title"}, {"word": "minus", "show": "-10°C stamp"},
+             {"word": "snow", "show": "FRESH SNOW stamp"}, {"word": "ramen", "show": "BEST RAMEN stamp"}],
+   "fallback": "HOKKAIDO: -10°C, SNOW, RAMEN"}
+ },
+ "ready": true
+}

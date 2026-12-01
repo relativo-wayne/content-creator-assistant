@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<script src="assets/gsap.min.js"></script>
+<script src="assets/kit.js"></script>
+<script src="assets/transit-map.js"></script>
+<style>
+  @font-face { font-family: 'Overpass'; font-weight: 600; src: url('assets/overpass-600.woff2') format('woff2'); }
+  @font-face { font-family: 'Overpass'; font-weight: 800; src: url('assets/overpass-800.woff2') format('woff2'); }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: {{W}}px; height: {{H}}px; overflow: hidden; background: #FAFAF7; }
+  #root { position: relative; width: {{W}}px; height: {{H}}px; }
+</style>
+</head>
+<body>
+<div id="root" data-composition-id="{{ID}}" data-start="0" data-duration="{{DUR}}" data-width="{{W}}" data-height="{{H}}"></div>
+<script>
+  const WORDS = {{WORDS}};   // when each word lands, in clip seconds
+  const BUILD = {{BUILD}};   // what appears on which word (i = index in WORDS)
+  const DURATION = {{DUR}};
+
+  K.init("{{ID}}", WORDS, BUILD, DURATION);
+  K.ready(() => {
+  K.mapGround();
+  // Map this line with the kit (K.*) and the metro helpers: K.track (a line through points, 0/45/90° bends, drawn
+  // with K.draw), K.octi (a path between two stations with one 45° bend), K.station / K.interchange, K.name (a
+  // station name), K.bullet (a line's badge), K.train (a car that rides a track with K.follow), K.time (a travel time
+  // pill). Tag what each build step reveals with { word: BUILD[k].i }.  Example:  const s = K.station(200, 300, { word: BUILD[0].i });  K.pop(s, K.when(0));
+  K.end();
+  });
+</script>
+</body>
+</html>

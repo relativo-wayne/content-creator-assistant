@@ -1,0 +1,30 @@
+{
+ "name": "Transit map",
+ "category": "Data & maps",
+ "line": "A metro diagram: coloured lines at 45°, stations and a train riding your route",
+ "suits": ["Getting from A to B", "Train and subway routes", "Airport transfers", "A day's itinerary", "Steps on a journey"],
+ "fits": ["train", "station", "subway", "metro", "line", "jr", "shinkansen", "airport", "transfer", "change", "switch", "take", "ride", "minutes", "min", "hour", "from", "to", "route", "narita", "haneda", "ueno", "shinjuku", "tokyo", "osaka", "kyoto", "mrt", "lrt"],
+ "engine": "hyperframes",
+ "canvas": {"card": [1280, 720]},
+ "look": {"bg": "#FAFAF7", "ink": "#1C1C1C", "red": "#E4002B", "blue": "#0079C2", "green": "#80C241", "orange": "#F39700", "navy": "#1E3A8A", "font": "Overpass"},
+ "estimates": {
+  "fast": {"minutes": 2, "tokens": 22000},
+  "balanced": {"minutes": 4, "tokens": 55000},
+  "strong": {"minutes": 9, "tokens": 150000}
+ },
+ "clips": {"talking-head": [2, 3], "vo-vlog-wide": [3, 4], "vo-vlog-tall": [2, 3], "free-form": [0, 0]},
+ "needs": [],
+ "proof": {
+  "line": "From Narita, take the Skyliner to Ueno, about forty minutes, then switch to the Yamanote line going to Shinjuku.",
+  "aspect": "9:16",
+  "template": "route",
+  "beat": {"word": "Narita,", "until": "Shinjuku.", "idea": "the airport to Shinjuku in two trains",
+   "understand": "Skyliner to Ueno (40 min), then the Yamanote line to Shinjuku",
+   "ideas": ["a metro diagram with two coloured legs", "a timeline of the trip", "a map with pins"],
+   "chosen": "a metro diagram: Narita → Ueno (navy Skyliner, 40 min) → Shinjuku (green JY line)",
+   "build": [{"word": "Narita,", "show": "Narita station, the Skyliner badge"}, {"word": "Ueno,", "show": "the navy line drawn to Ueno, an interchange"},
+             {"word": "forty", "show": "the 40 min pill"}, {"word": "Shinjuku.", "show": "the green line to Shinjuku"}],
+   "fallback": "NARITA → UENO → SHINJUKU"}
+ },
+ "ready": true
+}

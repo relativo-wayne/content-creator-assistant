@@ -1,0 +1,62 @@
+<!-- Fast template: a trip as a metro diagram, 2-4 stations. The steps go in this order, one per BUILD step:
+     the first station; then for each leg: the leg drawing in its line's colour with a train riding it, arriving at the
+     next station as its name is said; and, when the leg has a time, the time pill on the next step. Stations with
+     "interchange": true get a ring (a change of line). legs[k]: line (badge text), color (red, blue, green, orange,
+     purple, brown, navy or a hex), time (optional). -->
+<script id="props" type="application/json">
+{"stations": [{"name": "Narita Airport"}, {"name": "Ueno", "interchange": true}, {"name": "Shinjuku"}],
+ "legs": [{"line": "Skyliner", "color": "navy", "time": "40 min"}, {"line": "JY", "color": "green"}]}
+</script>
+<script>
+  const WORDS = {{WORDS}};
+  const BUILD = {{BUILD}};
+  const DURATION = {{DUR}};
+  const P = JSON.parse(document.getElementById("props").textContent);
+  K.init("{{ID}}", WORDS, BUILD, DURATION);
+  K.ready(() => {
+  K.mapGround();
+  const n = P.stations.length;
+  // stations zig-zag: level, then down 45°, then level again, so the map reads like a metro diagram
+  const xs = P.stations.map((_, k) => 170 + k * (K.W - 340) / (n - 1));
+  const ys = P.stations.map((_, k) => k % 2 ? 470 : 240);
+  const paths = [];
+  const ev = [{ kind: "s", k: 0 }];
+  P.legs.forEach((l, k) => { ev.push({ kind: "l", k }); if (l.time) ev.push({ kind: "t", k }); });
+  const tOf = (j) => K.at(K.step(Math.min(j, BUILD.length - 1)).i) + Math.max(0, j - (BUILD.length - 1)) * 0.6;
+  const wOf = (j) => j < BUILD.length ? K.step(j).i : null;
+  ev.forEach((e, j) => {
+    const t = tOf(j);
+    if (e.kind === "s") {
+      const st = K.interchange(xs[0], ys[0], { word: wOf(j) });
+      K.pop(st, t);
+      const nm = K.name(P.stations[0].name, xs[0], ys[0], { side: "above", off: 44 });
+      K.rise(nm, t + 0.1, { dy: 14 });
+      const b = K.bullet(P.legs[0].line, P.legs[0].color, xs[0], ys[0] + 74, { size: 26, d: 56 });
+      K.pop(b, t + 0.25);
+    } else if (e.kind === "l") {
+      const k = e.k, a = [xs[k], ys[k]], b = [xs[k + 1], ys[k + 1]], leg = P.legs[k];
+      const path = K.track(K.octi(a, b, { diagonalFirst: k % 2 === 1 }), leg.color);
+      paths[k] = path;
+      const d = 0.9, t0 = t - 0.6;
+      K.draw(path, t0, d);
+      K.ride(K.train(leg.color), path, t0, d);
+      const last = k + 1 === n - 1, s = P.stations[k + 1];
+      const st = s.interchange || last ? K.interchange(b[0], b[1], { word: wOf(j) }) : K.station(b[0], b[1], { color: leg.color, word: wOf(j) });
+      K.pop(st, t);
+      const nm = K.name(s.name, b[0], b[1], { side: ys[k + 1] > 300 ? "below" : "above", off: 44 });
+      K.rise(nm, t + 0.1, { dy: 14 });
+      if (P.legs[k + 1]) { const bb = K.bullet(P.legs[k + 1].line, P.legs[k + 1].color, b[0] - 76, b[1] + 4, { size: 26, d: 56 }); K.pop(bb, t + 0.3); }
+    } else {
+      const k = e.k, path = paths[k], L0 = path.getTotalLength();
+      // the pill sits beside the middle of its leg, on the outer side of the bend
+      const m = path.getPointAtLength(L0 * 0.5), m2 = path.getPointAtLength(L0 * 0.52);
+      const nx = -(m2.y - m.y), ny = m2.x - m.x, nl = Math.hypot(nx, ny) || 1, side = ny / nl > 0 ? -1 : 1;
+      const pill = K.time(P.legs[k].time, m.x + side * nx / nl * 62, m.y + side * ny / nl * 62, { word: wOf(j) });
+      K.pop(pill, t, { from: 0.5 });
+    }
+  });
+  K.end();
+  });
+</script>
+</body>
+</html>

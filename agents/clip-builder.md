@@ -13,7 +13,9 @@ make that line clearer: the viewer looks at it for a second and understands the 
    already chosen, the build order, the canvas and the rules. Follow them; the style guide decides the look.
 2. Plan in a few lines before drawing: the layout at the end (where every object sits), what arrives on each build
    word, and what moves to make room as things arrive. The final picture must fill the canvas and be centred.
-3. Draw it in `index.html` with the style's helpers (`assets/cards.js` or the style's own) or your own elements.
+3. Draw it in `index.html` with the helpers: `assets/kit.js` (the shared `K`: timing on words with `K.at`/`K.step`,
+   placing with `K.el`/`K.text`/`K.layer`, moves like `K.pop`/`K.rise`/`K.draw`/`K.count`/`K.follow`, textures like
+   `K.paper`/`K.roughFilter`) and the style's own file in `assets/` (the guide names its helpers), or your own elements.
    Get the right icon for each thing named (`motion.py icon <name>`), the right numbers and units from the line,
    the right direction (up is more). Tag what each build step reveals with `data-word="<i>"`.
 4. If the brief says to prove the look first, run `motion.py stills <clip dir>` and look at the stills. Fix what is

@@ -1,0 +1,31 @@
+{
+ "name": "Mid-century cartoon",
+ "category": "Cartoons",
+ "line": "A 1950s modern cartoon: starbursts, period colours, a boiling ink line and a character who reacts",
+ "suits": ["Surprising facts and stats", "Punchlines and reactions", "Money habits and everyday life", "Light, funny moments"],
+ "fits": ["out of", "percent", "%", "most", "only", "never", "always", "people", "everyone", "nobody", "why", "funny", "crazy", "surprising", "actually", "honestly", "habit", "habits", "money", "broke", "rich", "business", "friends", "wow"],
+ "engine": "hyperframes",
+ "canvas": {"card": [1280, 720]},
+ "look": {"cream": "#F4E9D2", "ink": "#2B2321", "turquoise": "#3FA7A3", "mustard": "#E3A72F", "coral": "#E66B4F", "olive": "#8A9A3B", "font": "Fredoka"},
+ "estimates": {
+  "fast": {"minutes": 2, "tokens": 25000},
+  "balanced": {"minutes": 5, "tokens": 70000},
+  "strong": {"minutes": 11, "tokens": 170000}
+ },
+ "clips": {"talking-head": [2, 3], "vo-vlog-wide": [2, 3], "vo-vlog-tall": [2, 3], "free-form": [0, 0]},
+ "needs": [],
+ "proof": {
+  "line": "Eight out of ten people I asked want their own business, but only one of them actually started.",
+  "aspect": "9:16",
+  "template": "fact",
+  "motif": "the turquoise character",
+  "beat": {"word": "Eight", "until": "started.", "idea": "most people want a business, almost none start one",
+   "understand": "8 in 10 want it, only 1 did it",
+   "ideas": ["a starburst 8/10 and a character shrugging at the punchline", "ten little people, eight light up, one walks off", "a big wish bubble popping"],
+   "chosen": "a mustard starburst '8/10', a character pointing, then shrugging: 'only 1 started!'",
+   "build": [{"word": "Eight", "show": "starburst 8/10, the character pointing"}, {"word": "business,", "show": "banner 'want a business'"},
+             {"word": "one", "show": "the character shrugs, bubble 'only 1 started!'"}],
+   "fallback": "8/10 WANT IT, 1 STARTED"}
+ },
+ "ready": true
+}

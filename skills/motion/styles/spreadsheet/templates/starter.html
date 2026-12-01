@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<script src="assets/gsap.min.js"></script>
+<script src="assets/kit.js"></script>
+<script src="assets/spreadsheet.js"></script>
+<style>
+  @font-face { font-family: 'Inter'; font-weight: 400; src: url('assets/inter-400.woff2') format('woff2'); }
+  @font-face { font-family: 'Inter'; font-weight: 600; src: url('assets/inter-600.woff2') format('woff2'); }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: {{W}}px; height: {{H}}px; overflow: hidden; background: #E9EBEE; }
+  #root { position: relative; width: {{W}}px; height: {{H}}px; }
+</style>
+</head>
+<body>
+<div id="root" data-composition-id="{{ID}}" data-start="0" data-duration="{{DUR}}" data-width="{{W}}" data-height="{{H}}"></div>
+<script>
+  const WORDS = {{WORDS}};   // when each word lands, in clip seconds
+  const BUILD = {{BUILD}};   // what appears on which word (i = index in WORDS)
+  const DURATION = {{DUR}};
+
+  K.init("{{ID}}", WORDS, BUILD, DURATION);
+  K.ready(() => {
+  const S = K.sheetApp({ cols: 4, rows: 8, file: 'budget.xlsx' });
+  // Fill this line into the spreadsheet with the kit (K.*) and the sheet helpers: S.select(col, row, t) moves the
+  // selection, S.type(col, row, text, t, opt) types into a cell (opt.bold, opt.color, opt.align, opt.formula shows in
+  // the formula bar), S.fill(col, row, color, t), S.total(...), S.chart(...). Columns are 0-based (A = 0), rows
+  // 1-based. Tag what each build step reveals with { word: BUILD[k].i }.  Example:  S.type(0, 2, "Rent", K.when(0), { word: BUILD[0].i });
+  K.end();
+  });
+</script>
+</body>
+</html>

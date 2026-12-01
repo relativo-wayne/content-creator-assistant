@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<script src="assets/gsap.min.js"></script>
+<script src="assets/kit.js"></script>
+<script src="assets/watercolor.js"></script>
+<style>
+  @font-face { font-family: 'Fraunces'; font-weight: 400; src: url('assets/fraunces-400.woff2') format('woff2'); }
+  @font-face { font-family: 'Fraunces'; font-weight: 700; src: url('assets/fraunces-700.woff2') format('woff2'); }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: {{W}}px; height: {{H}}px; overflow: hidden; background: #F7F1E3; }
+  #root { position: relative; width: {{W}}px; height: {{H}}px; }
+</style>
+</head>
+<body>
+<div id="root" data-composition-id="{{ID}}" data-start="0" data-duration="{{DUR}}" data-width="{{W}}" data-height="{{H}}"></div>
+<script>
+  const WORDS = {{WORDS}};   // when each word lands, in clip seconds
+  const BUILD = {{BUILD}};   // what appears on which word (i = index in WORDS)
+  const DURATION = {{DUR}};
+
+  K.init("{{ID}}", WORDS, BUILD, DURATION);
+  K.ready(() => {
+  K.sheet();
+  // Paint this line with the kit (K.*) and the watercolour helpers: K.blob / K.band / K.wash (transparent washes,
+  // opened with K.bloom), K.penIcon / K.penLine (sepia pen over the washes, drawn with K.draw), K.caption + K.inkIn
+  // (labels). Washes first, ink on top. Tag what each build step reveals with { word: BUILD[k].i }.
+  // Example:  const w = K.blob(400, 300, 170, 140, "sky", { word: BUILD[0].i });  K.bloom(w, K.when(0));
+  K.end();
+  });
+</script>
+</body>
+</html>

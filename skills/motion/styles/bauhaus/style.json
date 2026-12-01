@@ -1,0 +1,30 @@
+{
+ "name": "Bauhaus shapes",
+ "category": "Graphic & type",
+ "line": "Primary colours and pure geometry: circles, squares and triangles that show how much",
+ "suits": ["Shares and splits (budgets, percentages)", "Rules of thumb and frameworks", "Comparing sizes", "Ideas and principles"],
+ "fits": ["percent", "%", "out of", "every", "hundred", "half", "split", "share", "budget", "rule", "needs", "wants", "savings", "save", "spend", "ratio", "part", "parts", "framework", "principle", "design", "balance"],
+ "engine": "hyperframes",
+ "canvas": {"card": [1280, 720]},
+ "look": {"paper": "#EFE9DC", "red": "#D13F2A", "yellow": "#F0B323", "blue": "#1F4E9C", "black": "#1A1A1A", "font": "Jost"},
+ "estimates": {
+  "fast": {"minutes": 2, "tokens": 22000},
+  "balanced": {"minutes": 4, "tokens": 55000},
+  "strong": {"minutes": 9, "tokens": 150000}
+ },
+ "clips": {"talking-head": [2, 3], "vo-vlog-wide": [2, 3], "vo-vlog-tall": [2, 3], "free-form": [0, 0]},
+ "needs": [],
+ "proof": {
+  "line": "Out of every hundred pesos, fifty goes to needs, thirty to wants, and twenty goes to savings.",
+  "aspect": "9:16",
+  "template": "shares",
+  "beat": {"word": "fifty", "until": "savings.", "idea": "the 50/30/20 split of every 100 pesos",
+   "understand": "half for needs, less for wants, the rest saved",
+   "ideas": ["three circles sized by share", "a square cut into three bars", "a pie made of quarter circles"],
+   "chosen": "three circles whose areas are 50, 30 and 20, standing on a black bar",
+   "build": [{"word": "fifty", "show": "red circle 50%, NEEDS"}, {"word": "thirty", "show": "yellow circle 30%, WANTS"},
+             {"word": "twenty", "show": "blue circle 20%, SAVINGS"}],
+   "fallback": "50 / 30 / 20"}
+ },
+ "ready": true
+}

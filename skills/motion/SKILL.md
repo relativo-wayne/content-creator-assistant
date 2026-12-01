@@ -87,3 +87,12 @@ At the hand-over, say which lines got an animation and which fell back to a pop-
 (passed clips are kept; `--force` rebuilds all), launch the builder for the changed clip only, `M finish`, then
 write again with CapCut closed. "Change the animation style": the job page's Change style sets the new style for
 the project; update `beats.json` `style`, `M brief edits/<name> --force`, build every clip again.
+
+## Adding or changing a style
+
+A style is a folder in `styles/<id>/` (style.json, STYLE.md, `assets/<id>.js` built on the shared kit in `kit/kit.js`,
+fonts with their licence, `templates/starter.html` and at least one Fast template). A 3D style lists
+`"engine_files": ["three"]` and gets three.js copied in. It stays out of the picker (`"ready": false`) until it passes
+its proof clip: `M proof <id> --template` fills its Fast template with the template's own PROPS and checks it at once;
+`M proof <id>` (Balanced, or `--fast` / `--strong`) writes a brief for its proof line in
+`~/.content-creator-assistant/proofs/<id>/` for the builder agent. Look at the sheet before setting `"ready": true`.

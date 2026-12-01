@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<script src="assets/gsap.min.js"></script>
+<script src="assets/kit.js"></script>
+<script src="assets/bauhaus.js"></script>
+<style>
+  @font-face { font-family: 'Jost'; font-weight: 400; src: url('assets/jost-400.woff2') format('woff2'); }
+  @font-face { font-family: 'Jost'; font-weight: 700; src: url('assets/jost-700.woff2') format('woff2'); }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: {{W}}px; height: {{H}}px; overflow: hidden; background: #EFE9DC; }
+  #root { position: relative; width: {{W}}px; height: {{H}}px; }
+</style>
+</head>
+<body>
+<div id="root" data-composition-id="{{ID}}" data-start="0" data-duration="{{DUR}}" data-width="{{W}}" data-height="{{H}}"></div>
+<!-- Fast template: shares of a whole as circles whose areas match their values (a budget split, a survey, a
+     market share). Item k snaps in on BUILD[k], standing on a black bar, its value inside, its label under the
+     bar. 2-4 items; colours go red, yellow, blue, black. title (optional): small capitals top-left, with item 0. -->
+<script id="props" type="application/json">
+{"items": [{"value": 50, "text": "50", "label": "NEEDS"}, {"value": 30, "text": "30", "label": "WANTS"},
+           {"value": 20, "text": "20", "label": "SAVINGS"}],
+ "unit": "%", "title": "EVERY ₱100"}
+</script>
+<script>
+  const WORDS = {{WORDS}};
+  const BUILD = {{BUILD}};
+  const DURATION = {{DUR}};
+  const P = JSON.parse(document.getElementById("props").textContent);
+  K.init("{{ID}}", WORDS, BUILD, DURATION);
+  K.ready(() => {
+  K.sheet();
+  const cols = ["red", "yellow", "blue", "black"], n = P.items.length, base = 470;
+  const max = Math.max(...P.items.map(i => i.value)), R = n > 3 ? 155 : 180;
+  const rs = P.items.map(i => Math.max(46, R * Math.sqrt(i.value / max)));
+  const gap = 46, total = rs.reduce((a, r) => a + 2 * r, 0) + gap * (n - 1);
+  let x = (K.W - total) / 2;
+  const t0 = K.when(0);
+  const bar = K.bar(x - 40, base, total + 80, 16, "black");
+  K.grow(bar, t0, { axis: "x", d: 0.5, ease: "power4.out" });
+  const q = K.quarter(K.W - 50, 50, 120, "black", "tr");   // a corner weight that balances the row
+  K.turn(q, t0 + 0.1, { from: 90 });
+  if (P.title) { const ti = K.label(P.title, x - 40, 40, { size: 40, anchor: "tl", word: K.step(0).i }); K.glide(ti, t0, -40, 0); }
+  P.items.forEach((it, k) => {
+    const s = K.step(k), t = K.at(s.i), r = rs[k], cx = x + r, cy = base - r;
+    const c = K.circle(cx, cy, r, cols[k % 4], { word: s.i });
+    K.snap(c, t);
+    const light = cols[k % 4] === "yellow";
+    const v = K.num(it.text + (P.unit || ""), cx, cy, { size: Math.max(40, Math.min(110, r * 0.6)), color: light ? K.look.black : "#F4EFE6" });
+    K.fade(v, t + 0.25, 0.25);
+    const lab = K.label(it.label, cx, base + 52, { size: n > 3 ? 34 : 40 });
+    K.glide(lab, t + 0.15, 0, 20);
+    x += 2 * r + gap;
+  });
+  K.end();
+  });
+</script>
+</body>
+</html>

@@ -80,7 +80,13 @@ try {
       if (b) texts.push({ text: idEl ? "#" + idEl.getAttribute("data-id") : shown, shown, ...b });
     });
     let box = null;
-    document.querySelectorAll("[data-ink], svg, img, canvas").forEach(el => {
+    // what is drawn: tagged ink, images and canvases, and inside SVGs the shapes themselves (an SVG layer is
+    // often the whole canvas, so its own box says nothing)
+    const shapes = "path, circle, rect, ellipse, line, polyline, polygon, text, image, use";
+    const ink = Array.from(document.querySelectorAll("[data-ink], img, canvas"))
+      .concat(Array.from(document.querySelectorAll("svg")).flatMap(s => Array.from(s.querySelectorAll(shapes))))
+      .filter(el => !el.closest("defs, pattern, mask, clipPath, filter, marker, symbol"));
+    ink.forEach(el => {
       if (el.closest("[data-ground]")) return;
       const b = seen(el);
       if (!b) return;

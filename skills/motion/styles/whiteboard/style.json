@@ -1,0 +1,30 @@
+{
+ "name": "Whiteboard",
+ "category": "Sketch & board",
+ "line": "Marker drawings on a whiteboard, sketched stroke by stroke while you talk",
+ "suits": ["Processes and how-tos", "Cause and effect", "Simple systems", "Teaching a concept", "Plans and strategies"],
+ "fits": ["process", "step", "steps", "how", "system", "plan", "strategy", "idea", "first", "then", "because", "so", "means", "explain", "simple", "framework", "workflow", "lesson", "learn", "tip", "tips"],
+ "engine": "hyperframes",
+ "canvas": {"card": [1280, 720]},
+ "look": {"board": "#FBFBF8", "black": "#1E1F22", "blue": "#1F5FBF", "red": "#D7322B", "green": "#2E8B57", "font": "Kalam"},
+ "estimates": {
+  "fast": {"minutes": 2, "tokens": 25000},
+  "balanced": {"minutes": 4, "tokens": 60000},
+  "strong": {"minutes": 10, "tokens": 160000}
+ },
+ "clips": {"talking-head": [2, 3], "vo-vlog-wide": [2, 3], "vo-vlog-tall": [2, 3], "free-form": [0, 0]},
+ "needs": [],
+ "proof": {
+  "line": "Simple lang yung process: you record the video, AI cuts it, then you post it the same day.",
+  "aspect": "9:16",
+  "template": "flow",
+  "beat": {"word": "record", "until": "day.", "idea": "three steps from recording to posting, all in one day",
+   "understand": "record, AI cuts, post: done the same day",
+   "ideas": ["three icons in a row joined by arrows", "a day timeline with three marks", "a checklist ticked three times"],
+   "chosen": "three icons in a row joined by marker arrows, 'same day!' written on top",
+   "build": [{"word": "record", "show": "a video camera, 'record'"}, {"word": "cuts", "show": "scissors, 'AI cuts'"},
+             {"word": "post", "show": "a paper plane, 'post'"}, {"word": "day.", "show": "'same day!' in red, underlined"}],
+   "fallback": "RECORD → CUT → POST"}
+ },
+ "ready": true
+}

@@ -14,6 +14,8 @@ the app's engine folder).
     py motion.py check <clip_dir>            one round: every check, the render and the contact sheet
     py motion.py finish <edit_dir>           sum up, record time and tokens, a pop-up for each clip that failed
     py motion.py stats [--json]              the user's own averages per style and effort
+    py motion.py proof <style> [--template|--fast|--strong]   the style's proof clip from its proof line
+                                             (--template: its Fast template, checked at once)
     py motion.py demo                        self-check (renders one small clip)
 
 The edit folder holds motion/beats.json (written by the edit session from the approved plan):
@@ -104,7 +106,20 @@ def run(cmd, cwd=None, timeout=900):
 
 # ---------------------------------------------------------------- engine
 
-PACKAGES = ["hyperframes@0.10.4", "gsap@3.15.1", "lucide-static"]
+PACKAGES = ["hyperframes@0.10.4", "gsap@3.15.1", "lucide-static", "three@0.170.0"]
+KIT = SKILL / "kit"
+# files a style can ask for in style.json "engine_files", built from the engine's packages by setup
+ENGINE_FILES = {"three": "three.iife.js"}
+
+
+def build_engine_files():
+    """three.js as one classic script (the clips load plain scripts, no modules)."""
+    e = engine()
+    if (e / "node_modules" / "three").exists():
+        (e / "three-entry.mjs").write_text('export * from "three";\n', encoding="utf-8")
+        code, out = run([npx(), "--no-install", "esbuild", "three-entry.mjs", "--bundle", "--minify", "--format=iife",
+                         "--global-name=THREE", "--outfile=three.iife.js"], cwd=e, timeout=300)
+        print("three.js bundled" if code == 0 else "three.js bundle failed: " + out.strip()[-300:])
 
 
 def setup():
@@ -114,6 +129,7 @@ def setup():
         save(e / "package.json", {"private": True, "description": "animation engine for Content Creator Assistant"})
     code, out = run([npx().replace("npx", "npm"), "install", "--no-audit", "--no-fund", *PACKAGES], cwd=e, timeout=900)
     print(out.strip().splitlines()[-1] if out.strip() else "")
+    build_engine_files()
     return doctor()
 
 
@@ -122,9 +138,13 @@ def doctor():
     node = shutil.which("node")
     print(f"node: {node or 'MISSING (install Node 22+)'}")
     ok &= bool(node)
-    for p in ("hyperframes", "gsap", "puppeteer-core", "lucide-static"):
+    for p in ("hyperframes", "gsap", "puppeteer-core", "lucide-static", "three"):
         have = (engine() / "node_modules" / p / "package.json").exists()
         print(f"{p}: {'ok' if have else 'MISSING (py motion.py setup)'}")
+        ok &= have
+    for need, f in ENGINE_FILES.items():
+        have = (engine() / f).exists()
+        print(f"{f}: {'ok' if have else 'MISSING (py motion.py setup)'}")
         ok &= have
     ch = chrome()
     print(f"Chrome: {ch or 'MISSING'}")
@@ -325,7 +345,7 @@ def brief(edit, force=False):
     words = words_of(edit)
     if not words:
         raise SystemExit("ERROR: no words.json in the edit folder (cut first)")
-    total = words[-1]["end"]
+    total = max(words[-1]["end"], float(beats.get("video_end") or 0))   # a proof video runs on past its line
     starts = []
     for b in beats["beats"]:
         w = word_at(words, b["word"], b.get("nth", 1))
@@ -381,6 +401,13 @@ def brief(edit, force=False):
                 shutil.copy2(f, d / "assets" / f.name)
         if gsap_file().exists():
             shutil.copy2(gsap_file(), d / "assets" / "gsap.min.js")
+        for f in KIT.glob("*.js"):
+            shutil.copy2(f, d / "assets" / f.name)
+        for need in style.get("engine_files") or []:
+            src = engine() / ENGINE_FILES[need]
+            if not src.exists():
+                raise SystemExit(f"ERROR: the {style['id']} style needs {ENGINE_FILES[need]} (py motion.py setup)")
+            shutil.copy2(src, d / "assets" / ("three.min.js" if need == "three" else src.name))
         starter = Path(style["dir"]) / "templates" / "starter.html"
         html = starter.read_text(encoding="utf-8") if starter.exists() else STARTER
         (d / "index.html").write_text(fill(html, beat, style), encoding="utf-8")
@@ -434,6 +461,11 @@ def fill(html, beat, style):
 def brief_text(beat, style, ef, d):
     sd = Path(style["dir"])
     tpl = sorted(x.name for x in (sd / "templates").glob("*.html") if x.name != "starter.html")
+    # a style's proof clip (motion.py proof, beat id "proof") above Fast proves the guide, not the template: its line
+    # is the template's own example, so the builder would only copy it
+    bespoke = beat["id"] == "proof" and ef["rounds"] > 1
+    if bespoke:
+        tpl = []
     w, h = beat["size"]
     place = ("the full frame" if beat["full"] else
              f"a card over the footage ({'9:16: the band above the speaker, lower third kept clear' if beat['aspect'] == '9:16' else '16:9: beside or above the speaker'})")
@@ -466,6 +498,8 @@ def brief_text(beat, style, ef, d):
         "",
         "## The style",
         f"- Read `{(sd / 'STYLE.md').as_posix()}` first and follow it. It is the only style to use.",
+        *( ["- This clip proves the style guide: draw it bespoke from STYLE.md and the style's helpers; do not open or copy "
+            "the style's templates."] if bespoke else []),
         *( [f"- Templates (data-driven, see the PROPS block and the comment at its top): " + ", ".join(f"`{(sd / 'templates' / t).as_posix()}`" for t in tpl)] if tpl else []),
         *( ["- Fast: write the PROPS JSON to `props.json` in this folder, then `py \"" + (HERE / "motion.py").as_posix()
             + f"\" template \"{d.as_posix()}\" <template name> \"{(d / 'props.json').as_posix()}\"` makes index.html."] if ef["rounds"] == 1 and tpl else []),
@@ -496,6 +530,29 @@ def brief_text(beat, style, ef, d):
     return "\n".join(lines) + "\n"
 
 
+def icon_svg(name):
+    f = engine() / "node_modules" / "lucide-static" / "icons" / f"{name}.svg"
+    return re.sub(r"<!--.*?-->", "", f.read_text(encoding="utf-8")).strip() if f.exists() else None
+
+
+def with_icons(v):
+    """PROPS may name icons ("icon": "train"); each name becomes its Lucide SVG, so templates get drawings."""
+    if isinstance(v, dict):
+        out = {}
+        for k, x in v.items():
+            if k == "icon" and isinstance(x, str) and x and "<" not in x:
+                svg = icon_svg(x)
+                if not svg:
+                    raise SystemExit(f"ERROR: no icon '{x}' (py motion.py icon {x.split('-')[0]} lists close ones)")
+                out[k] = svg
+            else:
+                out[k] = with_icons(x)
+        return out
+    if isinstance(v, list):
+        return [with_icons(x) for x in v]
+    return v
+
+
 def use_template(d, name, props_file):
     """Fast: the style's template <name> as the clip's index.html, with the given PROPS (a JSON file)."""
     d = Path(d)
@@ -505,13 +562,53 @@ def use_template(d, name, props_file):
     if not f.exists():
         names = ", ".join(x.stem for x in (Path(style["dir"]) / "templates").glob("*.html") if x.stem != "starter")
         raise SystemExit(f"ERROR: no template '{name}' in {style['id']} (templates: {names})")
-    props = load(props_file)
+    props = with_icons(load(props_file))
     html = f.read_text(encoding="utf-8")
     html = re.sub(r'(<script id="props" type="application/json">\s*).*?(\s*</script>)',
                   lambda m: m.group(1) + json.dumps(props, ensure_ascii=False) + m.group(2), html, count=1, flags=re.S)
     (d / "index.html").write_text(fill(html, beat, style), encoding="utf-8")
     print(f"{d.name}: {f.stem} filled with {Path(props_file).name}")
     return 0
+
+
+# ---------------------------------------------------------------- proof clips
+
+def spoken(line, at=0.6):
+    """words.json for a line nobody recorded: a steady talking pace, a pause after punctuation."""
+    out, t = [], at
+    for k, w in enumerate(line.split()):
+        d = 0.12 + 0.045 * len(norm(w))
+        out.append({"text": w, "start": round(t, 2), "end": round(t + d, 2), "type": "word", "src": k})
+        t += d + 0.06 + (0.35 if w[-1] in ".,;:!?" else 0)
+    return out
+
+
+def proof(sid, effort=None, template=False):
+    """A style's proof clip: its proof line (style.json "proof") as a small edit of its own, briefed like a real
+    one. With template, the style's Fast template is filled with its own example PROPS and checked at once."""
+    style = get_style(sid)
+    pr = style.get("proof")
+    if not pr:
+        raise SystemExit(f"ERROR: the {sid} style has no proof line in style.json")
+    ed = home() / "proofs" / sid
+    ed.mkdir(parents=True, exist_ok=True)
+    save(ed / "words.json", spoken(pr["line"]))
+    beat = {"id": "proof", **pr["beat"]}
+    save(ed / "motion" / "beats.json", {"video_end": spoken(pr["line"])[-1]["end"] + 4, "style": sid, "effort": "fast" if template else (effort or DEFAULT_EFFORT),
+                                        "aspect": pr.get("aspect", "9:16"), "motif": pr.get("motif", ""), "beats": [beat]})
+    made = brief(ed, force=True)
+    d = ed / "motion" / "proof"
+    if not template:
+        return made
+    name = pr.get("template") or next((x.stem for x in sorted((Path(style["dir"]) / "templates").glob("*.html"))
+                                       if x.stem != "starter"), None)
+    if not name:
+        raise SystemExit(f"ERROR: the {sid} style has no Fast template")
+    html = (Path(style["dir"]) / "templates" / f"{name}.html").read_text(encoding="utf-8")
+    m = re.search(r'<script id="props" type="application/json">\s*(.*?)\s*</script>', html, re.S)
+    save(d / "props.json", json.loads(m.group(1)) if m else {})
+    use_template(d, name, d / "props.json")
+    return check(d)
 
 
 # ---------------------------------------------------------------- probe, stills, checks
@@ -671,6 +768,7 @@ def sheet(mp4, out, n=12, cols=4):
     if not dur:
         return None
     fps = max(n / dur, 0.1)
+    Path(out).unlink(missing_ok=True)   # else a failed first try leaves last round's sheet and the fallback is skipped
     run(["ffmpeg", "-y", "-v", "error", "-i", str(mp4), "-vf",
          f"fps={fps:.4f},scale=480:-2,drawtext=text='%{{pts\\:hms}}':x=8:y=8:fontsize=18:fontcolor=white:box=1:boxcolor=black@0.5,"
          f"tile={cols}x{(n + cols - 1) // cols}:padding=6:color=white", "-frames:v", "1", str(out)])
@@ -942,6 +1040,11 @@ def demo():
 
 
 def main(argv):
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, ValueError):
+            pass
     if not argv:
         print(__doc__)
         return 2
@@ -974,6 +1077,10 @@ def main(argv):
         return finish(pos[0])
     if cmd == "stats":
         return stats_cmd("--json" in flags)
+    if cmd == "proof" and pos:
+        eff = next((e for e in EFFORTS if f"--{e}" in flags), None)
+        r = proof(pos[0], eff, "--template" in flags)
+        return r if isinstance(r, int) else 0
     if cmd == "demo":
         return demo()
     print(__doc__)

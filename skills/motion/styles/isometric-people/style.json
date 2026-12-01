@@ -1,0 +1,31 @@
+{
+ "name": "Isometric people",
+ "category": "3D",
+ "line": "A small 3D world in isometric view: people, buildings and money moving between them",
+ "suits": ["Money or goods moving between people", "How a service works", "Who pays whom", "A town or a market", "Before and after for a place"],
+ "fits": ["send", "sent", "pay", "paid", "bank", "family", "money", "remit", "remittance", "padala", "fee", "transfer", "deliver", "delivery", "parcel", "shop", "store", "customer", "seller", "buyer", "town", "city", "people", "neighbors", "community", "ofw", "home"],
+ "engine": "hyperframes",
+ "engine_files": ["three"],
+ "canvas": {"card": [1280, 720]},
+ "look": {"bg": "#F3EFE6", "tile": "#EADFC8", "ink": "#2A2622", "orange": "#F15A22", "blue": "#3B82F6", "green": "#10B981", "coin": "#F5C542", "font": "Nunito"},
+ "estimates": {
+  "fast": {"minutes": 3, "tokens": 26000},
+  "balanced": {"minutes": 6, "tokens": 70000},
+  "strong": {"minutes": 12, "tokens": 180000}
+ },
+ "clips": {"talking-head": [1, 2], "vo-vlog-wide": [2, 3], "vo-vlog-tall": [1, 2], "free-form": [0, 0]},
+ "needs": [],
+ "proof": {
+  "line": "When you send money home, your family gets it in minutes, but the bank takes a fee in between.",
+  "aspect": "9:16",
+  "template": "transfer",
+  "beat": {"word": "send", "until": "between.", "idea": "money goes from you through the bank to your family, and the bank keeps a cut",
+   "understand": "you → bank → family, fast, but with a fee",
+   "ideas": ["a 3D scene: you, a bank and your family's house, a coin travelling", "a flow diagram with three boxes", "a receipt with the fee"],
+   "chosen": "a small isometric town: you on the left, the bank in the middle, your family's house on the right; a coin travels across and the bank keeps a small one",
+   "build": [{"word": "send", "show": "you and the bank appear, the coin flies to the bank"}, {"word": "family", "show": "the house and two people"},
+             {"word": "minutes,", "show": "the coin flies on to the family, an 'In minutes' pill"}, {"word": "fee", "show": "a smaller coin stays over the bank, a red '− fee' pill"}],
+   "fallback": "YOU → BANK → FAMILY"}
+ },
+ "ready": true
+}

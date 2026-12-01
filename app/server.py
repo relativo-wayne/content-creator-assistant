@@ -16,6 +16,8 @@ lives in its data folder, ~/.content-creator-assistant (CCA_HOME overrides it):
 
 API (JSON): GET /api/overview, /api/project/<name>, /api/job/<id>, /api/settings;
 POST /api/jobs (Edit in CapCut), /api/job/<id>/chat, /api/job/<id>/done, /api/job/<id>/learn[/start], /api/project/<name>/retouched,
+/api/job/<id>/voiceover (write the script), /api/job/<id>/insert (put the takes on the timeline),
+/api/job/<id>/post {"card"?} (all cards, or Write again on one), /api/job/<id>/facts, /api/job/<id>/posted,
 /api/settings.
 """
 import json
@@ -36,6 +38,7 @@ sys.path.insert(0, str(ROOT / "skills" / "capcut" / "scripts"))
 sys.path.insert(0, str(ROOT / "skills" / "cut" / "scripts"))
 sys.path.insert(0, str(ROOT / "lib" / "cca"))
 sys.path.insert(0, str(ROOT / "skills" / "motion" / "scripts"))
+sys.path.insert(0, str(ROOT / "skills" / "post" / "scripts"))
 import capcut  # noqa: E402
 import motion  # noqa: E402
 import chatfeed  # noqa: E402
@@ -43,6 +46,8 @@ import cut  # noqa: E402
 import recipes  # noqa: E402
 import jobs  # noqa: E402
 import runner  # noqa: E402
+import tasks  # noqa: E402
+import post  # noqa: E402
 
 VERSION = "0.1.0"
 STAGES = jobs.STAGES
@@ -353,7 +358,76 @@ def job_view(job_id):
     return {"job": j, "feed": feed, "script": smap, "running": runner.alive(j),
             "ai_edit": g["copies"][0].name if g.get("copies") else None,
             "stages": {**{s: "todo" for s in STAGES}, **(state(j["project"]).get("stages") or {})},
-            "learn": learn_view(j), "motion": motion_view(j)}
+            "learn": learn_view(j), "motion": motion_view(j), "voiceover": voiceover_view(j), "post": post_view(j)}
+
+
+def voiceover_view(j):
+    """The voiceover script (markdown, shown on the page) and the side run writing it."""
+    f = Path(j["edit"]) / "vo" / "script.md"
+    vo = (j.get("choices") or {}).get("voiceover")
+    return {"order": vo, "script": f.read_text(encoding="utf-8") if f.exists() else "",
+            "task": tasks.state(j, "voiceover"), "inserted": (Path(j["edit"]) / "capcut.before-vo.json").exists()}
+
+
+def post_view(j):
+    """The saved post cards and the side runs writing them (all, one card, the fact check)."""
+    c = post.load(Path(j["edit"]) / "post" / "cards.json", {}) or {}
+    runs = {k: tasks.state(j, k) for k in ("post", "card", "facts")}
+    return {"cards": c, "tasks": {k: v for k, v in runs.items() if v}, "busy": tasks.busy(j)}
+
+
+INSERT_ASK = ("I recorded my voiceover takes and added them to the media panel of the AI-edit copy. Use the "
+              "content-creator-assistant:voiceover-insert skill to put them on the timeline: the script is "
+              "{edit}/vo/script.md, the copy is named in {edit}/copy.txt. Job {job}. Post each step with jobs.py step, "
+              "and when you need me (hand edits that would be lost, CapCut open) use jobs.py wait.")
+
+
+def voiceover_start(job_id):
+    j = jobs.get(job_id)
+    if not j.get("done_once"):
+        raise ValueError("The edit is not in CapCut yet")
+    jobs.set_project(j["project"], stages={"voiceover": "doing"}, needs_you=None)
+    return tasks.spawn(job_id, "voiceover")
+
+
+def insert_start(job_id):
+    j = jobs.get(job_id)
+    if not (Path(j["edit"]) / "vo" / "script.md").exists():
+        raise ValueError("Write the voiceover script first")
+    return chat(job_id, INSERT_ASK.format(edit=Path(j["edit"]).as_posix(), job=job_id))
+
+
+def post_start(job_id, body):
+    j = jobs.get(job_id)
+    if not j.get("done_once"):
+        raise ValueError("The edit is not in CapCut yet")
+    card = body.get("card")
+    if card:
+        if card not in tasks.CARD_NAMES:
+            raise ValueError("Unknown card")
+        return tasks.spawn(job_id, "card", card)
+    jobs.set_project(j["project"], stages={"post": "doing"}, needs_you=None)
+    return tasks.spawn(job_id, "post")
+
+
+def facts_start(job_id):
+    j = jobs.get(job_id)
+    if not (Path(j["edit"]) / "post" / "cards.json").exists():
+        raise ValueError("Write the post cards first")
+    return tasks.spawn(job_id, "facts")
+
+
+def posted(job_id):
+    """Mark as posted: the bar's last stage is done, and the cards become the user's voice for the next post."""
+    j = jobs.get(job_id)
+    p = Path(j["edit"]) / "post" / "cards.json"
+    c = post.load(p, {}) or {}
+    if not c:
+        raise ValueError("Write the post cards first")
+    c["posted"] = round(time.time(), 2)
+    post.save(p, c)
+    jobs.set_project(j["project"], stages={"post": "done"}, needs_you=None)
+    return post_view(j)
 
 
 def learn_view(j):
@@ -483,6 +557,12 @@ class Handler(BaseHTTPRequestHandler):
             m = re.match(r"^/api/job/([^/]+)/learn(/start)?$", path)
             if m:
                 return self.js(learn_start(m.group(1)) if m.group(2) else learn_decide(m.group(1), body))
+            m = re.match(r"^/api/job/([^/]+)/(voiceover|insert|post|facts|posted)$", path)
+            if m:
+                jid, act = m.groups()
+                return self.js({"voiceover": lambda: voiceover_start(jid), "insert": lambda: insert_start(jid),
+                                "post": lambda: post_start(jid, body), "facts": lambda: facts_start(jid),
+                                "posted": lambda: posted(jid)}[act]())
             m = re.match(r"^/api/project/(.+)/retouched$", path)
             if m:
                 return self.js(retouched(m.group(1)))
@@ -574,6 +654,29 @@ def demo():
         except ValueError:
             pass
         assert "Review what I learned" in LEARN_ASK.format(edit="x", job="y")
+        # Voiceover and Post: a talking head has no voiceover stage; the cards run on the side, then Mark as posted
+        assert state("Talk")["stages"]["voiceover"] == "skipped"
+        try:
+            insert_start(jt["id"])
+            raise AssertionError("insert with no script")
+        except ValueError:
+            pass
+        try:
+            posted(jt["id"])
+            raise AssertionError("posted with no cards")
+        except ValueError:
+            pass
+        assert post_start(jt["id"], {})["state"] == "running" and job_view(jt["id"])["post"]["busy"]
+        assert state("Talk")["stages"]["post"] == "doing"
+        try:
+            post_start(jt["id"], {"card": "tiktok"})
+            raise AssertionError("two side runs at once")
+        except ValueError:
+            pass
+        tasks._set(jt, "post", state="done")
+        post.merge_cards(jt["edit"], {"tiktok": "Una #talk"})
+        pv = posted(jt["id"])
+        assert pv["cards"]["posted"] and state("Talk")["stages"]["post"] == "done" and not pv["busy"]
         save_settings({"broll_folder": str(t)})
         assert project_info("Talk")["settings"]["broll_folder"] == str(t) and project_info("Talk")["script"]
     print("server demo ok")

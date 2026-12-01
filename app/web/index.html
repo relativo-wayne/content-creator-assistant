@@ -147,6 +147,22 @@
   .badge.roll { background: #e3edff; color: #1d4fb8; }
   .badge.cut { background: #fde8e6; color: var(--bad); }
   .crumbs { margin-bottom: 12px; font-size: 13px; color: var(--muted); }
+  .vo, .post { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); }
+  .vo h3, .post h3 { margin: 0 0 6px; font-size: 14px; }
+  .vo details summary { cursor: pointer; font-size: 13px; color: var(--muted); margin-bottom: 6px; }
+  .vo .script { font-size: 13px; overflow-x: auto; }
+  .md-h { font-weight: 700; margin: 10px 0 4px; }
+  .pc { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin-top: 8px; }
+  .pc-hd { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+  .pc-hd b { font-size: 13px; flex: 1; }
+  .pc-txt { white-space: pre-wrap; font-size: 13px; background: #fafaf8; border-radius: 6px; padding: 8px 10px; margin-top: 4px; }
+  .pc-k { font-size: 11px; color: var(--muted); margin-top: 8px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .pc-hook { font-size: 18px; font-weight: 800; text-align: center; padding: 14px 8px; background: #1c1c1a; color: #f4c70f; border-radius: 6px; }
+  .pc-flip { display: flex; justify-content: space-between; align-items: center; font-size: 12px; margin-top: 6px; }
+  .copy { font-size: 11px; padding: 2px 8px; }
+  .facts { font-size: 12.5px; display: grid; gap: 4px; margin-top: 6px; }
+  .facts .f-ok { color: var(--good); } .facts .f-check { color: #a36a00; } .facts .f-wrong { color: var(--bad); }
+  .post-btns { display: flex; gap: 6px; margin-top: 10px; flex-wrap: wrap; }
 </style>
 </head>
 <body>
@@ -420,6 +436,8 @@ function md(text) {
       const cells = r => r.trim().slice(1, -1).split("|").map(c => c.trim());
       const body = rows.filter(r => !/^\s*\|[\s:|-]+\|\s*$/.test(r));
       out.push(`<table class="mdt">${body.map((r, k) => `<tr>${cells(r).map(c => k === 0 ? `<th>${inline(c)}</th>` : `<td>${inline(c)}</td>`).join("")}</tr>`).join("")}</table>`);
+    } else if (/^#{1,4} /.test(lines[i])) {
+      out.push(`<div class="md-h">${inline(lines[i].replace(/^#+ /, ""))}</div>`);
     } else if (/^\s*[-*] /.test(lines[i])) {
       out.push(`<div class="li">• ${inline(lines[i].replace(/^\s*[-*] /, ""))}</div>`);
     } else {
@@ -495,6 +513,82 @@ function bindLearn() {
   });
 }
 
+/* Voiceover: the script Sonnet writes for the quiet stretches, shown here to record from */
+function taskLine(t, what) {
+  if (!t) return "";
+  if (t.state === "running") return `<div class="hint"><span class="dot" style="display:inline-block;margin-right:6px"></span>Writing ${what}…</div>`;
+  if (t.state === "failed") return `<div class="hint" style="color:var(--bad)">Could not finish ${what}: ${esc(t.error || "")}</div>`;
+  return "";
+}
+function voPanel(V) {
+  if (!V || (!V.script && !V.task)) return "";
+  return `<div class="vo"><h3>Voiceover script</h3>${taskLine(V.task, "the voiceover script")}
+    ${V.script ? `<details ${V.inserted ? "" : "open"}><summary>${V.inserted ? "Inserted on the timeline · show the script" : "Record these lines, add the takes to the AI edit's media in CapCut, then Insert voiceover"}</summary><div class="script">${md(V.script)}</div></details>` : ""}
+  </div>`;
+}
+
+/* Post: saved cards, each with a copy button and its own Write again */
+let hookIdx = 0;
+const copyBuf = [];
+function copyBtn(text) { copyBuf.push(text || ""); return `<button class="btn small copy" data-copy="${copyBuf.length - 1}">Copy</button>`; }
+function againBtn(card, busy) { return `<button class="btn small copy" data-again="${card}" ${busy ? "disabled" : ""}>Write again</button>`; }
+const TASK_WHAT = (k, t) => k === "card" ? `the ${t.card} card` : k === "facts" ? "the fact check" : "the post cards";
+function postPanel(P) {
+  if (!P) return "";
+  const c = P.cards || {}, busy = P.busy, T = P.tasks || {};
+  const shown = Object.entries(T).filter(([, t]) => t.state === "running" || t.state === "failed");
+  if (!Object.keys(c).length && !shown.length) return "";
+  copyBuf.length = 0;
+  let html = `<div class="post"><h3>Post ${c.posted ? `<span class="badge ok">posted</span>` : ""}</h3>`;
+  html += shown.map(([k, t]) => taskLine(t, TASK_WHAT(k, t))).join("");
+  const hooks = c.hooks || [];
+  if (hooks.length) {
+    hookIdx = (hookIdx % hooks.length + hooks.length) % hooks.length;
+    const h = hooks[hookIdx], pick = (c.pick || []).includes(hookIdx);
+    html += `<div class="pc"><div class="pc-hd"><b>On-screen hook</b>${copyBtn(h.text)}${againBtn("hooks", busy)}</div>
+      <div class="pc-hook">${esc(h.text)}</div>
+      <div class="pc-flip"><button class="btn small copy" data-hook="-1">‹</button><span>${hookIdx + 1} of ${hooks.length}${h.angle ? " · " + esc(h.angle) : ""}${pick ? ` · <b>recommended</b>` : ""}</span><button class="btn small copy" data-hook="1">›</button></div></div>`;
+  }
+  const y = c.youtube;
+  if (y) {
+    html += `<div class="pc"><div class="pc-hd"><b>YouTube</b>${againBtn("youtube", busy)}</div>
+      <div class="pc-k">Title ${copyBtn(y.title)}</div><div class="pc-txt">${esc(y.title)}</div>
+      ${(y.backups || []).length ? `<div class="pc-k">Backup titles</div>${y.backups.map(b => `<div class="pc-k"><span>${esc(b)}</span>${copyBtn(b)}</div>`).join("")}` : ""}
+      <div class="pc-k">Description ${copyBtn(y.description)}</div><div class="pc-txt">${esc(y.description)}</div>
+      ${y.tags ? `<div class="pc-k">Tags ${copyBtn(y.tags)}</div><div class="pc-txt">${esc(y.tags)}</div>` : ""}</div>`;
+  }
+  for (const [k, n] of [["tiktok", "TikTok"], ["facebook", "Facebook"]]) {
+    if (c[k]) html += `<div class="pc"><div class="pc-hd"><b>${n} caption</b>${copyBtn(c[k])}${againBtn(k, busy)}</div><div class="pc-txt">${esc(c[k])}</div></div>`;
+  }
+  if ((c.facts || []).length) {
+    const mark = { ok: "✓", check: "?", wrong: "✗" };
+    html += `<div class="pc"><div class="pc-hd"><b>Facts</b></div><div class="facts">${c.facts.map(f => `<div class="f-${esc(f.status)}">${mark[f.status] || "·"} ${esc(f.claim)}${f.note ? ` <span class="hint">: ${esc(f.note)}</span>` : ""}</div>`).join("")}</div></div>`;
+  }
+  if (Object.keys(c).length) html += `<div class="post-btns"><button class="btn small" data-act="facts" ${busy ? "disabled" : ""}>Check facts</button><button class="btn small primary" data-act="posted" ${c.posted ? "disabled" : ""}>${c.posted ? "Posted ✓" : "Mark as posted"}</button></div>`;
+  return html + `</div>`;
+}
+function bindPost() {
+  document.querySelectorAll("[data-copy]").forEach(b => b.onclick = async () => {
+    try { await navigator.clipboard.writeText(copyBuf[+b.dataset.copy]); b.textContent = "Copied"; setTimeout(() => b.textContent = "Copy", 1200); }
+    catch (e) { alert("Could not copy: " + e.message); }
+  });
+  document.querySelectorAll("[data-hook]").forEach(b => b.onclick = () => { hookIdx += +b.dataset.hook; render(); });
+  document.querySelectorAll("[data-again]").forEach(b => b.onclick = async () => {
+    try { await api(`/api/job/${encodeURIComponent(jobData.job.id)}/post`, { card: b.dataset.again }); } catch (e) { alert(e.message); }
+    jobLast = ""; loadJob(jobData.job.id);
+  });
+}
+
+function voButtons(j, d) {
+  const V = d.voiceover, busy = d.post.busy;
+  if (V.order !== "after") {
+    const why = V.order === "recorded" ? "The voiceover was recorded before the edit" : "This edit has no voiceover";
+    return `<button class="btn small" disabled title="${why}">Voiceover script</button><button class="btn small" disabled title="${why}">Insert voiceover</button>`;
+  }
+  return `<button class="btn small" data-act="voiceover" ${j.done_once && !busy ? "" : "disabled"} title="Sonnet writes the lines for the quiet stretches, from the edit as you left it">${V.script ? "Write script again" : "Voiceover script"}</button>
+    <button class="btn small" data-act="insert" ${V.script && !d.running ? "" : "disabled"} title="${V.script ? "After you add the recorded takes to the AI edit's media in CapCut" : "Write the voiceover script first"}">${V.inserted ? "Insert again" : "Insert voiceover"}</button>`;
+}
+
 function jobPage(id) {
   if (!jobData || jobData.job.id !== id) return `<p class="empty">Loading the job…</p>`;
   const { job: j, feed, script, stages } = jobData;
@@ -506,9 +600,8 @@ function jobPage(id) {
   const next = `<div class="nextrow">
     <button class="btn small" data-act="retouched" ${j.done_once && !retouchDone ? "" : "disabled"} title="${retouchDone ? "Done" : "When you have finished fixing things by hand in CapCut"}">${retouchDone ? "Retouching done ✓" : "I'm done retouching"}</button>
     <button class="btn small" data-act="learn" ${j.done_once && !jobData.running ? "" : "disabled"} title="Claude reads what you changed by hand in the AI edit; you pick where each change goes">${stages.learn === "done" ? "Learn again" : "Learn from my changes"}</button>
-    <button class="btn small" disabled title="Coming in a later version">Voiceover script</button>
-    <button class="btn small" disabled title="Coming in a later version">Insert voiceover</button>
-    <button class="btn small" disabled title="Coming in a later version">Post</button>
+    ${voButtons(j, jobData)}
+    <button class="btn small" data-act="post" ${j.done_once && !jobData.post.busy ? "" : "disabled"} title="Sonnet writes the hooks, YouTube title and description, TikTok and Facebook captions">${Object.keys(jobData.post.cards || {}).length ? "Write post again" : "Post"}</button>
     <button class="btn small" data-act="done" ${j.state === "done" ? "disabled" : ""}>Mark as done</button>
   </div>`;
   const msgs = feed.length ? feed.map(m => `<div class="msg ${esc(m.kind)}">${m.kind === "claude" ? md(m.text) : esc(m.text)}</div>`).join("")
@@ -522,7 +615,7 @@ function jobPage(id) {
   <div class="job ${script.length ? "" : "noscript"}">
     <div class="col">
       <div class="hd">${jobStatus(j, jobData.ai_edit)}<div style="margin-top:10px">${waitAction(j)}</div></div>
-      <div class="bd">${steps}${animPanel(jobData.motion)}${learnPanel(jobData.learn)}</div>
+      <div class="bd">${steps}${animPanel(jobData.motion)}${learnPanel(jobData.learn)}${voPanel(jobData.voiceover)}${postPanel(jobData.post)}</div>
       ${next}
     </div>
     <div class="col">
@@ -564,9 +657,11 @@ function bindJob() {
   $("#send").onclick = () => sendChat(t.value);
   document.querySelectorAll("[data-say]").forEach(b => b.onclick = () => sendChat(b.dataset.say));
   bindLearn();
+  bindPost();
   document.querySelectorAll("[data-act]").forEach(b => b.onclick = async () => {
     const j = jobData.job;
     try {
+      if (["voiceover", "insert", "post", "facts", "posted"].includes(b.dataset.act)) await api(`/api/job/${encodeURIComponent(j.id)}/${b.dataset.act}`, {});
       if (b.dataset.act === "done") await api(`/api/job/${encodeURIComponent(j.id)}/done`, {});
       if (b.dataset.act === "learn") await api(`/api/job/${encodeURIComponent(j.id)}/learn/start`, {});
       if (b.dataset.act === "retouched") await api(`/api/project/${encodeURIComponent(j.project)}/retouched`, {});

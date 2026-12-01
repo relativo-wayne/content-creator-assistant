@@ -238,11 +238,11 @@ are the way back.
 steps in the user's words (`jobs.py step`: "Reading your changes in CapCut", "Writing into <project> - AI edit",
 "Waiting for you: close CapCut") and ends with `jobs.py done <id>` and the hand-over again.
 
-From the page, the next steps are the page's own buttons: skip this offer. In a plain chat, offer the voiceover
-package in one line (buttons "Yes, write it" / "Not now"):
-the `capcut-voiceover` skill writes the hooks, the viral opener, a MUTE/KEEP voiceover script and the YouTube,
-Facebook and TikTok captions for this edit. Skip the offer when the edit was "Voiceover first" (already recorded).
-On a yes, run the `capcut-voiceover` skill once the user has finished their own changes in CapCut and saved.
+From the page, the next steps are the page's own buttons (Voiceover script, Insert voiceover, Post): skip this
+offer. In a plain chat, offer the next step in one line once the user has finished their own changes in CapCut and
+saved: the `voiceover` skill (the opening hooks and a MUTE/KEEP script; not when the edit was "Voiceover first"),
+then `voiceover-insert` when the takes are recorded, and the `post` skill for the hooks and captions. Each starts
+from `post.py brief` on the edit folder.
 
 ## Rules
 

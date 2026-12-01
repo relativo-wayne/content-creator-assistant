@@ -5,6 +5,7 @@
     py jobs.py step <job> "<text>"            post a step on the job page's steps card (the one before it is done)
     py jobs.py wait <job> "<what you need>"   the job waits for the user ("Approve the plan", "Close CapCut")
     py jobs.py done <job>                     the edit is in CapCut: the card says so, the project moves to Retouch
+    py jobs.py stage <job> <stage> <state>    one stage of the project's bar: voiceover done, post doing, ...
     py jobs.py list                           every job, newest first
     py jobs.py demo                           self-check
 
@@ -173,6 +174,8 @@ def done(job_id):
     stages = {"edit": "done"}
     if st.get("retouch", "todo") == "todo":
         stages["retouch"] = "doing"
+    if (j.get("choices") or {}).get("voiceover") in ("recorded", "none") and st.get("voiceover", "todo") == "todo":
+        stages["voiceover"] = "skipped"   # recorded before the edit, or a format with none: nothing to do after
     set_project(j["project"], stages=stages, needs_you=None)
     return save(j)
 
@@ -257,6 +260,11 @@ def main(argv):
         return 0
     if cmd == "done":
         done(rest[0])
+        return 0
+    if cmd == "stage" and len(rest) == 3:
+        if rest[1] not in STAGES or rest[2] not in ("todo", "doing", "done", "skipped"):
+            raise SystemExit(f"ERROR: stage is one of {', '.join(STAGES)}; state todo, doing, done or skipped")
+        set_project(get(rest[0])["project"], stages={rest[1]: rest[2]})
         return 0
     print(__doc__)
     return 2

@@ -2,7 +2,7 @@
 
 A video editing assistant built around CapCut. Claude edits the user's CapCut projects directly. Nothing is rendered in this app: CapCut is where every video is finished and exported.
 
-Status: spec written 2026-12-01. Phase 1 (CapCut bridge and Projects list) built 2026-12-01. Phase 2 (edit job and job page) built 2026-12-01, with phase 3's recipes and learning (layered style and taste, Learn with per-change targets). Phase 4 (animations, section 10) designed 2026-12-01, not built.
+Status: spec written 2026-12-01. Phase 1 (CapCut bridge and Projects list) built 2026-12-01. Phase 2 (edit job and job page) built 2026-12-01, with phase 3's recipes and learning (layered style and taste, Learn with per-change targets). Phase 4 (animations, section 10) built 2026-12-01 to 2026-12-02: the framework, 22 ready styles (the rest paused, see section 10), and the Voiceover vlog 16:9 comparison on Mt. Takao with its fixes. Phase 5 (Voiceover and Post) built 2026-12-02: the voiceover, voiceover-insert and post skills, Sonnet side runs (lib/cca/tasks.py) and the job page's buttons and cards.
 
 ## 1. Who it is for and what they make
 

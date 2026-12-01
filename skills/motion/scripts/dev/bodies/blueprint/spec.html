@@ -1,0 +1,40 @@
+<!-- Fast template: one object drafted and explained. BUILD[0]: the object (a Lucide icon) is drafted large in the
+     middle, with the title block; then marks[k] comes on BUILD[k] (mark 0 just after the object). A mark is a
+     callout (text, at: the point on the icon in its own 0-24 units, side: "left" | "right") or a dimension
+     (kind "dim", text, from and to: two points in icon units, off: px to the side, + below / right). -->
+<script id="props" type="application/json">
+{"icon": "monitor", "title": "Desk setup",
+ "marks": [{"text": "top at eye level", "at": [20, 3], "side": "right"},
+           {"kind": "dim", "text": "an arm's length", "from": [2, 21], "to": [22, 21], "off": 50},
+           {"text": "elbows at 90°", "at": [4, 12], "side": "left"}]}
+</script>
+<script>
+  const WORDS = {{WORDS}};
+  const BUILD = {{BUILD}};
+  const DURATION = {{DUR}};
+  const P = JSON.parse(document.getElementById("props").textContent);
+  K.init("{{ID}}", WORDS, BUILD, DURATION);
+  K.ready(() => {
+  K.blueprint();
+  const tOf = (k) => K.when(Math.min(k, BUILD.length - 1)) + Math.max(0, k - (BUILD.length - 1)) * 0.8;
+  const wOf = (k) => k < BUILD.length ? K.step(k).i : null;
+  const cx = 640, cy = 320, size = 340, u = size / 24;
+  const at = (p) => [cx - size / 2 + p[0] * u, cy - size / 2 + p[1] * u];
+  const obj = K.part(P.icon, cx, cy, size, { word: wOf(0), width: 0.8 });
+  K.draft(obj, tOf(0), 0.9);
+  const tb = K.titleBlock(P.title);
+  K.fade(tb.g, tOf(0) + 0.2, 0.3); tb.els.forEach(e => K.fade(e, tOf(0) + 0.3, 0.3));
+  let left = 0, right = 0;
+  P.marks.forEach((m, k) => {
+    const t = tOf(k) + (k === 0 ? 0.6 : 0);
+    if (m.kind === "dim") { K.mark(K.dim(at(m.from), at(m.to), m.text, m.off == null ? 50 : m.off, { word: wOf(k) }), t); return; }
+    const p = at(m.at), side = m.side || (p[0] < cx ? "left" : "right");
+    const y = (side === "left" ? 190 + 120 * left++ : 190 + 120 * right++);
+    const to = [side === "left" ? cx - size / 2 - 70 : cx + size / 2 + 70, y];
+    K.mark(K.callout(m.text, p, to, { word: wOf(k) }), t);
+  });
+  K.end();
+  });
+</script>
+</body>
+</html>

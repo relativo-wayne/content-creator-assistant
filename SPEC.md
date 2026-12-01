@@ -228,6 +228,8 @@ Style 1 is the user's own: **Explainer cards** (white card, black ink, orange ac
 ### Build order
 
 1. **The framework and Explainer cards.** The style folder, the brief, the picker with effort and suggest, the checks (stills, reading time), the time and token record, and Explainer cards rewritten as style 1. Done when: Trade Deficit gets its animations at Balanced, and a Nagano rebuild with the Voiceover vlog 16:9 recipe is compared with the old "naganoday1 - AI edit 3" layer by layer.
-2. **One style per category** (about 10): whiteboard, watercolor, ukiyo-e, silkscreen travel poster, Bauhaus shapes, isometric infographic, mid-century cartoon, spreadsheet, data story, transit map, isometric people scene. Each passes a proof clip before it shows in the picker. Status: all 11 written (guide, helpers, starter, one Fast template each) and passing their template proof; the Balanced proof clips are next, then examples and `ready`.
-3. **The rest of each category**, about 10 at a time, each with its proof clip.
+2. **One style per category** (about 10): whiteboard, watercolor, ukiyo-e, silkscreen travel poster, Bauhaus shapes, isometric infographic, mid-century cartoon, spreadsheet, data story, transit map, isometric people scene. Each passes a proof clip before it shows in the picker. Status: done; all 11 passed their Balanced proof clip and are `ready`.
+3. **The rest of each category**, about 10 at a time, each with its proof clip. Batch 1 (done): chalkboard, stick figures,
+   risograph, pop art, Swiss motion, pictograms, blueprint, tech keynote, red paper-cut and halftone dossier, each with
+   its guide, helpers, fonts, a starter and a Fast template, passing its template proof and its Balanced proof.
 4. **Later**: the three image-generator styles, once an image tool is chosen.

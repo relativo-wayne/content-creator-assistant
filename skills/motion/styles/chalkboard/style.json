@@ -1,0 +1,112 @@
+{
+ "name": "Chalkboard",
+ "category": "Sketch & board",
+ "line": "A classroom slate: sums, arrows and words written in chalk as you say them",
+ "suits": [
+  "Money maths and sums",
+  "Formulas and rules",
+  "Teaching a concept step by step",
+  "Before and after numbers"
+ ],
+ "fits": [
+  "times",
+  "plus",
+  "minus",
+  "equals",
+  "per",
+  "month",
+  "year",
+  "save",
+  "saving",
+  "math",
+  "compute",
+  "total",
+  "formula",
+  "lesson",
+  "learn",
+  "teach",
+  "school",
+  "rule",
+  "simple"
+ ],
+ "engine": "hyperframes",
+ "canvas": {
+  "card": [
+   1280,
+   720
+  ]
+ },
+ "look": {
+  "slate": "#24382F",
+  "white": "#F2F0E6",
+  "yellow": "#F4D35E",
+  "pink": "#F29CB0",
+  "font": "Caveat"
+ },
+ "estimates": {
+  "fast": {
+   "minutes": 2,
+   "tokens": 25000
+  },
+  "balanced": {
+   "minutes": 4,
+   "tokens": 60000
+  },
+  "strong": {
+   "minutes": 10,
+   "tokens": 160000
+  }
+ },
+ "clips": {
+  "talking-head": [
+   2,
+   3
+  ],
+  "vo-vlog-wide": [
+   2,
+   3
+  ],
+  "vo-vlog-tall": [
+   2,
+   3
+  ],
+  "free-form": [
+   0,
+   0
+  ]
+ },
+ "needs": [],
+ "proof": {
+  "line": "If you save ten thousand a month, in twelve months that is one hundred twenty thousand pesos.",
+  "aspect": "9:16",
+  "template": "sum",
+  "beat": {
+   "word": "ten",
+   "until": "pesos.",
+   "idea": "saving 10,000 a month adds up to 120,000 a year",
+   "understand": "10,000 × 12 = 120,000",
+   "ideas": [
+    "a sum written on the board",
+    "twelve coins stacking up",
+    "a calendar filling in"
+   ],
+   "chosen": "₱10,000 a month × 12 months = ₱120,000, the result ringed in yellow",
+   "build": [
+    {
+     "word": "ten",
+     "show": "₱10,000, 'a month'"
+    },
+    {
+     "word": "twelve",
+     "show": "× 12, 'months'"
+    },
+    {
+     "word": "twenty",
+     "show": "= ₱120,000 ringed, 'in a year'"
+    }
+   ],
+   "fallback": "₱10,000 × 12 = ₱120,000"
+  }
+ },
+ "ready": true
+}

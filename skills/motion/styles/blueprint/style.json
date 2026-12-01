@@ -1,0 +1,110 @@
+{
+ "name": "Blueprint",
+ "category": "Line diagrams",
+ "line": "White line on blue paper: an object drafted, measured and labelled",
+ "suits": [
+  "How something should be set up",
+  "Specs and measurements",
+  "Parts of a thing",
+  "DIY and planning"
+ ],
+ "fits": [
+  "setup",
+  "set",
+  "measure",
+  "height",
+  "length",
+  "size",
+  "inches",
+  "cm",
+  "meters",
+  "degrees",
+  "angle",
+  "build",
+  "design",
+  "plan",
+  "part",
+  "parts",
+  "ideal",
+  "position"
+ ],
+ "engine": "hyperframes",
+ "canvas": {
+  "card": [
+   1280,
+   720
+  ]
+ },
+ "look": {
+  "paper": "#1B4F8A",
+  "line": "#EAF2FF",
+  "yellow": "#FFE08A",
+  "font": "Architects Daughter"
+ },
+ "estimates": {
+  "fast": {
+   "minutes": 2,
+   "tokens": 25000
+  },
+  "balanced": {
+   "minutes": 4,
+   "tokens": 60000
+  },
+  "strong": {
+   "minutes": 10,
+   "tokens": 160000
+  }
+ },
+ "clips": {
+  "talking-head": [
+   2,
+   3
+  ],
+  "vo-vlog-wide": [
+   2,
+   3
+  ],
+  "vo-vlog-tall": [
+   2,
+   3
+  ],
+  "free-form": [
+   0,
+   0
+  ]
+ },
+ "needs": [],
+ "proof": {
+  "line": "A good desk setup puts the screen at eye level, about an arm's length away, with your elbows at ninety degrees.",
+  "aspect": "9:16",
+  "template": "spec",
+  "beat": {
+   "word": "level,",
+   "until": "degrees.",
+   "idea": "the right desk setup",
+   "understand": "screen at eye level, an arm's length away, elbows at 90°",
+   "ideas": [
+    "a drafted monitor with callouts and a dimension",
+    "a side view of a person at a desk",
+    "a checklist"
+   ],
+   "chosen": "a monitor drafted on blueprint paper: a callout 'top at eye level', a dimension 'an arm's length', a callout 'elbows at 90°'",
+   "build": [
+    {
+     "word": "level,",
+     "show": "the monitor drafted, 'top at eye level'"
+    },
+    {
+     "word": "length",
+     "show": "the dimension 'an arm's length'"
+    },
+    {
+     "word": "ninety",
+     "show": "'elbows at 90°'"
+    }
+   ],
+   "fallback": "EYE LEVEL · ARM'S LENGTH · 90°"
+  }
+ },
+ "ready": true
+}

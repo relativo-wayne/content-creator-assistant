@@ -164,7 +164,8 @@
     holder.innerHTML = svgText || "";
     const src = holder.querySelector("svg");
     const layer = opt.layer || K.layer();
-    const g = K.group(layer, opt);
+    // the returned group is plain, so a tween may scale or move it; the scale to size lives on the group inside
+    const outer = K.group(layer, opt), g = K.svg("g", {}, outer);
     const s = size / 24;
     g.setAttribute("transform", `translate(${x - size / 2} ${y - size / 2}) scale(${s})`);
     g.setAttribute("fill", "none");
@@ -174,7 +175,7 @@
     g.setAttribute("stroke-linejoin", "round");
     if (src) Array.from(src.children).forEach(c => g.appendChild(c.cloneNode(true)));
     g.querySelectorAll("*").forEach(c => c.removeAttribute("stroke"));
-    return g;
+    return outer;
   };
 
   // ---------------------------------------------------------------- textures (SVG filters)
@@ -237,7 +238,8 @@
     K.tl.set(el, { autoAlpha: 1 }, t); };
   // text that writes itself letter by letter (stepped, like a hand or a keyboard)
   K.type = (el, t, opt) => { opt = opt || {}; const node = el.querySelector("div") || el, full = node.textContent;
-    node.setAttribute("data-full", full); hide(el); K.tl.set(el, { autoAlpha: 1 }, t);
+    node.setAttribute("data-full", full); node.setAttribute("data-id", full);   // one text while it types, for the reading check
+    hide(el); K.tl.set(el, { autoAlpha: 1 }, t);
     const o = { n: 0 }, cps = opt.cps || 22;
     K.tl.fromTo(o, { n: 0 }, { n: full.length, duration: full.length / cps, ease: "none", immediateRender: false,
       onUpdate: () => { node.textContent = full.slice(0, Math.round(o.n)); } }, t);

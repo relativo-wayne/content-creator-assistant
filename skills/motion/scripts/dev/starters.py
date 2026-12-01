@@ -100,6 +100,59 @@ SPEC = {
   // Example:  const a = K.person(-3, 0, { shirt: "orange" });  K.arrive(a, K.when(0));  K.label3("you", a, { word: BUILD[0].i });"""),
 }
 
+SPEC.update({
+ "chalkboard": ("Caveat", [("caveat-500", 500), ("caveat-700", 700)], "#24382F", "K.slate();", "",
+  """  // Chalk this line with the kit (K.*) and the chalkboard helpers: K.chalkText (lettering), K.chalkLine /
+  // K.chalkArrow / K.ringAround / K.underline (chalk strokes), K.chalkIcon (an icon in chalk); write words with
+  // K.write, draw strokes with K.chalkDraw. Colours: white, yellow, pink, blue, green. Tag what each build step
+  // reveals with { word: BUILD[k].i }.  Example:  const n = K.chalkText("₱10,000", 400, 320, { word: BUILD[0].i });  K.write(n, K.when(0));"""),
+ "stick-figures": ("Patrick Hand", [("patrick-hand-400", 400)], "#FFFFFF", "K.page();", "",
+  """  // Draw this line with the kit (K.*) and the stick figure helpers: K.stick (a person: pose stand, point, cheer,
+  // shrug, sad, walk, hold; face smile, frown, flat, wow; accent; flip), K.pose (change pose at a time), K.jump,
+  // K.thing (an icon they own), K.bubble + K.say (speech), K.note (a label); draw figures on with K.drawOn. Tag what
+  // each build step reveals with { word: BUILD[k].i }.  Example:  const f = K.stick(400, 560, 300, { pose: "point", word: BUILD[0].i });  K.drawOn(f, K.when(0));"""),
+ "risograph": ("Archivo", [("archivo-500", 500), ("archivo-800", 800)], "#F5F0E6", 'K.riso(["yellow", "blue", "pink"]);', "",
+  """  // Print this line with the kit (K.*) and the risograph helpers: K.riso([inks]) makes one drum per ink (2-3 of
+  // pink, blue, yellow, green, orange, purple; they overprint), then K.dot / K.slab / K.blob (solid or opt.halftone),
+  // K.inkIcon, K.inkType (heavy type in an ink), K.people (a counted row of icons); bring pieces in with K.print or
+  // K.roll. Tag what each build step reveals with { word: BUILD[k].i }.  Example:  const d = K.dot(400, 330, 220, "blue", { word: BUILD[0].i });  K.roll(d, K.when(0));"""),
+ "pop-art": ("Bangers", [("bangers-400", 400)], "#1C6DD0", 'K.panel("blue", { lines: [640, 360] });', "",
+  """  // Make this line a comic panel with the kit (K.*) and the pop art helpers: K.panel (colour, dots, speed lines),
+  // K.burst (the shock), K.caption (the narrator's yellow box), K.balloon + K.speak (speech), K.badge (an icon on a
+  // disc), K.comicText (outlined capitals); land things with K.punch or K.slam. Tag what each build step reveals with
+  // { word: BUILD[k].i }.  Example:  const b = K.burst("+20%", 560, 360, 220, { word: BUILD[0].i });  K.punch(b.g, K.when(0)); K.punch(b.t, K.when(0));"""),
+ "swiss-motion": ("Inter Tight", [("inter-tight-500", 500), ("inter-tight-800", 800)], "#F4F3EF", "K.sheet();", "",
+  """  // Set this line with the kit (K.*) and the Swiss helpers: K.col(k) (the x of grid column 0-12: every left edge
+  // sits on one), K.line (type in a mask; rises with K.reveal), K.rule (drawn with K.drawRule), K.block (red or black
+  // blocks; K.shift). Flush left, black and one red. Tag what each build step reveals with { word: BUILD[k].i }.
+  // Example:  const h = K.line("Pay yourself first", K.col(2), 200, { size: 80, word: BUILD[0].i });  K.reveal(h, K.when(0));"""),
+ "pictograms": ("Barlow", [("barlow-600", 600), ("barlow-800", 800)], "#F2EFE8", "K.board();", "",
+  """  // Show this line with the kit (K.*) and the pictogram helpers: K.figure (one solid person), K.row (n of them:
+  // a count), K.sign (an icon on a coloured tile), K.label (signage capitals, opt.chip for a legend), K.stamp (bring
+  // symbols in, one after another), K.recolor (pick out a part). Tag what each build step reveals with
+  // { word: BUILD[k].i }.  Example:  const r = K.row(10, 640, 520, 210, "grey");  K.stamp(r, K.when(0));"""),
+ "blueprint": ("Architects Daughter", [("architects-daughter-400", 400)], "#1B4F8A", "K.blueprint();", "",
+  """  // Draft this line with the kit (K.*) and the blueprint helpers: K.part (an object from an icon, in white line),
+  // K.bpLine / K.bpRect / K.bpCircle, K.dim (a dimension: arrows and the measure), K.callout (a leader and a note),
+  // K.note (lettering), K.titleBlock; draft lines with K.draft, letter words with K.letter, K.mark for a dim or
+  // callout. Tag what each build step reveals with { word: BUILD[k].i }.  Example:  const o = K.part(SVG, 640, 320, 340, { word: BUILD[0].i });  K.draft(o, K.when(0));"""),
+ "tech-keynote": ("Manrope", [("manrope-500", 500), ("manrope-800", 800)], "#07080C", 'K.dark({ glow: "cool" });', "",
+  """  // Stage this line as a launch slide with the kit (K.*) and the keynote helpers: K.hero (huge gradient text; count
+  // it with K.count), K.eyebrow, K.sub, K.chip (an icon and words in a glass pill); bring things up with K.blurIn and
+  // shimmer the hero with K.shimmer. One idea per clip. Tag what each build step reveals with
+  // { word: BUILD[k].i }.  Example:  const h = K.hero("80%", 640, 330, { word: BUILD[0].i });  K.blurIn(h, K.when(0));"""),
+ "paper-cut": ("DM Serif Display", [("dm-serif-display-400", 400)], "#F6ECD9", "K.card();", "",
+  """  // Cut this line from red paper with the kit (K.*) and the paper-cut helpers: K.rosette (a medallion with cut
+  // holes), K.cutIcon (an icon as paper strips), K.scroll (a cloud ornament), K.banner (words on a red strip),
+  // K.cut (your own path, evenodd for holes), K.caption; open things with K.unfold or K.drift. Tag what each build
+  // step reveals with { word: BUILD[k].i }.  Example:  const r = K.rosette(640, 280, 190, { word: BUILD[0].i });  K.unfold(r, K.when(0));"""),
+ "dossier": ("Courier Prime", [("courier-prime-400", 400), ("courier-prime-700", 700)], "#2A2622", "const S = K.desk();   // the sheet's box: S.x, S.y, S.w, S.h", "",
+  """  // File this line with the kit (K.*) and the dossier helpers: K.typed (typewriter lines; type them out with
+  // K.typeOut), K.redact (black bars, wiped with K.bar), K.photo (a halftone photo of an icon, K.drop), K.penCircle
+  // (red pen, drawn with K.draw), K.stamp (slammed with K.slam). Tag what each build step reveals with
+  // { word: BUILD[k].i }.  Example:  const l = K.typed("PROFIT: ₱2 BILLION", S.x + 50, S.y + 190, { word: BUILD[0].i });  K.typeOut(l, K.when(0));"""),
+})
+
 BODIES = Path(__file__).resolve().parent / "bodies"   # bodies/<style>/<template>.html: a template below its head
 
 

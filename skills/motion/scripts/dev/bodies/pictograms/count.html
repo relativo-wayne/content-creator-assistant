@@ -1,0 +1,37 @@
+<!-- Fast template: "how many out of how many" as a row of figures. BUILD[0]: the whole row stamps in, grey, with
+     its legend entry; each later BUILD step recolours the first `count` figures in its colour and adds its legend
+     entry (counts get smaller step by step: 10, then 3, then 1). total: 4-12 figures. steps[k]: count, color
+     (grey, blue, orange, green, red, yellow), label (2-4 words, said in the line). -->
+<script id="props" type="application/json">
+{"total": 10, "steps": [{"count": 10, "color": "grey", "label": "10 start"}, {"count": 3, "color": "blue", "label": "3 last a year"},
+ {"count": 1, "color": "orange", "label": "1 makes money"}]}
+</script>
+<script>
+  const WORDS = {{WORDS}};
+  const BUILD = {{BUILD}};
+  const DURATION = {{DUR}};
+  const P = JSON.parse(document.getElementById("props").textContent);
+  K.init("{{ID}}", WORDS, BUILD, DURATION);
+  K.ready(() => {
+  K.board();
+  // as tall as the row can be while it fits the width (each figure is 0.42 h wide, 0.12 h apart)
+  const n = P.total, h = Math.min(280, (K.W - 160) / (n * 0.42 + (n - 1) * 0.12)), y = 300 + h / 2 + 110;
+  const tOf = (k) => K.when(Math.min(k, BUILD.length - 1)) + Math.max(0, k - (BUILD.length - 1)) * 0.8;
+  const wOf = (k) => k < BUILD.length ? K.step(k).i : null;
+  const figs = K.row(n, K.W / 2, y, h, P.steps[0].color || "grey");
+  // the legend: one entry per step along the top, measured first so the row of entries is centred
+  const labs = P.steps.map((s, k) => K.label(s.label, 0, 0, { chip: s.color, size: 42, anchor: "tl", word: wOf(k) }));
+  const ws = labs.map(l => l.getBoundingClientRect().width), gap = 56, total = ws.reduce((a, b) => a + b, 0) + gap * (labs.length - 1);
+  let x = (K.W - total) / 2;
+  labs.forEach((l, k) => { gsap.set(l, { x, y: 120 }); x += ws[k] + gap; });
+  P.steps.forEach((s, k) => {
+    const t = tOf(k);
+    if (k === 0) { figs.forEach(f => f.setAttribute("data-word", wOf(0))); K.stamp(figs, t, { each: Math.min(0.06, 0.6 / n) }); }
+    else K.recolor(figs.slice(0, s.count), t, s.color, { each: 0.06 });
+    K.rise(labs[k], t + 0.05, { dy: 14 });
+  });
+  K.end();
+  });
+</script>
+</body>
+</html>

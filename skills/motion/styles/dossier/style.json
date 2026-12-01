@@ -1,0 +1,114 @@
+{
+ "name": "Halftone dossier",
+ "category": "Print & printmaking",
+ "line": "An investigation file: typed lines, redactions, a halftone photo and a stamp",
+ "suits": [
+  "Exposés and scandals",
+  "What they don't tell you",
+  "Company and government stories",
+  "Facts revealed one by one"
+ ],
+ "fits": [
+  "company",
+  "government",
+  "scandal",
+  "secret",
+  "hidden",
+  "truth",
+  "jail",
+  "tax",
+  "corruption",
+  "case",
+  "investigation",
+  "billion",
+  "million",
+  "profit",
+  "nobody",
+  "exposed",
+  "file"
+ ],
+ "engine": "hyperframes",
+ "canvas": {
+  "card": [
+   1280,
+   720
+  ]
+ },
+ "look": {
+  "desk": "#2A2622",
+  "folder": "#D9B77A",
+  "sheet": "#F3EEE2",
+  "red": "#C0392B",
+  "font": "Courier Prime"
+ },
+ "estimates": {
+  "fast": {
+   "minutes": 2,
+   "tokens": 25000
+  },
+  "balanced": {
+   "minutes": 4,
+   "tokens": 60000
+  },
+  "strong": {
+   "minutes": 10,
+   "tokens": 160000
+  }
+ },
+ "clips": {
+  "talking-head": [
+   2,
+   3
+  ],
+  "vo-vlog-wide": [
+   2,
+   3
+  ],
+  "vo-vlog-tall": [
+   2,
+   3
+  ],
+  "free-form": [
+   0,
+   0
+  ]
+ },
+ "needs": [],
+ "proof": {
+  "line": "The company made two billion in profit, paid almost no tax, and nobody went to jail.",
+  "aspect": "9:16",
+  "template": "file",
+  "beat": {
+   "word": "company",
+   "until": "jail.",
+   "idea": "huge profit, almost no tax, no consequences",
+   "understand": "₱2B profit, ~0 tax, no jail",
+   "ideas": [
+    "a case file with typed facts and a stamp",
+    "a scale tipped",
+    "a bar chart of profit vs tax"
+   ],
+   "chosen": "a case file: SUBJECT BIG COMPANY INC. with a photo, 'PROFIT: ₱2 BILLION' circled, 'TAX PAID: ALMOST ZERO', a NO CHARGES stamp",
+   "build": [
+    {
+     "word": "company",
+     "show": "the file, 'SUBJECT: BIG COMPANY INC.', the photo"
+    },
+    {
+     "word": "billion",
+     "show": "'PROFIT: ₱2 BILLION' ringed"
+    },
+    {
+     "word": "tax,",
+     "show": "'TAX PAID: ALMOST ZERO'"
+    },
+    {
+     "word": "jail.",
+     "show": "the NO CHARGES stamp"
+    }
+   ],
+   "fallback": "₱2B PROFIT · ~0 TAX"
+  }
+ },
+ "ready": true
+}

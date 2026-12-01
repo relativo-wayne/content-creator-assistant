@@ -1,0 +1,109 @@
+{
+ "name": "Red paper-cut",
+ "category": "Traditional crafts",
+ "line": "Festive red paper cuttings on cream: rosettes, banners and cut-out icons",
+ "suits": [
+  "Holidays and traditions",
+  "Lucky and festive topics",
+  "Family customs",
+  "New Year and celebrations"
+ ],
+ "fits": [
+  "new",
+  "year",
+  "chinese",
+  "lunar",
+  "luck",
+  "lucky",
+  "red",
+  "envelope",
+  "ang",
+  "pao",
+  "tradition",
+  "festival",
+  "family",
+  "gift",
+  "celebrate",
+  "holiday",
+  "fortune"
+ ],
+ "engine": "hyperframes",
+ "canvas": {
+  "card": [
+   1280,
+   720
+  ]
+ },
+ "look": {
+  "cream": "#F6ECD9",
+  "red": "#C8102E",
+  "gold": "#D9A441",
+  "font": "DM Serif Display"
+ },
+ "estimates": {
+  "fast": {
+   "minutes": 2,
+   "tokens": 25000
+  },
+  "balanced": {
+   "minutes": 4,
+   "tokens": 60000
+  },
+  "strong": {
+   "minutes": 10,
+   "tokens": 160000
+  }
+ },
+ "clips": {
+  "talking-head": [
+   2,
+   3
+  ],
+  "vo-vlog-wide": [
+   2,
+   3
+  ],
+  "vo-vlog-tall": [
+   2,
+   3
+  ],
+  "free-form": [
+   0,
+   0
+  ]
+ },
+ "needs": [],
+ "proof": {
+  "line": "Every New Year, my family gives red envelopes with money inside for good luck.",
+  "aspect": "9:16",
+  "template": "medallion",
+  "beat": {
+   "word": "envelopes",
+   "until": "luck.",
+   "idea": "red envelopes with money for good luck at New Year",
+   "understand": "red envelope = money + good luck",
+   "ideas": [
+    "a paper-cut medallion with an envelope",
+    "an envelope opening",
+    "a lantern"
+   ],
+   "chosen": "a red paper-cut rosette with an envelope cut inside and a 'Red envelopes' banner; side rosettes for money and good luck",
+   "build": [
+    {
+     "word": "envelopes",
+     "show": "the rosette with the envelope, the banner"
+    },
+    {
+     "word": "money",
+     "show": "a side rosette with coins, 'money'"
+    },
+    {
+     "word": "luck.",
+     "show": "a side rosette with a clover, 'good luck'"
+    }
+   ],
+   "fallback": "RED ENVELOPES"
+  }
+ },
+ "ready": true
+}

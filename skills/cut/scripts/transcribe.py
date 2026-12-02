@@ -44,6 +44,7 @@ from pathlib import Path
 MODEL = os.environ.get("CCA_WHISPER_MODEL", "small")
 NOISE_PROB = 0.6    # below this, the "speech" in a footage clip is wind, crowd or engine noise
 SPEECH_LANGS = set(os.environ.get("CCA_SPEECH_LANGS", "tl,en").split(","))   # the languages the creator talks in
+CLOCK = "pts1"      # how samples are timed (extract): part of the cache key, so no word timed the old way is reused
 LAST = {}           # the language Whisper heard in the last run: {"language", "prob"}
 
 
@@ -110,14 +111,18 @@ def hint_from(script):
 
 def cache_key(media, lang, hint):
     st = Path(media).stat()
-    raw = json.dumps([str(Path(media).resolve()), st.st_size, int(st.st_mtime), MODEL, lang or "", hint])
+    raw = json.dumps([str(Path(media).resolve()), st.st_size, int(st.st_mtime), MODEL, lang or "", hint, CLOCK])
     return hashlib.sha1(raw.encode("utf-8")).hexdigest()[:20]
 
 
 def extract(media, raw):
-    """16 kHz mono 16-bit samples (no container): only the audio is demuxed, the video is never decoded."""
-    subprocess.run(["ffmpeg", "-v", "error", "-i", str(media), "-vn", "-ac", "1", "-ar", "16000", "-f", "s16le",
-                    "-acodec", "pcm_s16le", "-y", str(raw)], check=True)
+    """16 kHz mono 16-bit samples (no container): only the audio is demuxed, the video is never decoded. The samples
+    follow the file's own clock (aresample async, first_pts 0): a phone take's audio starts late and drops packets,
+    and a plain decode closes those gaps, so its words ran early against CapCut and ffmpeg's silences (0.25 s by a
+    minute in: every late cut clipped its word)."""
+    subprocess.run(["ffmpeg", "-v", "error", "-i", str(media), "-vn", "-ac", "1", "-ar", "16000",
+                    "-af", "aresample=async=1:first_pts=0", "-f", "s16le", "-acodec", "pcm_s16le", "-y", str(raw)],
+                   check=True)
 
 
 def load_model():

@@ -120,6 +120,33 @@ def capcut_running():
         return False
 
 
+END_HOLD = 0.25  # s of the take kept after the video's last line, when the take is quiet there (the user held the
+                 # skit's last line to 38.53: the cut's own end 38.30 plus this)
+
+
+def quiet_after(path, at, most, floor=-35):
+    """How far past `at` (s) the media stays quiet (under floor dB), up to `most` and the media's end, 0.08 s short
+    of any sound: the ending's held beat never reaches into more speech."""
+    try:
+        room = min(most, probe(path)[0] / 1e6 - at)
+        if room <= 0.05:
+            return 0.0
+        r = subprocess.run(["ffmpeg", "-v", "info", "-nostats", "-ss", f"{at:.3f}", "-t", f"{room + 0.25:.3f}", "-i", str(path),
+                            "-vn", "-af", f"silencedetect=noise={floor}dB:d=0.05", "-f", "null", "-"],
+                           capture_output=True, text=True, encoding="utf-8", errors="replace")
+    except (OSError, subprocess.CalledProcessError, ValueError, KeyError):
+        return 0.0
+    st = [max(0.0, float(x)) for x in re.findall(r"silence_start: (-?[\d.]+)", r.stderr)]
+    en = [float(x) for x in re.findall(r"silence_end: ([\d.]+)", r.stderr)]
+    if not st or st[0] > 0.08:
+        return 0.0                       # sound right away: no hold
+    for i, e in enumerate(en):           # sound = a stretch above the floor of 0.15 s or more (a room click is not)
+        nxt = st[i + 1] if i + 1 < len(st) else room + 0.25   # (it looks 0.25 s past the hold for what comes next)
+        if nxt - e >= 0.15 or (i + 1 == len(st) and e < room + 0.2):
+            return max(0.0, min(room, e - 0.08))
+    return room                          # quiet to the end of the window
+
+
 def probe(path):
     """(duration µs, displayed width, displayed height): width and height swapped when the file is tagged rotated
     (phone and DJI footage stores 1920x1440 plus a rotation for a vertical shot)."""
@@ -813,6 +840,10 @@ def write(name, edit_dir):
     tall = plan["aspect"] == "9:16" if plan.get("aspect") in ("9:16", "16:9") else mh > mw
     d["canvas_config"].update(width=1080 if tall else 1920, height=1920 if tall else 1080, ratio="original")
     shape = "_tall" if tall else "_wide"
+    keeps = [dict(k) for k in keeps]
+    if words and keeps:   # the video's last line gets a beat after it (the user held every ending by hand), as long
+        last = keeps[-1]  # as the take is quiet there (never into more speech)
+        last["end"] = round(last["end"] + quiet_after(last.get("file", main), last["end"], END_HOLD), 3)
     segs, pos = [], 0.0
     for k in keeps:
         f = k.get("file", main)

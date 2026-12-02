@@ -41,9 +41,11 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 FPS = 30
 PRE, POST = 0.06, 0.10        # air kept before a word's onset and after its tail at a cut
-TAIL_MAX = 0.5                # a cut may run this far past a word's timed end to reach where the sound dies
+TAIL_MAX = 1.0                # a cut may run this far past a word's timed end to reach where the sound dies
+BREATH = 0.3                  # after a line's last word (. ? !) the piece keeps this much quiet once the sound dies
 CUT_AIR = 0.6                 # before a cut-out retake, the pause after the last kept word is kept up to this long
-TAIL_DB = 10                  # ... measured this many dB under the floor (a soft "s" or breathy end is quiet)
+TAIL_DB = 15                  # ... measured this many dB under the floor (a soft "s" or breathy end is quiet:
+                              # the user lengthened "systems.", "excuses." and "goals." past a -45 dB end)
 STRETCH = 0.8                 # a word longer than this with a pause inside it hides more speech than its text
 UNHEARD_SPAN = 1.0            # speech with no words over this long is heard again, shorter is a "[?]"
 UNHEARD = "[?]"               # speech Whisper gave no words, kept as a word so it has a number and can be cut
@@ -166,8 +168,10 @@ def candidates(words, edit):
             after = " ".join(w["text"] for w in words[b + 1:b + 4])
             lines.append(f"- [{a}-{b}] {words[a]['start']:.2f}-{words[b]['end']:.2f}s \"...{before} | "
                          f"{' '.join(w['text'] for w in words[a:b + 1])} | {after}...\"")
-        lines += ["", f"{UNHEARD} is speech with no words: usually a false start (cut it), sometimes a breath. Words "
-                  "said twice around here are a retake: keep the last.", ""]
+        lines += ["", f"{UNHEARD} is speech with no words: usually a false start (cut it), sometimes a breath. A word "
+                  "marked (?) was heard again over mostly quiet: maybe a stumble Whisper named. Words said twice around "
+                  "here are a retake: keep the LAST one, cut everything before it (the user cut a stray \"once "
+                  "Exactly\" left between two tries).", ""]
     rep = repeats(words)
     if rep:
         lines += ["## Said again (a restart or a retake: usually the LAST take is the keeper)", ""]
@@ -256,13 +260,13 @@ def suspects(words, sil, dur):
     more that no word covers (j = i: Whisper skipped it, often the opening); two of those with at most 3 words
     and 3 s between them are heard as one, those words with them (the words around a skip are often misplaced).
     "gap": a shorter burst no word covers, one "[?]". A short burst running straight into the next word is that
-    word's first syllable, one straight out of the last word that word's tail: both are left alone."""
+    word's first syllable, one straight out of the last word (under 0.8 s) that word's soft ending: both are left alone."""
     out = []
     for i in range(len(words) + 1):
         lo = words[i - 1]["end"] + 0.05 if i else 0.0
         hi = words[i]["start"] - 0.05 if i < len(words) else dur
         bs = [(a, b) for a, b in bursts(sil, lo, hi)
-              if not (b - a < 0.5 and ((b >= hi - 0.01 and i < len(words)) or (a <= lo + 0.01 and i)))]
+              if not ((b - a < 0.5 and b >= hi - 0.01 and i < len(words)) or (b - a < 0.8 and a <= lo + 0.01 and i))]
         if bs and bs[-1][1] - bs[0][0] >= UNHEARD_SPAN:
             out.append(["hear", i, i, round(bs[0][0], 3), round(bs[-1][1], 3)])
         else:
@@ -291,6 +295,11 @@ def splice(words, sus, heard, sil):
             out[i:j] = [{"text": UNHEARD, "start": a, "end": b, "type": "word", "heard": "gap"}]
             continue
         new = [dict(w, heard="again") for w in heard.get(f"{a}-{b}", [])]
+        for w in new:   # a re-heard word laid mostly over quiet is a guess (a stumble Whisper named): say so
+            d = w["end"] - w["start"]
+            talk = d - sum(max(0.0, min(s1, w["end"]) - max(s0, w["start"])) for s0, s1 in sil)
+            if d > 0.4 and talk < 0.5 * d:
+                w["text"] += "(?)"
         if not new and j - i > 1:   # nothing heard over several words: keep them as they were
             new = [dict(w, heard="again") for w in words[i:j]]
         left = [(x, y) for x, y in bursts(sil, a, b) if not any(min(y, w["end"]) - max(x, w["start"]) > 0.1 for w in new)]
@@ -417,20 +426,26 @@ def ranges_for(run, words, sil, max_pause, dur, quiet=None):
     hi = words[b + 1]["start"] if b + 1 < len(words) else dur
     start = max(lo, words[a]["start"] - PRE, 0.0)
     end = words[b]["end"] + POST
-    for q0, q1 in quiet or ():   # Whisper times a word's end early: run on to where the sound dies (TAIL_DB under the floor)
-        if q1 > words[b]["end"]:
-            end = max(end, min(q0 + 0.04, words[b]["end"] + TAIL_MAX))
-            break
-    else:                  # no quiet after it at all: the sound runs on (capped by the next word and the take's end)
-        if quiet is not None:
-            end = max(end, words[b]["end"] + TAIL_MAX)
+    if quiet is not None:   # Whisper times a word's end early: run on to where the sound dies (TAIL_DB under the floor)
+        died = next((min(q0, words[b]["end"] + TAIL_MAX) for q0, q1 in quiet if q1 > words[b]["end"]),
+                    words[b]["end"] + TAIL_MAX)
+        died = max(died, words[b]["end"])
+        # a breath after a line's last word; the take's last word gets none here (in a skit the other speaker comes
+        # next: the user cut "goals." right where its sound died), the video's very end gets its beat in write
+        line_end = words[b]["text"][-1:] in ".?!" and b + 1 < len(words)
+        end = max(end, died + (BREATH if line_end else 0.04))
+        # the next real speech (above the floor) after the sound died: the piece stops short of it
+        onset = next((s1 for s0, s1 in sil if s0 <= died + 0.05 and s1 > died), None)
+        if onset is not None:
+            end = min(end, max(onset - 0.08, died + 0.04))
+            hi = max(hi, min(end, onset - 0.08))   # a cut word's onset Whisper dragged back is not where sound starts
     if b + 1 < len(words):   # the next word is cut: Whisper drags a false start's onset back over the pause, so
         # keep the whole pause up to where the cut speech really begins (the user lengthened every such clip by hand)
         for s0, s1 in sil:
             if s0 >= words[b]["end"] - 0.05:
                 if s0 < words[b]["end"] + TAIL_MAX:
-                    hi = max(hi, min(s1 - 0.08, s0 + max_pause, words[b]["end"] + CUT_AIR))
-                    end = max(end, hi)
+                    air = min(s1 - 0.08, s0 + max_pause, words[b]["end"] + CUT_AIR)
+                    hi, end = max(hi, air), max(end, air)
                 break
     end = min(hi, end, dur)
     out, cur = [], start
@@ -439,7 +454,17 @@ def ranges_for(run, words, sil, max_pause, dur, quiet=None):
         if s1 - s0 <= max_pause + 0.05 or s0 <= cur:
             continue
         keep = max_pause / 2
-        out.append([cur, s0 + keep])
+        left = s0 + keep
+        if quiet is not None:   # the pause starts at the floor, a soft ending runs on under it: keep to where it
+            died = next((q0 for q0, q1 in quiet if q1 > s0), s1)   # dies, and a breath after a line's last word
+            died = min(max(died, s0), s0 + TAIL_MAX)
+            before = [w for w in words[a:b + 1] if w["end"] <= s0 + 0.15]
+            line_end = bool(before) and before[-1]["text"][-1:] in ".?!"
+            left = min(max(left, died + (BREATH if line_end else 0.04)), s1 - keep)
+        if s1 >= end - 0.01:   # the pause runs to the piece's end: end there (no sliver of quiet after it)
+            end = min(end, left)
+            break
+        out.append([cur, left])
         cur = s1 - keep
     out.append([cur, end])
     return out
@@ -618,8 +643,11 @@ def demo():
     assert suspects([W2[3], dict(W2[4], start=6.7)], [(0.0, 5.6), (6.1, 6.4), (7.7, 9.0)], 9.0) == []
     # the tail: a piece runs on to where the sound dies, never into the next word
     w3 = [{"text": "contents.", "start": 1.0, "end": 1.6}, {"text": "next", "start": 3.0, "end": 3.4}]
-    assert abs(ranges_for([0], w3, [], 0.3, 5.0, [(1.9, 2.5)])[-1][1] - 1.94) < 1e-6
-    assert abs(ranges_for([0], w3, [], 0.3, 5.0, [])[-1][1] - 2.1) < 1e-6, "no quiet: TAIL_MAX on"
+    assert abs(ranges_for([0], w3, [], 0.3, 5.0, [(1.9, 2.5)])[-1][1] - 2.2) < 1e-6, "a line end: sound, then BREATH"
+    assert abs(ranges_for([0], w3, [(1.9, 2.1)], 0.3, 5.0, [(1.9, 2.5)])[-1][1] - 2.02) < 1e-6, "short of the next sound"
+    w4 = [dict(w3[0], text="contents,"), w3[1]]
+    assert abs(ranges_for([0], w4, [], 0.3, 5.0, [(1.9, 2.5)])[-1][1] - 1.94) < 1e-6, "mid-line: no breath"
+    assert abs(ranges_for([0], w3, [], 0.3, 5.0, [])[-1][1] - 2.9) < 1e-6, "no quiet: TAIL_MAX on"
     assert abs(ranges_for([0], w3[:1], [], 0.3, 1.8, [])[-1][1] - 1.8) < 1e-6, "never past the take"
     assert abs(ranges_for([0], w3, [], 0.3, 5.0)[-1][1] - 1.7) < 1e-6, "no tail data: POST as before"
     print("cut demo ok")

@@ -144,7 +144,8 @@
   .pill.good { background: #e3f4e8; color: var(--good); }
   .pill.wait { background: #fff1d6; color: #8a5a00; }
   .pill.work { background: #e3edff; color: #1d4fb8; }
-  .pill.work::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; animation: pulse 1.2s infinite; }
+  .pill.work::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+  .pill.work.live::before { animation: pulse 1.2s infinite; }   /* the one pulse on the job page: Progress, while Claude works */
   .col .bd { padding: 14px 16px; overflow-y: auto; flex: 1; min-height: 0; }
   /* sections inside a panel (Animations, What I learned, Voiceover script, Post): one look */
   .anim, .learn, .vo, .post { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
@@ -156,12 +157,12 @@
   .steps .ic { width: 18px; height: 18px; border-radius: 50%; flex: none; margin-top: 1px; display: flex; align-items: center; justify-content: center; font-size: 11px; }
   .steps .ic.ok { background: var(--done); color: #fff; }
   .steps .ic.now { border: 2px solid var(--doing); }
-  .steps .ic.now::after { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--doing); animation: pulse 1.2s infinite; }
+  .steps .ic.now::after { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--doing); }
   .status { font-size: 15px; font-weight: 600; }
   .status.done { color: var(--good); }
   .status.wait { color: #a36a00; }
   .feed { display: flex; flex-direction: column; gap: 8px; }
-  .msg { max-width: 86%; padding: 8px 12px; border-radius: 12px; font-size: var(--fs-body); white-space: pre-wrap; word-wrap: break-word; }
+  .msg { max-width: min(86%, 76ch); padding: 8px 12px; border-radius: 12px; font-size: var(--fs-body); white-space: pre-wrap; word-wrap: break-word; }
   .msg.claude { background: var(--soft); align-self: flex-start; }
   .msg.claude { white-space: normal; }
   .msg .li { padding-left: 12px; text-indent: -10px; }
@@ -172,6 +173,18 @@
   .msg.user { background: var(--ink); color: #fff; align-self: flex-end; }
   .msg.tool { align-self: flex-start; color: var(--muted); font-size: var(--fs-xs); padding: 0 12px; }
   .msg.tool::before { content: "› "; }
+  .msg.tool .mt { display: inline; }
+  .tools { align-self: flex-start; display: flex; flex-direction: column; gap: 4px; }
+  .tools-run { align-self: flex-start; background: none; border: 0; padding: 0 12px; color: var(--muted); font-size: var(--fs-xs); cursor: pointer; text-align: left; }
+  .tools-run:hover { color: var(--ink); }
+  .done-banner { margin-top: 8px; padding: 10px 12px; border-radius: 8px; background: #e3f4e8; color: var(--ink); font-size: var(--fs-sm); display: grid; gap: 6px; }
+  .db-t { display: flex; align-items: center; gap: 6px; font-weight: 600; }
+  .db-t svg { color: var(--good); flex: none; }
+  .db-n { display: flex; align-items: center; gap: 8px; }
+  .db-n b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .db-s { color: var(--ink-2); font-size: var(--fs-xs); }
+  .an-more { background: none; border: 0; padding: 0; color: var(--accent); font-size: var(--fs-xs); cursor: pointer; }
+  @media (prefers-reduced-motion: reduce) { .dot, .pill.work.live::before, .pstep.doing { animation: none; } }
   .chatbox { border-top: 1px solid var(--line); padding: 10px; display: flex; gap: 8px; align-items: flex-end; }
   .chatbox textarea { min-height: 40px; max-height: 160px; }
   .chatwrap { border-top: 1px solid var(--line); }
@@ -793,12 +806,26 @@ function cardHead(title, sub, right) {
   return `<div class="hd"><div class="hd-row"><h2 class="ptitle">${title}</h2>${right || ""}</div>${sub ? `<div class="psub">${sub}</div>` : ""}</div>`;
 }
 const pill = (cls, text) => `<span class="pill ${cls}">${text}</span>`;
-function jobStatus(j, aiEdit) {   // {pill, line}: where the job is, for the Progress panel's head
-  if (j.state === "done") return { pill: pill("good", "Done"), line: `Your edit is in CapCut: open “${esc(aiEdit || j.project + " - AI edit")}”. Every layer can be changed there.` };
+function jobStatus(j, aiEdit, learnOpen, stages) {   // {pill, line}: where the job is, for the Progress panel's head
+  if (j.state === "done") {
+    // the pill counts what still waits on you, so "Done" never sits over an open decision
+    const name = aiEdit || j.project + " - AI edit";
+    const next = stages && stages.retouch !== "done" ? " Next: retouch it there, then Learn my changes." : "";
+    return { pill: learnOpen ? pill("wait", `Done · ${learnOpen} to place`) : pill("good", "Done"),
+      line: `<div class="done-banner"><div class="db-t">${CHECK_ICON}Your edit is in CapCut</div>
+        <div class="db-n"><b title="${esc(name)}">${esc(name)}</b><button class="btn small" data-copyname="${esc(name)}">Copy name</button></div>
+        <div class="db-s">Every layer can be changed there.${next}</div></div>` };
+  }
   if (j.state === "waiting") return { pill: pill("wait", "Waiting for you"), line: esc(j.needs || "Reply to Claude") };
-  if (j.state === "queued") return { pill: pill("work", "Starting"), line: "Starting Claude…" };
-  return { pill: pill("work", "Working"), line: j.done_once ? "Working on your message" : "Editing the project" };
+  if (j.state === "queued") return { pill: pill("work live", "Starting"), line: "Starting Claude…" };
+  return { pill: pill("work live", "Working"), line: j.done_once ? "Working on your message" : "Editing the project" };
 }
+document.addEventListener("click", async e => {
+  const b = e.target.closest && e.target.closest("[data-copyname]");
+  if (!b) return;
+  try { await navigator.clipboard.writeText(b.dataset.copyname); b.textContent = "Copied"; setTimeout(() => { b.textContent = "Copy name"; }, 1200); }
+  catch (err) { b.textContent = "Couldn't copy"; }
+});
 
 function waitAction(j) {
   if (j.state !== "waiting") return "";
@@ -869,28 +896,44 @@ function queuePanel(d) {
     : qShowAll && past.length > 3 ? `<button class="q-more" data-qall>Show only the last 3</button>` : "";
   return { live, html: `<div class="queue">${wait}${more}${rows}</div>` };
 }
+const toolOpen = new Set();   // folded runs of tool lines the user opened, by the index of their first line
 let qShowAll = false, stepsOpen = null;   // stepsOpen: the job whose finished steps are unfolded
 const qOpen = new Set();
 document.addEventListener("click", e => {
   if (e.target.closest && e.target.closest("[data-steps]")) { stepsOpen = stepsOpen === jobData?.job.id ? null : jobData?.job.id; render(); return; }
+  const tr = e.target.closest && (e.target.closest("[data-toolrun]") || e.target.closest("[data-anopen]"));
+  if (tr) {
+    const isRun = tr.dataset.toolrun != null, set = isRun ? toolOpen : anOpen, k = isRun ? tr.dataset.toolrun : tr.dataset.anopen;
+    set.has(k) ? set.delete(k) : set.add(k); render(); return;
+  }
   const all = e.target.closest && e.target.closest("[data-qall]");
   const row = e.target.closest && e.target.closest("[data-qopen]");
   if (all) { qShowAll = !qShowAll; render(); }
   else if (row) { const id = row.dataset.qopen; qOpen.has(id) ? qOpen.delete(id) : qOpen.add(id); render(); }
 });
 
-function animPanel(M) {
+const anOpen = new Set();   // animation rows whose brief and cost are unfolded
+function animPanel(M, jobDone) {
   if (!M || !M.clips || !M.clips.length) return "";
   const style = M.style_name || M.style;
   const done = M.clips.filter(c => c.state === "passed" || c.state === "failed").length;
   return `<div class="anim">
     <h3>Animations <span class="hint">${esc(style || "")} · ${esc(M.effort || "")} · ${done} of ${M.clips.length} done</span></h3>
-    ${M.clips.map(c => `<div class="an-row">
-      <div class="an-top"><span class="badge ${c.state === "passed" ? "ok" : c.state === "failed" ? "cut" : ""}">${ANIM_STATE[c.state] || c.state}</span>
+    ${M.clips.map((c, k) => {
+      const live = c.state === "building" || c.state === "checking";
+      const stale = live && jobDone;   // the job ended before this clip did
+      const label = stale ? "Not finished" : ANIM_STATE[c.state] || c.state;
+      const badge = c.state === "passed" ? "ok" : live && !stale ? "doing" : "";
+      const key = k + ":" + c.line, open = anOpen.has(key);
+      const status = [live && !stale && c.round ? `round ${c.round} of ${c.rounds}` : "", c.state !== "passed" && c.fails.length ? `to fix: ${esc(c.fails.join(", "))}` : ""].filter(Boolean).join(" · ");
+      const more = [esc(c.chosen), c.minutes ? `${c.minutes} min` : "", c.tokens ? `${tok(c.tokens)} tokens` : ""].filter(Boolean).join(" · ");
+      return `<div class="an-row">
+      <div class="an-top"><span class="badge ${badge}">${label}</span>
         <span class="an-line">“${esc(c.line.length > 70 ? c.line.slice(0, 70) + "…" : c.line)}”</span></div>
-      <div class="hint">${esc(c.chosen)}${c.round ? ` · round ${c.round} of ${c.rounds}` : ""}${c.minutes ? ` · ${c.minutes} min` : ""}${c.tokens ? ` · ${tok(c.tokens)} tokens` : ""}${c.state !== "passed" && c.fails.length ? ` · to fix: ${esc(c.fails.join(", "))}` : ""}</div>
+      <div class="hint">${status ? status + " · " : ""}<button class="an-more" data-anopen="${esc(key)}" aria-expanded="${open}">${open ? "Hide details" : "Details"}</button></div>
+      ${open ? `<div class="hint">${more}</div>` : ""}
       ${c.sheet ? `<a href="${c.sheet}?r=${c.round}" target="_blank" title="Open the contact sheet"><img class="an-sheet" src="${c.sheet}?r=${c.round}" alt="contact sheet"></a>` : ""}
-    </div>`).join("")}
+    </div>`; }).join("")}
   </div>`;
 }
 
@@ -1133,8 +1176,18 @@ function jobPage(id) {
     <div class="nr-btns">${saveRecipeUI(j)}</div>
   </div>`;
   const imgs = m => (m.images || []).length ? `<div class="imgs">${m.images.map(n => { const u = `/chatimg/${encodeURIComponent(j.id)}/${encodeURIComponent(n)}`; return `<a href="${u}" target="_blank"><img src="${u}" alt="Attached image"></a>`; }).join("")}</div>` : "";
-  const msgs = feed.length ? feed.map(m => `<div class="msg ${esc(m.kind)}">${imgs(m)}${m.kind === "claude" ? md(m.text) : m.text ? `<div class="mt">${esc(m.text)}</div>` : ""}</div>`).join("")
-    : `<p class="empty">What Claude does and says shows here.</p>`;
+  const one = m => `<div class="msg ${esc(m.kind)}">${imgs(m)}${m.kind === "claude" ? md(m.text) : m.text ? `<div class="mt">${esc(m.text)}</div>` : ""}</div>`;
+  // two or more tool lines in a row fold into one line: what Claude says stays visible, what it ran is a click away
+  const feedParts = [];
+  for (let i = 0; i < feed.length; i++) {
+    if (feed[i].kind !== "tool" || feed[i + 1]?.kind !== "tool") { feedParts.push(one(feed[i])); continue; }
+    let k = i; while (feed[k + 1]?.kind === "tool") k++;
+    const run = feed.slice(i, k + 1), key = String(i), open = toolOpen.has(key);
+    const last = (run[run.length - 1].text || "").split("\n")[0];
+    feedParts.push(`<div class="tools"><button class="tools-run" data-toolrun="${key}" aria-expanded="${open}">› ${run.length} steps${open ? "" : ` · ${esc(last.length > 60 ? last.slice(0, 60) + "…" : last)}`}</button>${open ? run.map(one).join("") : ""}</div>`);
+    i = k;
+  }
+  const msgs = feed.length ? feedParts.join("") : `<p class="empty">What Claude does and says shows here.</p>`;
   const scriptCol = script.length ? `<div class="col">${cardHead("Script", "Struck through: cut. Tags: what goes on the line.")}
     <div class="bd" id="scriptbd">${script.map(s => `<div class="sline ${esc(s.status === "cut" ? "cut" : s.status === "partly" ? "partly" : "")}">
       <div class="t">${esc(s.text)}</div>
@@ -1145,19 +1198,19 @@ function jobPage(id) {
     <div class="stack">
     <div class="col topcard">
       ${(s => cardHead("Progress", s.line + (learnOpen && j.state !== "waiting" ? ` <b>${plural(learnOpen, "change")} from Learn still ${learnOpen > 1 ? "wait" : "waits"} on you, at the top of Results.</b>` : "")
-        + (waitAction(j) ? `<div class="wa">${waitAction(j)}</div>` : ""), s.pill))(jobStatus(j, jobData.ai_edit))}
+        + (waitAction(j) ? `<div class="wa">${waitAction(j)}</div>` : ""), s.pill))(jobStatus(j, jobData.ai_edit, learnOpen, stages))}
       <div class="bd" id="stepsbd">${steps}</div>
     </div>
     ${(r => r ? `<div class="col">${cardHead("Results", learnOpen ? `${plural(learnOpen, "change")} to place first, then what Claude made` : "What Claude made for this edit")}<div class="bd" id="leftbd">${r}</div>${next}</div>` : `<div class="col nores">${next}</div>`)(
       // what waits on you comes first; what Claude made follows
-      learnOpen ? learnPanel(jobData.learn) + animPanel(jobData.motion) + voPanel(jobData.voiceover) + postPanel(jobData.post)
-                : animPanel(jobData.motion) + learnPanel(jobData.learn) + voPanel(jobData.voiceover) + postPanel(jobData.post))}
+      learnOpen ? learnPanel(jobData.learn) + animPanel(jobData.motion, j.state === "done") + voPanel(jobData.voiceover) + postPanel(jobData.post)
+                : animPanel(jobData.motion, j.state === "done") + learnPanel(jobData.learn) + voPanel(jobData.voiceover) + postPanel(jobData.post))}
     </div>
     <div class="gutter" data-gutter="left" title="Drag to resize · double-click to reset"></div>
     <div class="stack">
     ${(q => q ? `<div class="col topcard">${cardHead("Requests", "Your messages. Claude does them one at a time, in order.", q.live ? pill("work", `${q.live} to do`) : pill("", "All done"))}<div class="qpane" id="queuebox">${q.html}</div></div>` : "")(queuePanel(jobData))}
     <div class="col">
-      ${cardHead("Chat with Claude", jobData.running ? "Claude is on it. A new message waits its turn in Requests above." : "Type a change or a question: Claude picks it up.", jobData.running ? pill("work", "Working") : "")}
+      ${cardHead("Chat with Claude", jobData.running ? "Claude is on it. A new message waits its turn in Requests above." : "Type a change or a question: Claude picks it up.", "")}
       <div class="bd" id="feedbox"><div class="feed">${msgs}</div></div>
       <div class="chatwrap" id="chatwrap">${chatImages.length ? `<div class="pend">${chatImages.map((u, k) => `<div class="pi"><img src="${u}" alt="Image to send"><button data-unpend="${k}" title="Remove">×</button></div>`).join("")}</div>` : ""}
         <div class="chatbox"><button class="btn attach" id="attach" title="Add photos or screenshots (you can also paste or drop them)">📎</button><input type="file" id="attachfile" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden><textarea id="chat" rows="1" placeholder="Message Claude (Enter sends, Shift+Enter for a new line, paste or drop images)">${esc(chatDraft)}</textarea><button class="btn primary" id="send">Send</button></div></div>
@@ -1530,6 +1583,11 @@ function render() {
     const scrolls = JOB_SCROLLS.map(([sel]) => { const e = $(sel); return e && { top: e.scrollTop, bottom: e.scrollHeight - e.scrollTop - e.clientHeight < 40 }; });
     app.innerHTML = jobPage(id);
     bindJob();
+    if (jobData && jobData.job.id === id) {   // the tab says where the job is, so it reads from beside CapCut
+      const j = jobData.job, open = (jobData.learn.items || []).filter(x => !x.done).length;
+      document.title = j.state === "waiting" ? `● Waiting · ${j.project}` : j.state === "done" ? (open ? `● ${open} to place · ${j.project}` : `✓ Done · ${j.project}`)
+        : `Working · ${j.project}`;
+    }
     // the page is redrawn on every update: keep each panel where it was; one at its end (or new) stays at its end
     JOB_SCROLLS.forEach(([sel, stick], k) => {
       const e = $(sel), was = scrolls[k];
@@ -1539,6 +1597,7 @@ function render() {
     if (keepId) { const c = $("#" + keepId); if (c) { c.focus(); c.setSelectionRange(...caret); } }
     return;
   }
+  document.title = "Content Creator Assistant";
   if (!data) { app.innerHTML = `<p class="empty">Loading your CapCut projects…</p>`; return; }
   readCreator();
   app.innerHTML = (page === "recipes" ? recipesPage() : page === "settings" ? settingsPage() : projectsPage())

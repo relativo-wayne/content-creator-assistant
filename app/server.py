@@ -241,7 +241,7 @@ def overview():
                       "job": j["id"] if j else None})
     return {"version": VERSION, "drafts": str(capcut.drafts_root()), "recipes": recipe_rows(), "stages": STAGES,
             "live": live, "needs_you": needs, "projects": ps,
-            "settings": settings() | {"clips_folder": str(clips_folder())}, "creators": creator_runs()}
+            "settings": settings_view(), "creators": creator_runs()}
 
 
 # ---------------------------------------------------------------- the project panel
@@ -721,21 +721,66 @@ def set_aside(name, undo=False):
     return state(name)
 
 
+def settings_view():
+    """Settings for the page: the clips folder in use, and whether it is the default (none chosen)."""
+    s = settings()
+    return s | {"clips_folder": str(clips_folder()), "clips_default": not s.get("clips_folder")}
+
+
 def save_settings(body):
     s = settings()
     if "broll_folder" in body:
         f = (body.get("broll_folder") or "").strip().strip('"')
         if f and not Path(f).is_dir():
-            raise ValueError(f"No folder at {f}")
+            raise ValueError(f"No folder at {f}. Check the path, or choose it with Browse.")
         s["broll_folder"] = f
     if "clips_folder" in body:
         f = (body.get("clips_folder") or "").strip().strip('"')
         if f and not Path(f).parent.is_dir():
-            raise ValueError(f"No folder at {Path(f).parent}")
+            raise ValueError(f"No folder at {Path(f).parent}. Check the path, or choose it with Browse.")
         s["clips_folder"] = f
     home().mkdir(parents=True, exist_ok=True)
     (home() / "settings.json").write_text(json.dumps(s, indent=1), encoding="utf-8")
-    return s
+    return settings_view()
+
+
+def known_folder(which):
+    """One of the folders Settings shows (and only those: the page can't open any path it likes)."""
+    f = {"drafts": str(capcut.drafts_root()), "broll": settings().get("broll_folder") or "", "clips": str(clips_folder())}.get(which)
+    if not f:
+        raise ValueError("No such folder")
+    return Path(f)
+
+
+def open_folder(which):
+    """Show the folder in File Explorer. The clips folder is made first when it isn't there yet."""
+    f = known_folder(which)
+    if which == "clips":
+        f.mkdir(parents=True, exist_ok=True)
+    if not f.is_dir():
+        raise ValueError(f"No folder at {f}")
+    if os.environ.get("CCA_DEMO"):
+        return {"opened": str(f)}
+    if sys.platform == "win32":
+        os.startfile(str(f))
+    else:
+        subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", str(f)])
+    return {"opened": str(f)}
+
+
+PICK = """import sys, tkinter as tk
+from tkinter import filedialog
+r = tk.Tk(); r.withdraw(); r.attributes("-topmost", True)
+print(filedialog.askdirectory(parent=r, initialdir=sys.argv[1] or None, title=sys.argv[2], mustexist=True) or "")"""
+
+
+def pick_folder(start="", title="Choose a folder"):
+    """The system's folder picker, in front of the browser. "" when cancelled."""
+    if os.environ.get("CCA_DEMO"):
+        return {"path": ""}
+    start = start if start and Path(start).is_dir() else str(Path.home())
+    r = subprocess.run([sys.executable, "-c", PICK, start, title], capture_output=True, text=True, timeout=600)
+    return {"path": str(Path(r.stdout.strip())) if r.stdout.strip() else ""}
 
 
 # ---------------------------------------------------------------- New from clips
@@ -865,7 +910,7 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/overview":
                 return self.js(overview())
             if path == "/api/settings":
-                return self.js(settings() | {"clips_folder": str(clips_folder())})
+                return self.js(settings_view())
             if path == "/api/motion":
                 return self.js(motion_choices((parse_qs(urlparse(self.path).query).get("text") or [""])[0][:4000]))
             if path == "/api/capcut-open":
@@ -920,6 +965,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self.js(start_job(body))
             if path == "/api/settings":
                 return self.js(save_settings(body))
+            if path == "/api/open-folder":
+                return self.js(open_folder(body.get("which")))
+            if path == "/api/pick-folder":
+                return self.js(pick_folder(body.get("start") or "", body.get("title") or "Choose a folder"))
             if path == "/api/new":
                 return self.js(new_from_clips(body))
             if path == "/api/creator":
@@ -1185,6 +1234,17 @@ def demo():
         (ed / "job" / runner.NOTE).unlink()
         save_settings({"broll_folder": str(t)})
         assert project_info("Talk")["settings"]["broll_folder"] == str(t) and project_info("Talk")["script"]
+        assert settings_view()["clips_default"] and known_folder("broll") == Path(str(t))
+        try:
+            save_settings({"broll_folder": str(t / "nope")})
+            raise AssertionError("saved a missing folder")
+        except ValueError as e:
+            assert "Browse" in str(e)
+        try:
+            known_folder("C:/Windows")
+            raise AssertionError("opened any path")
+        except ValueError:
+            pass
         # New from clips: two dropped files land in the clips folder, then a CapCut project and its edit job
         if shutil.which("ffmpeg"):
             import io

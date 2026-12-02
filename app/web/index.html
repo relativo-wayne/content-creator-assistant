@@ -345,6 +345,20 @@
   .run-top { display: flex; align-items: center; gap: 10px; }
   .run-acts { display: flex; gap: 8px; margin-top: 8px; }
   .row > p.hint { max-width: 75ch; }
+  /* Settings: one panel, a Label strip, one row per folder */
+  .set { max-width: 760px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
+  .set-h { font-size: var(--fs-label); font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-2); padding: 10px 16px;
+           background: var(--head); border-bottom: 1px solid var(--line); border-radius: var(--radius) var(--radius) 0 0; }
+  .set-row { padding: 14px 16px; border-bottom: 1px solid var(--line); }
+  .set-row:last-child { border-bottom: 0; }
+  .set-k { display: block; font-weight: 600; }
+  .set-row p.hint { margin: 2px 0 8px; max-width: 65ch; }
+  .set-field { display: flex; gap: 8px; margin: 0; }
+  .set-field input { flex: 1; min-width: 0; }
+  .set-path { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .set-path code { flex: 1; min-width: 0; font-size: var(--fs-sm); color: var(--ink-2); overflow-wrap: anywhere; }
+  .set-acts { margin-top: 6px; display: flex; gap: 8px; }
+  .set-acts:empty { display: none; }
   .rd-sec { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
   .rd-k { font-size: var(--fs-xs); font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-2); margin-bottom: 8px; }
   .rd-k .hint { text-transform: none; letter-spacing: 0; font-weight: 400; }
@@ -1991,13 +2005,59 @@ function bindRecipes() {
   };
 }
 
+/* ---- Settings: where the app reads and keeps files. What is typed survives the 5 s redraw; Save says so, with Undo */
+let setDraft = {}, setErr = {}, setBusy = "";
+const SET_FOLDERS = {
+  broll: { key: "broll_folder", label: "B-roll folder", placeholder: "C:\\Users\\you\\Videos\\B-roll",
+    hint: "Claude looks here for b-roll after the project's own media. Leave it empty to use project media only.",
+    cleared: "B-roll folder cleared: b-roll comes from project media only" },
+  clips: { key: "clips_folder", label: "Dropped clips are kept in", placeholder: "C:\\Users\\you\\Videos\\Content Creator Assistant",
+    hint: "Clips you drop into New from clips are copied here, one folder per project, and CapCut reads them from here. Leave it empty for the default.",
+    cleared: "Dropped clips go to the default folder again" },
+};
+function savedSetting(k) {
+  const s = (data && data.settings) || {};
+  return k === "clips" ? (s.clips_default ? "" : s.clips_folder || "") : s.broll_folder || "";
+}
 function settingsPage() {
   const s = data.settings || {};
+  const field = k => {
+    const c = SET_FOLDERS[k], v = setDraft[k] ?? savedSetting(k), dirty = v.trim() !== savedSetting(k), err = setErr[k] || "";
+    const open = k === "clips" || savedSetting(k);
+    return `<div class="set-row">
+      <label class="set-k" for="set-${k}">${c.label}</label>
+      <p class="hint" id="set-${k}-hint">${c.hint}${k === "clips" && s.clips_default ? ` Now the default: ${esc(s.clips_folder)}` : ""}</p>
+      <form class="set-field" data-setform="${k}">
+        <input id="set-${k}" class="rin" value="${esc(v)}" placeholder="${esc(c.placeholder)}" aria-describedby="set-${k}-hint set-${k}-err" ${err ? 'aria-invalid="true"' : ""} spellcheck="false" autocomplete="off">
+        <button type="button" class="btn" id="set-${k}-browse" data-setbrowse="${k}" ${setBusy ? "disabled" : ""}>${setBusy === "pick:" + k ? "Choose in the window…" : "Browse…"}</button>
+        <button type="submit" class="btn primary" id="set-${k}-save" ${dirty && !setBusy ? "" : "disabled"}>${setBusy === k ? "Saving…" : "Save"}</button>
+      </form>
+      <div class="set-acts">${open ? `<button class="btn small" data-setopen="${k}">Open folder</button>` : ""}</div>
+      <div class="err" id="set-${k}-err" role="alert">${esc(err)}</div></div>`;
+  };
   return `<h2>Settings</h2>
-    <div class="row"><div class="k">CapCut drafts folder (found automatically)</div>${esc(data.drafts)}</div>
-    <div class="row"><div class="k">B-roll folder</div>
-      <div style="display:flex;gap:8px;margin-top:6px"><input id="broll" class="rin" style="flex:1" aria-label="B-roll folder" placeholder="C:\\Users\\you\\Videos\\B-roll" value="${esc(s.broll_folder || "")}"><button class="btn" id="savebroll">Save</button></div>
-      <div class="err" id="brollerr"></div></div>`;
+    <section class="set" aria-labelledby="set-folders"><div class="set-h" id="set-folders">Folders</div>
+      <div class="set-row"><div class="set-k">CapCut projects</div>
+        <p class="hint">Found automatically: the app reads your CapCut projects here and writes its edits next to them.</p>
+        <div class="set-path"><code>${esc(data.drafts)}</code><button class="btn small" data-setcopy="${esc(data.drafts)}">Copy</button><button class="btn small" data-setopen="drafts">Open folder</button></div></div>
+      ${field("broll")}${field("clips")}
+    </section>`;
+}
+async function saveFolder(k, value, quiet) {
+  const c = SET_FOLDERS[k], prev = savedSetting(k);
+  setBusy = k; setErr[k] = ""; render();
+  let ok = false;
+  try {
+    data.settings = await api("/api/settings", { [c.key]: value });
+    delete setDraft[k]; ok = true;
+  } catch (e) { setErr[k] = e.message; }
+  setBusy = ""; last = ""; render(); load();
+  if (ok && !quiet) {
+    const now = savedSetting(k);
+    toast(now ? `${c.label}: ${now.split(/[\\/]/).filter(Boolean).pop()}` : c.cleared,
+      async () => { if (await saveFolder(k, prev, true)) toast("Put back as it was"); });
+  }
+  return ok;
 }
 
 /* ------------------------------------------------------------ routing */
@@ -2102,7 +2162,7 @@ function render() {
   document.title = "Content Creator Assistant";
   if (!data) { app.innerHTML = `<p class="empty">Loading your CapCut projects…</p>`; return; }
   readCreator();
-  const ae = document.activeElement, keepSel = focusSel(ae), caret = ae && ae.id === "hq" ? [ae.selectionStart, ae.selectionEnd] : null;
+  const ae = document.activeElement, keepSel = focusSel(ae), caret = ae && ["hq", "set-broll", "set-clips"].includes(ae.id) ? [ae.selectionStart, ae.selectionEnd] : null;
   app.innerHTML = (page === "recipes" ? recipesPage() : page === "settings" ? settingsPage() : projectsPage())
     + `<div class="foot">Version ${esc(data.version)}</div>`;
   app.querySelectorAll("[data-filter]").forEach(b => b.onclick = () => { filter = b.dataset.filter; saveHome(); render(); });
@@ -2150,11 +2210,30 @@ function render() {
   app.querySelectorAll("[data-newclips]").forEach(c => c.onclick = openNew);
   app.querySelectorAll("[data-pickproject]").forEach(c => c.onclick = openPick);
   if (page === "recipes") bindRecipes();
-  const sb = $("#savebroll");
-  if (sb) sb.onclick = async () => {
-    try { await api("/api/settings", { broll_folder: $("#broll").value }); $("#brollerr").textContent = ""; last = ""; load(); }
-    catch (e) { $("#brollerr").textContent = e.message; }
-  };
+  app.querySelectorAll("[data-setform]").forEach(f => {   // Enter saves; Save only lights up when the path changed
+    const k = f.dataset.setform, inp = f.querySelector("input"), sv = f.querySelector("[type=submit]");
+    inp.oninput = () => {
+      setDraft[k] = inp.value; sv.disabled = inp.value.trim() === savedSetting(k) || !!setBusy;
+      if (setErr[k]) { setErr[k] = ""; $(`#set-${k}-err`).textContent = ""; inp.removeAttribute("aria-invalid"); }
+    };
+    f.onsubmit = e => { e.preventDefault(); if (!sv.disabled) saveFolder(k, inp.value); };
+  });
+  app.querySelectorAll("[data-setbrowse]").forEach(b => b.onclick = async () => {
+    const k = b.dataset.setbrowse;
+    setBusy = "pick:" + k; render();
+    try {
+      const r = await api("/api/pick-folder", { start: (setDraft[k] ?? savedSetting(k)) || "", title: SET_FOLDERS[k].label });
+      if (r.path) setDraft[k] = r.path;
+    } catch (e) { setErr[k] = e.message; }
+    setBusy = ""; render();
+    const sv = $(`#set-${k}-save`); (sv && !sv.disabled ? sv : $(`#set-${k}`)).focus();
+  });
+  app.querySelectorAll("[data-setopen]").forEach(b => b.onclick = async () => {
+    try { await api("/api/open-folder", { which: b.dataset.setopen }); } catch (e) { toast(e.message); }
+  });
+  app.querySelectorAll("[data-setcopy]").forEach(b => b.onclick = async () => {
+    try { await navigator.clipboard.writeText(b.dataset.setcopy); toast("Path copied"); } catch (e) { toast("Couldn't copy: select the path and press Ctrl+C"); }
+  });
 }
 
 let deadNames = [];   // projects whose every file is offline and that aren't posted: one click sets them all aside

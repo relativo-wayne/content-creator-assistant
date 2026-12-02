@@ -5,6 +5,8 @@
     py jobs.py step <job> "<text>"            post a step on the job page's steps card (the one before it is done)
     py jobs.py wait <job> "<what you need>"   the job waits for the user ("Approve the plan", "Close CapCut")
     py jobs.py done <job>                     the edit is in CapCut: the card says so, the project moves to Retouch
+    py jobs.py check <job> "<what to look at>" a thing still off in the copy, for the user to check in CapCut
+    py jobs.py checked <job> <n> [undo]       that check is dealt with (you fixed it), or open again
     py jobs.py stage <job> <stage> <state>    one stage of the project's bar: voiceover done, post doing, ...
     py jobs.py list                           every job, newest first
     py jobs.py demo                           self-check
@@ -12,7 +14,7 @@
 A job lives in the app's data folder (~/.content-creator-assistant, CCA_HOME overrides it):
 
     jobs/<id>.json      {"id", "project", "edit", "recipe", "choices", "script", "notes", "state", "steps",
-                         "session", "created", "updated", "done_once", "needs", "needs_kind"}
+                         "session", "created", "updated", "done_once", "needs", "needs_kind", "checks"}
     edits/<slug>/       the edit folder (decisions.json, words.json, capcut.json, ...); job/ holds the page's feed
 
 state: "queued" (made, no Claude yet), "working" (Claude on it), "waiting" (Claude needs the user: "needs" says
@@ -224,6 +226,30 @@ def settle(job_id):
     return wait(job_id, "Reply to Claude")
 
 
+def check(job_id, text):
+    """Something still off in the copy that the user should look at in CapCut (a doubled line, a cut mid-sentence,
+    an animation past the frame edge). The page lists it under Progress until the user ticks it."""
+    j = get(job_id)
+    text = " ".join((text or "").split())[:160]
+    cs = j.setdefault("checks", [])
+    if not text or any(not c["done"] and c["text"].lower() == text.lower() for c in cs):
+        return j
+    cs.append({"n": max((c["n"] for c in cs), default=0) + 1, "text": text, "at": round(time.time(), 2), "done": False})
+    while len(cs) > 20 and any(c["done"] for c in cs):   # keep the list short: the oldest ticked ones go first
+        cs.remove(next(c for c in cs if c["done"]))
+    return save(j)
+
+
+def checked(job_id, n, done=True):
+    """A check dealt with (ticked on the page, or fixed by Claude), or open again (Undo)."""
+    j = get(job_id)
+    c = next((c for c in j.get("checks") or [] if c["n"] == int(n)), None)
+    if not c:
+        raise ValueError("That check is no longer on this job")
+    c["done"] = bool(done)
+    return save(j)
+
+
 def mark_done(job_id):
     """The job page's Mark as done: ends the job by hand."""
     return done(job_id)
@@ -250,6 +276,14 @@ def demo():
         r = reopen(j["id"])
         assert r["state"] == "working" and r["steps"][-1]["text"] == "Working on your message"
         assert settle(j["id"])["state"] == "done", "a follow-up answered: back to done"
+        check(j["id"], "The doubled line at 1:12")
+        check(j["id"], "the doubled  line at 1:12")
+        check(j["id"], "Fuji animation past the frame edge at 2:40")
+        assert [c["n"] for c in get(j["id"])["checks"]] == [1, 2], "the same open check is not listed twice"
+        checked(j["id"], 1)
+        assert [c["done"] for c in get(j["id"])["checks"]] == [True, False]
+        checked(j["id"], 1, False)
+        assert not get(j["id"])["checks"][0]["done"], "Undo opens it again"
         time.sleep(1.1)
         j2 = create("My Talk", recipe="talking-head")
         assert j2["id"] != j["id"] and latest_for("My Talk")["id"] == j2["id"]
@@ -281,6 +315,12 @@ def main(argv):
         return 0
     if cmd == "done":
         done(rest[0])
+        return 0
+    if cmd == "check":
+        check(rest[0], " ".join(rest[1:]))
+        return 0
+    if cmd == "checked" and len(rest) >= 2:
+        checked(rest[0], rest[1], not (len(rest) > 2 and rest[2] == "undo"))
         return 0
     if cmd == "stage" and len(rest) == 3:
         if rest[1] not in STAGES or rest[2] not in ("todo", "doing", "done", "skipped"):

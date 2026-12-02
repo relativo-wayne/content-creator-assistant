@@ -64,7 +64,9 @@ and copy the volumes into `capcut.json` so a later write keeps them. When their 
 
 Where each take sits (time and first words), how much footage is lowered and to what level, any lowering longer
 than its take and why, any on-camera line now under a take, each take's volume, and what to listen to (a quieter
-take, one near the limit). The way back: `*.before-vo.json` and `draft_content.before-*.json`.
+take, one near the limit). The way back: `*.before-vo.json` and `draft_content.before-*.json`. From the app's
+page, post each thing to listen to or fix by hand with `jobs.py check <job> "<what, at what time>"` too: the page
+lists them under Progress until the user ticks them.
 
 ## Rules
 

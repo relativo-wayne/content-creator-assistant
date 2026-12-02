@@ -49,6 +49,12 @@ The steps the user should see: Reading the project, Transcribing the take, Cutti
 b-roll, Writing the plan, Waiting for you: close CapCut (only when it is open), Writing into <project> - AI edit,
 Checking the project. When `check` passes: `jobs.py done <id>`, then the hand-over (step 6) in a few lines.
 
+**Still to check in CapCut.** Before `jobs.py done`, post each thing you know is still off in the copy, one line
+each with where it is: `jobs.py check <id> "Doubled 'mag-isa lang ako' at 1:12"`, `jobs.py check <id> "Fuji
+animation runs past the frame edge at 2:40"`. The page lists them under Progress until the user ticks them, so
+"Done" never hides them in the chat. Fix one in a later turn: `jobs.py checked <id> <n>` (`jobs.py show` lists
+the numbers). Nothing off: post none.
+
 **CapCut open.** `doctor` prints `running YES` when CapCut is open. Do all the paper work first; just before
 `write`, check again, and if it is still open: `jobs.py wait <id> "Close CapCut"`, tell the user, end your turn.
 

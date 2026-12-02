@@ -245,6 +245,110 @@ def add_rule(target, rule, learned_from=None):
     log(target, f"rule: {rule.strip()}", learned_from)
 
 
+# ---------------------------------------------------------------- managing recipes (the Recipes page)
+
+BUILT_IN = {r["id"] for r in DEFAULTS}
+EDITABLE = ("aspect", "media", "voiceover", "add")
+
+
+def name_taken(name, but=None):
+    return any(r["name"].strip().lower() == name.strip().lower() and r["id"] != but for r in all_recipes())
+
+
+def detail(rid):
+    """Everything the Recipes page shows for one recipe: its settings, its look (where it differs from the shared
+    style, in words), its own rules, its history, and where it came from."""
+    r = get(rid)
+    if not r:
+        raise ValueError(f"No recipe '{rid}'")
+    looks = []
+    for k, v in sorted((r.get("overrides") or {}).items()):
+        if isinstance(v, dict) and k not in ATOMIC:
+            looks += [label_of(k, f, None, x).replace("not set -> ", "") for f, x in sorted(v.items())]
+        else:
+            looks.append(label_of(k, None, None, v).replace("not set -> ", ""))
+    tp = folder() / f"{rid}.taste.md"
+    rules = [ln[2:].strip() for ln in (tp.read_text(encoding="utf-8").splitlines() if tp.exists() else []) if ln.startswith("- ")]
+    kind = "built-in" if rid in BUILT_IN else "creator" if r.get("creator") else "edit" if r.get("made_from") else "custom"
+    return {**{k: r.get(k) for k in ("id", "name", "description", "aspect", "media", "voiceover", "add", "motion_style",
+                                     "creator", "made_from")},
+            "kind": kind, "looks": looks, "rules": rules, "history": history(rid, 30)[::-1]}
+
+
+def update(rid, fields):
+    """Rename, describe, or change the settings a new edit of this recipe starts with. The id never changes (projects
+    and jobs point at it)."""
+    r = get(rid)
+    if not r:
+        raise ValueError(f"No recipe '{rid}'")
+    said = []
+    if "name" in fields:
+        name = str(fields["name"] or "").strip()[:60]
+        if not name:
+            raise ValueError("A recipe needs a name")
+        if name_taken(name, rid):
+            raise ValueError(f"Another recipe is already called {name}")
+        if name != r["name"]:
+            said.append(f"renamed from {r['name']} to {name}")
+            r["name"] = name
+    if "description" in fields:
+        d = str(fields["description"] or "").strip()[:400]
+        if d != (r.get("description") or ""):
+            r["description"] = d
+            said.append("description changed")
+    for k in EDITABLE:
+        if k in fields and fields[k] != r.get(k):
+            if k == "add" and not isinstance(fields[k], list):
+                continue
+            r[k] = fields[k]
+            said.append(f"{k} set to {', '.join(fields[k]) if isinstance(fields[k], list) else fields[k]}")
+    if said:
+        _write(folder() / f"{rid}.json", r)
+        log(rid, "; ".join(said))
+    return detail(rid)
+
+
+def duplicate(rid, name):
+    """A copy under a new name: settings, look and rules, with its own history from here."""
+    r = get(rid)
+    name = (name or "").strip()[:60]
+    if not r:
+        raise ValueError(f"No recipe '{rid}'")
+    if not name or name_taken(name):
+        raise ValueError("Give the copy a name no other recipe has")
+    nid = re.sub(r"[^\w-]+", "-", name.lower()).strip("-") or "recipe"
+    while get(nid):
+        nid += "-2"
+    c = {**copy.deepcopy(r), "id": nid, "name": name, "made_from": {"recipe": rid}}
+    c.pop("creator", None)
+    _write(folder() / f"{nid}.json", c)
+    tp = folder() / f"{rid}.taste.md"
+    if tp.exists():
+        body = tp.read_text(encoding="utf-8").split("\n", 1)[-1]
+        (folder() / f"{nid}.taste.md").write_text(f"# {name}: its own rules\n{body}", encoding="utf-8")
+    log(nid, f"copied from {r['name']}")
+    return detail(nid)
+
+
+def delete(rid, confirm):
+    """Delete a recipe the user made. `confirm` must be its name, typed. Built-in recipes stay (they come back on their
+    own). Nothing is lost for good: its files move to recipes/deleted/<id>-<time>/."""
+    r = get(rid)
+    if not r:
+        raise ValueError(f"No recipe '{rid}'")
+    if rid in BUILT_IN:
+        raise ValueError("Built-in recipes cannot be deleted. Rename it, or change its settings, instead.")
+    if (confirm or "").strip() != r["name"]:
+        raise ValueError(f"Type the recipe's name exactly ({r['name']}) to delete it")
+    to = folder() / "deleted" / f"{rid}-{time.strftime('%Y%m%d-%H%M%S')}"
+    to.mkdir(parents=True, exist_ok=True)
+    for p in folder().glob(f"{rid}.*"):
+        if p.name in (f"{rid}.json", f"{rid}.taste.md", f"{rid}.log.jsonl"):
+            shutil.move(str(p), to / p.name)
+    _log(to / f"{rid}.log.jsonl", "deleted from the Recipes page")
+    return {"deleted": rid, "kept_in": str(to)}
+
+
 def from_edit(edit, name, base=None, settings=None, learned_from=None):
     """A new recipe made from one edit: the recipe it was edited with (its overrides and its own rules), then this
     edit's choices (aspect, media, voiceover, what to add, animation style), then everything the user changed by hand
@@ -254,7 +358,7 @@ def from_edit(edit, name, base=None, settings=None, learned_from=None):
     if not name:
         raise ValueError("Give the recipe a name")
     rid = re.sub(r"[^\w-]+", "-", name.lower()).strip("-") or "recipe"
-    if get(rid):
+    if get(rid) or name_taken(name):
         raise ValueError(f"A recipe called {name} already exists: pick another name")
     b = get(base) or {}
     r = {"id": rid, "name": name, "aspect": b.get("aspect", "9:16"), "media": b.get("media", "take"),

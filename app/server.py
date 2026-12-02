@@ -67,7 +67,9 @@ def recipe_rows():
     for r in recipes.all_recipes():
         h = recipes.history(r["id"], 1)
         out.append({k: r[k] for k in ("id", "name", "aspect", "media", "voiceover", "add")} |
-                   {"motion_style": r.get("motion_style"), "creator": (r.get("creator") or {}).get("handle")} |
+                   {"motion_style": r.get("motion_style"), "creator": (r.get("creator") or {}).get("handle"),
+                    "description": r.get("description") or "", "built_in": r["id"] in recipes.BUILT_IN,
+                    "from_edit": bool(r.get("made_from"))} |
                    {"last_change": h[-1] if h else None})
     return out
 COPY_RE = re.compile(r"^(.*) - AI edit(?: \d+)?$")
@@ -568,6 +570,13 @@ def learn_decide(job_id, body):
     return {"item": it, "learn": learn_view(jobs.get(job_id))}
 
 
+def recipe_view(rid):
+    """One recipe for the Recipes page: its detail, and the projects whose last edit used it."""
+    d = recipes.detail(rid)
+    d["projects"] = [p["name"] for p in project_list() if p.get("recipe") == rid]
+    return d
+
+
 def recipe_from_job(job_id, body):
     """Save this edit as a new recipe (no model): its recipe, its choices and every hand change found by Learn."""
     j = jobs.get(job_id)
@@ -776,6 +785,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self.js(project_info(path[len("/api/project/"):]))
             if path.startswith("/api/job/"):
                 return self.js(job_view(path[len("/api/job/"):]))
+            m = re.match(r"^/api/recipe/([\w-]+)$", path)
+            if m:
+                return self.js(recipe_view(m.group(1)))
             m = re.match(r"^/clip/([^/]+)/([\w-]+)/sheet\.png$", path)
             if m:   # an animation clip's contact sheet, from the job's own edit folder only
                 f = Path(jobs.get(m.group(1))["edit"]) / "motion" / m.group(2) / "renders" / "sheet.png"
@@ -823,6 +835,15 @@ class Handler(BaseHTTPRequestHandler):
                 return self.js(new_from_clips(body))
             if path == "/api/creator":
                 return self.js(creator_start(body))
+            m = re.match(r"^/api/recipe/([\w-]+)(?:/(delete|duplicate))?$", path)
+            if m:
+                rid, act = m.groups()
+                if act == "delete":
+                    return self.js(recipes.delete(rid, body.get("confirm")))
+                if act == "duplicate":
+                    return self.js(recipes.duplicate(rid, body.get("name")))
+                recipes.update(rid, body)
+                return self.js(recipe_view(rid))
             m = re.match(r"^/api/job/([^/]+)/(chat|done)$", path)
             if m:
                 return self.js(chat(m.group(1), body.get("text", ""), body.get("images")) if m.group(2) == "chat"
@@ -949,6 +970,21 @@ def demo():
             raise AssertionError("a name is used once")
         except ValueError:
             pass
+        # The Recipes page: detail, rename + describe, copy, delete only with the name typed, never a built-in
+        v = recipe_view("talk-style")
+        assert v["kind"] == "edit" and any("Pop-up (9:16) font size" in x for x in v["looks"]) and v["rules"], v
+        recipes.update("talk-style", {"name": "Talk 2", "description": "For quick takes", "aspect": "16:9"})
+        assert recipes.get("talk-style")["name"] == "Talk 2" and recipes.get("talk-style")["aspect"] == "16:9"
+        cp = recipes.duplicate("talk-style", "Talk copy")
+        assert cp["rules"] == recipe_view("talk-style")["rules"] and cp["name"] == "Talk copy"
+        for rid, conf in (("talk-style", "Talk style"), ("free-form", "Free-form")):
+            try:
+                recipes.delete(rid, conf)
+                raise AssertionError("wrong name or a built-in: not deleted")
+            except ValueError:
+                pass
+        recipes.delete("talk-style", "Talk 2")
+        assert not recipes.get("talk-style") and any((Path(os.environ["CCA_HOME"]) / "recipes" / "deleted").iterdir())
         # Learn with nothing changed by hand: the script says so and no Claude runs at all
         global run_learn
         real_run_learn = run_learn

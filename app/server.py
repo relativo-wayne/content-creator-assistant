@@ -332,11 +332,31 @@ GATE_WORDS = {"lint": "code errors", "loads": "the page did not load", "words": 
               "original": "too close to an earlier clip"}   # motion.py's checks, as the page says them
 
 
-def motion_view(j):
-    """Each animation clip of the job's edit: its line, state (building, passed, pop-up instead) and sheet."""
+_IN_EDIT = {}   # (draft file, clip names) -> (mtime, the names the draft uses): the draft is read once per change
+
+
+def clips_in_edit(copy_dir, names):
+    """Which animation clips the AI edit's timeline uses (by their folder name in the media paths)."""
+    f = Path(copy_dir) / "draft_content.json"
+    try:
+        m = f.stat().st_mtime
+    except OSError:
+        return set()
+    key = (str(f), tuple(names))
+    if key not in _IN_EDIT or _IN_EDIT[key][0] != m:
+        t = f.read_text(encoding="utf-8", errors="ignore")
+        _IN_EDIT[key] = (m, {n for n in names if n in t})
+    return _IN_EDIT[key][1]
+
+
+def motion_view(j, copy_dir=None):
+    """Each animation clip of the job's edit: its line, state (building, passed, pop-up instead), whether the AI
+    edit uses it, and its sheet."""
     ed = Path(j["edit"])
     out = []
-    for d in motion.clip_dirs(ed):
+    dirs = motion.clip_dirs(ed)
+    used = clips_in_edit(copy_dir, [d.name for d in dirs]) if copy_dir else set()
+    for d in dirs:
         beat, g = motion.load(d / "beat.json") or {}, motion.load(d / "gates.json") or {}
         cost = motion.load(d / "cost.json") or {}
         state_ = "passed" if g.get("pass") else ("failed" if g and g.get("round", 0) >= g.get("rounds", 1) else
@@ -344,7 +364,7 @@ def motion_view(j):
         out.append({"id": d.name, "line": beat.get("line", ""), "chosen": beat.get("chosen") or beat.get("idea", ""),
                     "start": beat.get("start"), "state": state_, "round": g.get("round", 0), "rounds": beat.get("rounds"),
                     "sheet": f"/clip/{j['id']}/{d.name}/sheet.png" if g.get("sheet") else None,
-                    "minutes": cost.get("minutes"), "tokens": cost.get("tokens"),
+                    "minutes": cost.get("minutes"), "tokens": cost.get("tokens"), "in_edit": d.name in used,
                     "fails": [GATE_WORDS.get(k, k) for k, v in (g.get("gates") or {}).items() if not v[0]]})
     beats = motion.load(ed / "motion" / "beats.json") or {}
     sid = beats.get("style")
@@ -408,7 +428,8 @@ def job_view(job_id):
     return {"job": j, "feed": feed, "script": smap, "running": runner.alive(j),
             "ai_edit": g["copies"][0].name if g.get("copies") else None,
             "stages": settled({**{s: "todo" for s in STAGES}, **(state(j["project"]).get("stages") or {})}),
-            "learn": learn_view(j), "motion": motion_view(j), "voiceover": voiceover_view(j), "post": post_view(j),
+            "learn": learn_view(j), "motion": motion_view(j, g["copies"][0] if g.get("copies") else None),
+            "voiceover": voiceover_view(j), "post": post_view(j),
             "queue": chatfeed.queue(j["edit"]), "undo_pending": undo.pending(j["edit"]),
             "stopping": (chatfeed.working(j["edit"]) or "") if runner.stop_asked(j, chatfeed.working(j["edit"])) else ""}
 

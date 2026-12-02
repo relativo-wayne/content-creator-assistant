@@ -24,7 +24,7 @@ It works inside the creator's own CapCut project instead of rendering an MP4. Ev
 
 ## Operating Context
 
-- Used on one laptop screen beside CapCut, switching or splitting between the browser and CapCut.
+- Used on one laptop screen, taking turns with CapCut: the page runs full width in its own window, never split beside CapCut, because CapCut is closed while Claude edits.
 - CapCut must be closed while the app writes to a project; the app asks once if it is open.
 - Each project moves through a stage bar: Edit, Retouch, Learn, Voiceover, Post.
 - An edit runs as a headless Claude Code session (Opus); the job page shows its steps and a chat feed, and chat messages queue changes. Sonnet side runs write hooks, captions and the voiceover script.

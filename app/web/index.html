@@ -178,10 +178,13 @@
   .tools { align-self: flex-start; display: flex; flex-direction: column; gap: 4px; }
   .tools-run { align-self: flex-start; background: none; border: 0; padding: 0 12px; color: var(--muted); font-size: var(--fs-xs); cursor: pointer; text-align: left; }
   .tools-run:hover { color: var(--ink); }
-  .done-banner { margin-top: 8px; padding: 6px 6px 6px 10px; border-radius: 8px; background: #e3f4e8; color: var(--ink); font-size: var(--fs-sm); display: flex; align-items: center; gap: 8px; }
+  .done-banner { margin-top: 8px; padding: 6px 6px 6px 10px; border-radius: 8px; background: #e3f4e8; color: var(--ink); font-size: var(--fs-sm); }
+  .db-row { display: flex; align-items: center; gap: 6px; }
   .done-banner svg { color: var(--good-ink); flex: none; }
+  .db-k { flex: none; color: var(--good-ink); }
   .done-banner b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
   .done-banner .btn { flex: none; }
+  .db-next { margin: 2px 0 0 22px; color: var(--ink-2); font-size: var(--fs-xs); }
   .marks { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
   .hd-right { display: inline-flex; align-items: center; gap: 10px; flex: none; }
   .an-more { background: none; border: 0; padding: 0; color: var(--accent); font-size: var(--fs-xs); cursor: pointer; }
@@ -829,9 +832,10 @@ function jobStatus(j, aiEdit, learnOpen, stages) {   // {pill, line}: where the 
     // the pill counts what still waits on you, so "Done" never sits over an open decision
     const name = aiEdit || j.project + " - AI edit";
     // one line: the AI edit to open in CapCut and a way to copy its name; the rest of the column belongs to Results
-    const next = stages && stages.retouch !== "done" ? " Next: retouch it there, then Learn my changes." : "";
+    // the next step shows until Retouched is ticked: the morning after, the page says what comes next
+    const next = stages && stages.retouch !== "done" ? `<div class="db-next">Next: retouch it in CapCut, then Learn my changes.</div>` : "";
     return { pill: learnOpen ? pill("wait", `Done · ${learnOpen} to place`) : pill("good", "Done"),
-      line: `<div class="done-banner" title="Your edit is in CapCut. Every layer can be changed there.${next}">${CHECK_ICON}<span class="sr-only">Your edit is in CapCut: </span><b>${esc(name)}</b><button class="btn small" data-copyname="${esc(name)}">Copy name</button></div>` };
+      line: `<div class="done-banner"><div class="db-row">${CHECK_ICON}<span class="db-k">In CapCut as</span><b title="${esc(name)}. Every layer can be changed there.">${esc(name)}</b><button class="btn small" data-copyname="${esc(name)}">Copy name</button></div>${next}</div>` };
   }
   if (j.state === "waiting") return { pill: pill("wait", "Waiting for you"), line: esc(j.needs || "Reply to Claude") };
   if (j.state === "queued") return { pill: pill("work live", "Starting"), line: "Starting Claude…" };
@@ -898,11 +902,14 @@ function queuePanel(d) {
   if (!q.length && !d.undo_pending) return null;
   let n = 0;
   const isLive = m => ["waiting", "now", "working", "sent"].includes(m.state);
+  // a failed request is open until a later one finishes; after that it is history ("Failed earlier"), not a red flag
+  const lastDone = Math.max(0, ...q.filter(m => m.state === "done").map(m => m.at || 0));
+  const isOpenFail = m => m.state === "failed" && (m.at || 0) >= lastDone;
   const past = q.filter(m => !isLive(m)), hidden = qShowAll ? 0 : Math.max(0, past.length - 3);
   const hide = new Set(past.slice(0, hidden).map(m => m.id));
   const live = q.filter(isLive).length;
   const rows = q.filter(m => !hide.has(m.id)).map(m => {
-    if (m.state === "failed") {   // a failed request stays open: what it was, where the reason is, and a way to send it again
+    if (isOpenFail(m)) {   // a failed request stays open: what it was, where the reason is, and a way to send it again
       return `<div class="q-row failed"><div class="q-top"><span class="badge stop">Failed</span><span class="q-btns">
         <button class="btn small" data-say="${esc(m.text || "")}" ${m.text ? "" : "disabled"} title="Send the same words to Claude again${(m.images || []).length ? " (without the images)" : ""}">Send again</button></span></div>
         <div class="q-text">${esc(reqText(m))}</div><div class="hint">${m.why ? `Claude stopped: ${esc(m.why.length > 240 ? m.why.slice(0, 240) + "…" : m.why)}` : "Claude stopped on this one without saying why."}</div></div>`;
@@ -910,8 +917,8 @@ function queuePanel(d) {
     if (!isLive(m)) {   // finished: one quiet line, click to read it all
       const badge = m.state === "stopped" ? "stop" : m.state === "done" ? "ok" : "";
       return `<div class="q-row gone ${qOpen.has(m.id) ? "open" : ""}" data-qopen="${esc(m.id)}" role="button" tabindex="0" aria-expanded="${qOpen.has(m.id)}" title="${qOpen.has(m.id) ? "Click to fold" : "Click to read it all"}">
-        <div class="q-top"><span class="badge ${badge}">${Q_LABEL[m.state] || esc(m.state)}</span></div>
-        <div class="q-text">${esc(reqText(m))}</div></div>`;
+        <div class="q-top"><span class="badge ${badge}">${m.state === "failed" ? "Failed earlier" : Q_LABEL[m.state] || esc(m.state)}</span></div>
+        <div class="q-text">${esc(reqText(m))}</div>${m.state === "failed" && m.why && qOpen.has(m.id) ? `<div class="hint">Claude stopped: ${esc(m.why)}</div>` : ""}</div>`;
     }
     const open = m.state === "waiting" || m.state === "now", live = true;
     const pos = m.state === "waiting" ? ` ${++n}` : "";
@@ -928,7 +935,7 @@ function queuePanel(d) {
   const wait = d.undo_pending ? `<div class="undo-wait">A stopped request is waiting to be undone. CapCut saves over the project when it closes, so close CapCut fully first. <button class="btn small primary" data-act="undo">Undo now</button></div>` : "";
   const more = hidden ? `<button class="q-more" data-qall>Show ${plural(hidden, "earlier request")}</button>`
     : qShowAll && past.length > 3 ? `<button class="q-more" data-qall>Show only the last 3</button>` : "";
-  const failed = q.filter(m => m.state === "failed").length;
+  const failed = q.filter(isOpenFail).length;
   return { live, failed, html: `<div class="queue">${errLine("queue")}${wait}${more}${rows}</div>` };
 }
 const toolOpen = new Set();   // folded runs of tool lines the user opened, by the index of their first line

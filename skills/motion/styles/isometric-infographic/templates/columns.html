@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<script src="assets/gsap.min.js"></script>
+<script src="assets/kit.js"></script>
+<script src="assets/isometric-infographic.js"></script>
+<style>
+  @font-face { font-family: 'Space Grotesk'; font-weight: 500; src: url('assets/space-grotesk-500.woff2') format('woff2'); }
+  @font-face { font-family: 'Space Grotesk'; font-weight: 700; src: url('assets/space-grotesk-700.woff2') format('woff2'); }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: {{W}}px; height: {{H}}px; overflow: hidden; background: #F4F6F8; }
+  #root { position: relative; width: {{W}}px; height: {{H}}px; }
+</style>
+</head>
+<body>
+<div id="root" data-composition-id="{{ID}}" data-start="0" data-duration="{{DUR}}" data-width="{{W}}" data-height="{{H}}"></div>
+<!-- Fast template: 2-5 isometric columns on a platform, each extruding to its value on BUILD[k] (growth over
+     time, a comparison, a ranking). Each gets its value on a leader line and its name on the floor in front of it.
+     The last (or the biggest, with "highlight": "max") is in the accent colour, the rest in grey-blue.
+     note (optional): a line at the top-left on the step after the last column. -->
+<script id="props" type="application/json">
+{"items": [{"label": "JAN", "value": 200, "text": "200"}, {"label": "FEB", "value": 500, "text": "500"},
+           {"label": "MAR", "value": 800, "text": "800"}],
+ "unit": "orders", "highlight": "last", "note": "4x in 3 months"}
+</script>
+<script>
+  const WORDS = {{WORDS}};
+  const BUILD = {{BUILD}};
+  const DURATION = {{DUR}};
+  const P = JSON.parse(document.getElementById("props").textContent);
+  K.init("{{ID}}", WORDS, BUILD, DURATION);
+  K.ready(() => {
+  K.plane();
+  const n = P.items.length, sp = n > 3 ? 1.35 : 1.75, Hmax = n > 3 ? 3.6 : 4.0;
+  const max = Math.max(...P.items.map(i => i.value));
+  // column k stands at (k*sp, -k*sp): along that diagonal the row reads level on screen, nothing hides anything
+  const at = (k) => [k * sp, -k * sp];
+  const pts = [];
+  P.items.forEach((_, k) => { const [gx, gy] = at(k); pts.push([gx - 0.35, gy - 0.35, 0], [gx + 1.35, gy + 1.35, 0], [gx + 1.35, gy - 0.35, 0], [gx - 0.35, gy + 1.35, 0], [gx + 0.5, gy + 0.5, Hmax + 1.6], [gx + 2.1, gy + 2.1, 0]); });
+  K.isoFit(pts, 0.86, P.note ? 34 : 0);
+  const hi = P.highlight === "max" ? P.items.findIndex(i => i.value === max) : n - 1;
+  P.items.forEach((it, k) => {
+    const s = K.step(k), t = K.at(s.i), h = Math.max(0.15, Hmax * it.value / max), [gx, gy] = at(k);
+    const tile = K.slab(gx - 0.35, gy - 0.35, 1.7, 1.7, { h: 0.25 });
+    K.fade(tile, t - 0.05, 0.25);
+    const b = K.block(gx, gy, 1, 1, h, k === hi ? "orange" : "blue", { z: 0.25, word: s.i });
+    K.extrude(b, t, { d: 0.8 });
+    const top = b.at(0.5, 0.5, 1);
+    const v = K.text(it.text, top[0], top[1] - 64, { font: K.look.font, weight: 700, size: 48, color: K.look.ink });
+    K.rise(v, t + 0.45, { dy: 14, d: 0.35 });
+    if (k === n - 1 && P.unit) { const u = K.floor(P.unit.toUpperCase(), [top[0], top[1] - 26], { size: 24 }); K.fade(u, t + 0.6, 0.3); }
+    const fl = K.floor(it.label, K.P(gx + 1.5, gy + 1.5, 0), { size: 32 });
+    K.rise(fl, t + 0.2, { dy: 10, d: 0.35 });
+  });
+  if (P.note) {
+    const k = Math.min(n, BUILD.length - 1), t = K.when(k) + (k === n - 1 ? 0.3 : 0);   // with the last column if no word is left
+    const note = K.text(P.note, K.W / 2, 64, { font: K.look.font, weight: 700, size: 52, color: K.look.ink, word: k >= n ? K.step(k).i : null });
+    K.rise(note, t, { dy: 16 });
+  }
+  K.end();
+  });
+</script>
+</body>
+</html>

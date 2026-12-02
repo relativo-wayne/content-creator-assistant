@@ -1,0 +1,30 @@
+{
+ "name": "Spreadsheet",
+ "category": "Screens & interfaces",
+ "line": "Your numbers typed into a spreadsheet, cell by cell, summed and coloured",
+ "suits": ["Budgets and expenses", "Prices and costs adding up", "Salaries, income, savings", "Comparing options in a table", "Business numbers"],
+ "fits": ["budget", "rent", "bills", "food", "expenses", "expense", "cost", "costs", "salary", "income", "savings", "total", "thousand", "pesos", "month", "monthly", "per", "spend", "spent", "price", "sum", "computation", "compute", "excel", "sheet", "list"],
+ "engine": "hyperframes",
+ "canvas": {"card": [1280, 720]},
+ "look": {"desk": "#E9EBEE", "window": "#FFFFFF", "text": "#202124", "select": "#2F6FEB", "green": "#188038", "red": "#D93025", "font": "Inter"},
+ "estimates": {
+  "fast": {"minutes": 2, "tokens": 22000},
+  "balanced": {"minutes": 4, "tokens": 55000},
+  "strong": {"minutes": 9, "tokens": 150000}
+ },
+ "clips": {"talking-head": [2, 3], "vo-vlog-wide": [2, 3], "vo-vlog-tall": [2, 3], "free-form": [0, 0]},
+ "needs": [],
+ "proof": {
+  "line": "Rent is fifteen thousand, food is eight thousand, bills are five thousand, so that's twenty-eight thousand a month.",
+  "aspect": "9:16",
+  "template": "budget",
+  "beat": {"word": "Rent", "until": "month.", "idea": "monthly costs adding up to 28,000",
+   "understand": "rent, food and bills come to ₱28,000 a month",
+   "ideas": ["the costs typed into a spreadsheet and summed", "three bills stacking up", "a receipt printing"],
+   "chosen": "a spreadsheet: Rent, Food, Bills typed in, then a green =SUM total of 28,000",
+   "build": [{"word": "Rent", "show": "Rent 15,000"}, {"word": "food", "show": "Food 8,000"},
+             {"word": "bills", "show": "Bills 5,000"}, {"word": "twenty-eight", "show": "Total / month =SUM 28,000"}],
+   "fallback": "₱28,000 / MONTH"}
+ },
+ "ready": true
+}

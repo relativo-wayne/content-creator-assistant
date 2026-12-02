@@ -1,0 +1,31 @@
+{
+ "name": "Ukiyo-e",
+ "category": "Traditional crafts",
+ "line": "A Japanese woodblock print: flat colour, black key lines, graded skies and title cartouches",
+ "suits": ["Japan: places and landmarks", "History and tradition", "Nature: mountains, sea, seasons", "Travel facts about a place"],
+ "fits": ["japan", "japanese", "fuji", "mount", "mountain", "temple", "shrine", "kyoto", "tokyo", "osaka", "nara", "edo", "samurai", "sea", "wave", "waves", "season", "spring", "autumn", "winter", "sakura", "history", "tradition", "old", "ancient", "meters", "tall"],
+ "engine": "hyperframes",
+ "canvas": {"card": [1280, 720]},
+ "look": {"washi": "#EFE3C8", "sumi": "#1C1B1A", "bero": "#1F3F73", "indigo": "#5E7FA8", "vermilion": "#C8452D", "rose": "#E3B4A0", "ochre": "#C99A4B", "font": "Shippori Mincho"},
+ "estimates": {
+  "fast": {"minutes": 2, "tokens": 25000},
+  "balanced": {"minutes": 5, "tokens": 70000},
+  "strong": {"minutes": 11, "tokens": 170000}
+ },
+ "clips": {"talking-head": [1, 2], "vo-vlog-wide": [2, 3], "vo-vlog-tall": [1, 2], "free-form": [0, 0]},
+ "needs": [],
+ "proof": {
+  "line": "Mount Fuji is 3,776 meters tall, and on a clear day you can see it from Tokyo.",
+  "aspect": "16:9",
+  "template": "landmark",
+  "motif": "the red seal",
+  "beat": {"word": "Fuji", "until": "Tokyo.", "idea": "Fuji's height, and that it is visible from Tokyo",
+   "understand": "Fuji is very tall, tall enough to see from Tokyo",
+   "ideas": ["Fuji printed with a height mark and Tokyo on the horizon", "a cross-section of Fuji vs a skyscraper", "a map with a sight line"],
+   "chosen": "Fuji as a woodblock view, a red height mark with 3,776 m, Tokyo's roofs on the horizon with a sight line",
+   "build": [{"word": "Fuji", "show": "sky, Fuji, sea, the title cartouche"}, {"word": "3,776", "show": "red height mark, '3,776 m'"},
+             {"word": "Tokyo.", "show": "Tokyo's roofs on the right, a dotted sight line to the peak"}],
+   "fallback": "FUJI: 3,776 M"}
+ },
+ "ready": true
+}

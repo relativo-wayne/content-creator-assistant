@@ -7,11 +7,30 @@ and sounds, every one an ordinary editable CapCut layer. CapCut must be closed w
     python3 capcut.py media <project>                the project's media panel (main take and b-roll)
     python3 capcut.py sounds                         music and sounds saved in the user's projects (CapCut's cache)
     python3 capcut.py copy <project>                 "<project> - AI edit": the copy every write goes to
-    python3 capcut.py sheets <out_dir> <file|folder>... [--step S]   contact sheets, one frame every S s (10), true shape
-    python3 capcut.py footage <project> <edit_dir>   no take: every video in the project, in the order it was shot,
-                                                 as <edit_dir>/footage.json (path, shot, duration, width, height)
-    python3 capcut.py assemble <edit_dir>         selects.json (picked moments in story order) -> decisions.json, and
-                                                 words.json from transcripts/<clip stem>.json for the clips that talk
+    python3 capcut.py new "<name>" <file|folder>... [--aspect 9:16|16:9]   a new project with these clips and photos
+                                                 in its media panel, listed in CapCut, made without opening CapCut
+                                                 (newproject.py)
+    python3 capcut.py sheets <out_dir> <file|folder>... [--step S]   contact sheets, one frame every S s (10), true
+                                                 shape; prints one line, lists them in <out_dir>/sheets.txt
+    python3 capcut.py footage <project> <edit_dir> [--no-transcribe] [--no-scout] [--batch N]
+                                                 no take: everything the plan needs from the project's videos, in
+                                                 one command (several minutes: run it in the background):
+                                                 footage.json (every video still on disk, oldest shot first),
+                                                 transcripts/ (every clip with sound, one model load; <stem>.txt to
+                                                 read) and speech.md (who says what in which clip), contact sheets
+                                                 every 3 s in footage/, the scout batches (scout/batch-N.md, N clips
+                                                 each, 15) and the footage-scout helpers, all at once, merged into
+                                                 scouts.json and scouts.md (one line a moment, numbered m1, m2...).
+                                                 The brief the scouts get: scout-brief.md, else the job's notes.
+    python3 capcut.py scout <edit_dir>               the footage-scout helpers again, only for batches with no answer
+    python3 capcut.py broll <edit_dir> <file|folder>...   b-roll for a talking-head cut: contact sheets of the
+                                                 videos (photos go in as they are) and the broll-scout helper on
+                                                 paper-edit.md -> broll-picks.json
+    python3 capcut.py assemble <edit_dir>         selects.json (picked moments in story order: {"m": 12} takes
+                                                 scouts.json's m12, "from"/"to" beside it override) -> decisions.json,
+                                                 words.json (speech inside the picks, on the cut's clock; clips that
+                                                 are only noise left out) and cut.md (each moment's cut time, clip,
+                                                 what it shows and says). A pick past its clip's end moves back inside.
     python3 capcut.py voiceover <project> <edit_dir> [--script F]   the voiceover the user recorded and trimmed in the
                                                  project, as one file (<edit_dir>/vo/voiceover.wav) and its words
                                                  (words.json): the clock every shot and cue of the edit is built on
@@ -22,7 +41,7 @@ and sounds, every one an ordinary editable CapCut layer. CapCut must be closed w
     python3 capcut.py demo                           self-check on a throwaway project
 
 write reads, from <edit_dir> (the project's edit folder):
-    decisions.json   kept source ranges (the cut scripts; TODO phase 2 rewrites them); a range with "file" is from that clip, else the plan's main
+    decisions.json   kept source ranges (skills/cut/scripts/cut.py build, or assemble); a range with "file" is from that clip, else the plan's main
     words.json       the kept words on the cut's clock, for captions and cues (may be empty: no one talks)
     capcut.json      the plan, written after the user approves it (references/plan.md)
     motion/<id>/     passed animation clips, placed as cards (TODO phase 3 rewrites the animation step)
@@ -101,6 +120,33 @@ def capcut_running():
         return False
 
 
+END_HOLD = 0.25  # s of the take kept after the video's last line, when the take is quiet there (the user held the
+                 # skit's last line to 38.53: the cut's own end 38.30 plus this)
+
+
+def quiet_after(path, at, most, floor=-35):
+    """How far past `at` (s) the media stays quiet (under floor dB), up to `most` and the media's end, 0.08 s short
+    of any sound: the ending's held beat never reaches into more speech."""
+    try:
+        room = min(most, probe(path)[0] / 1e6 - at)
+        if room <= 0.05:
+            return 0.0
+        r = subprocess.run(["ffmpeg", "-v", "info", "-nostats", "-ss", f"{at:.3f}", "-t", f"{room + 0.25:.3f}", "-i", str(path),
+                            "-vn", "-af", f"silencedetect=noise={floor}dB:d=0.05", "-f", "null", "-"],
+                           capture_output=True, text=True, encoding="utf-8", errors="replace")
+    except (OSError, subprocess.CalledProcessError, ValueError, KeyError):
+        return 0.0
+    st = [max(0.0, float(x)) for x in re.findall(r"silence_start: (-?[\d.]+)", r.stderr)]
+    en = [float(x) for x in re.findall(r"silence_end: ([\d.]+)", r.stderr)]
+    if not st or st[0] > 0.08:
+        return 0.0                       # sound right away: no hold
+    for i, e in enumerate(en):           # sound = a stretch above the floor of 0.15 s or more (a room click is not)
+        nxt = st[i + 1] if i + 1 < len(st) else room + 0.25   # (it looks 0.25 s past the hold for what comes next)
+        if nxt - e >= 0.15 or (i + 1 == len(st) and e < room + 0.2):
+            return max(0.0, min(room, e - 0.08))
+    return room                          # quiet to the end of the window
+
+
 def probe(path):
     """(duration µs, displayed width, displayed height): width and height swapped when the file is tagged rotated
     (phone and DJI footage stores 1920x1440 plus a rotation for a vertical shot)."""
@@ -166,6 +212,7 @@ def system_font():
 
 SAFE_W = 0.8              # 9:16: an overlay at most 80% of the frame wide (864 of 1080 px), never edge to edge
 SAFE_Y = (-0.3, 0.45)     # 9:16: overlay centre kept between the bottom caption/UI band and the top bar
+SAFE_WIDE = 0.8           # 16:9: an overlay's edges stay inside the middle 80% of the frame (10% clear on every side)
 
 
 def app_home():
@@ -173,9 +220,73 @@ def app_home():
     return Path(os.environ.get("CCA_HOME") or Path.home() / ".content-creator-assistant")
 
 
-def house():
-    """The user's CapCut house style (capcut.py learn): what they changed by hand last time, so the next write
-    starts there. {} until they have retouched one."""
+CARRY = ("capcut-style.json", "taste.md", "taste.json")   # read once from the earlier editor, then owned here
+
+
+def carry_over():
+    """First run: the house style and taste rules from the earlier editor's data folder (~/.ai-video-editor, or
+    CCA_CARRY_FROM) become this app's own. Never overwrites a file this app already has. Skipped when CCA_HOME is set
+    (a demo or test home) unless CCA_CARRY_FROM names a folder. Returns the names copied."""
+    src = os.environ.get("CCA_CARRY_FROM")
+    if not src:
+        if os.environ.get("CCA_HOME"):
+            return []
+        src = Path.home() / ".ai-video-editor"
+    src, done = Path(src), []
+    for n in CARRY:
+        if (src / n).exists() and not (app_home() / n).exists():
+            app_home().mkdir(parents=True, exist_ok=True)
+            shutil.copy2(src / n, app_home() / n)
+            done.append(n)
+    return done
+
+
+def recipes_mod():
+    sys.path.insert(0, str(HERE.parents[2] / "lib" / "cca"))
+    import recipes
+    return recipes
+
+
+def fanout_mod():
+    sys.path.insert(0, str(HERE.parents[2] / "lib" / "cca"))
+    import fanout
+    return fanout
+
+
+def transcribe_mod():
+    sys.path.insert(0, str(HERE.parents[1] / "cut" / "scripts"))
+    import transcribe
+    return transcribe
+
+
+def job_notes(ed):
+    """The user's notes on the job that made this edit folder ("" when there is none)."""
+    try:
+        jid = load(Path(ed) / "job" / "job-id.json")["id"]
+        return load(app_home() / "jobs" / f"{jid}.json").get("notes") or ""
+    except (OSError, ValueError, KeyError):
+        return ""
+
+
+def recipe_of(ed, plan=None):
+    """The recipe an edit was made with: capcut.json's "recipe", else the job that made the edit folder, else None."""
+    if plan and plan.get("recipe"):
+        return plan["recipe"]
+    try:
+        jid = load(Path(ed) / "job" / "job-id.json")["id"]
+        return load(app_home() / "jobs" / f"{jid}.json").get("recipe")
+    except (OSError, ValueError, KeyError):
+        return None
+
+
+def house(recipe=None):
+    """The house style a write starts from: the recipe's own (recipes/<id>.json, learned from its edits), else the
+    shared one (capcut-style.json, carried over from the earlier editor on first run); {} when there is none."""
+    carry_over()
+    if recipe:
+        st = recipes_mod().style(recipe)
+        if st is not None:
+            return st
     p = app_home() / "capcut-style.json"
     return load(p) if p.exists() else {}
 
@@ -215,6 +326,11 @@ def doctor():
     made = load(TEMPLATES)["made_from"]
     print(f"templates  made from draft version {made.get('draft_version')} ({made.get('new_version')})")
     print(f"ffprobe    {'ok' if shutil.which('ffprobe') else 'MISSING (install ffmpeg)'}")
+    got = carry_over()
+    hs = app_home() / "capcut-style.json"
+    print(f"house      {'carried over now: ' + ', '.join(got) if got else ('ok' if hs.exists() else 'none yet (defaults)')}  {hs}")
+    tm = app_home() / "taste.md"
+    print(f"taste      {'ok' if tm.exists() else 'none yet'}  {tm}")
     return 0 if plain else 1
 
 
@@ -271,27 +387,40 @@ def copy_project(name):
     return dst_name
 
 
+def sheet_tag(path):
+    return re.sub(r"[^\w-]", "_", Path(path).stem)
+
+
 def sheets(out_dir, sources, step=10, cols=8, rows=6, long=240):
+    """Contact sheets of every video in sources, the frames made several at a time. Writes <out_dir>/sheets.txt
+    (sheet, source file, size, the seconds it covers: one sheet a line) and prints one summary line.
+    Returns [(sheet, source file)]."""
+    from concurrent.futures import ThreadPoolExecutor
     out = Path(out_dir); (out / "frames").mkdir(parents=True, exist_ok=True)
     font = "C\\:/Windows/Fonts/arial.ttf" if os.name == "nt" else "/System/Library/Fonts/Helvetica.ttc"
     files = []
     for s in sources:
         p = Path(s)
         files += sorted(x for x in p.iterdir() if x.suffix.lower() in (".mp4", ".mov", ".m4v")) if p.is_dir() else [p]
-    made = []
+    plan, grab = [], []
     for f in files:
         dur, w, h = probe(f)
         tw, th = (long, int(long * h / w) // 2 * 2) if w >= h else (int(long * w / h) // 2 * 2, long)
-        tag = re.sub(r"[^\w-]", "_", f.stem)
+        tag = sheet_tag(f)
         frames = []
         for t in range(0, max(1, int(dur / 1e6)), step):
             fp = out / "frames" / f"{tag}_{t:05d}.jpg"
             if not fp.exists():
-                subprocess.run(["ffmpeg", "-v", "error", "-ss", str(t), "-i", str(f), "-frames:v", "1", "-vf",
-                                f"scale={tw}:{th},drawtext=fontfile='{font}':text='{t // 60}\\:{t % 60:02d}':x=4:y=4:"
-                                "fontsize=18:fontcolor=yellow:box=1:boxcolor=black@0.7", "-y", str(fp)], check=True)
+                grab.append(["ffmpeg", "-v", "error", "-ss", str(t), "-i", str(f), "-frames:v", "1", "-vf",
+                             f"scale={tw}:{th},drawtext=fontfile='{font}':text='{t // 60}\\:{t % 60:02d}':x=4:y=4:"
+                             "fontsize=18:fontcolor=yellow:box=1:boxcolor=black@0.7", "-y", str(fp)])
             frames.append(fp)
-        per = cols * rows
+        plan.append((f, w, h, tw, th, tag, frames))
+    workers = min(8, os.cpu_count() or 4)
+    with ThreadPoolExecutor(workers) as ex:
+        list(ex.map(lambda a: subprocess.run(a, check=True), grab))
+    per, jobs_, rows_out = cols * rows, [], []
+    for f, w, h, tw, th, tag, frames in plan:
         for i in range(0, len(frames), per):
             part = frames[i:i + per]
             sheet = out / f"sheet_{tag}_{i // per + 1}.jpg"
@@ -299,10 +428,14 @@ def sheets(out_dir, sources, step=10, cols=8, rows=6, long=240):
             layout = "|".join(f"{k % cols * tw}_{k // cols * th}" for k in range(len(part)))
             args += ["-filter_complex", "".join(f"[{k}:v]" for k in range(len(part))) + f"xstack=inputs={len(part)}:layout={layout}:fill=black"
                      if len(part) > 1 else "null", "-y", str(sheet)]
-            subprocess.run(args, check=True)
-            made.append(sheet)
-            print(f"{sheet}  {f.name} {w}x{h}  frames {i * step}-{(i + len(part) - 1) * step}s")
-    return made
+            jobs_.append(args)
+            rows_out.append((sheet, f, f"{sheet.name}\t{Path(f).as_posix()}\t{w}x{h}\tframes {i * step}-{(i + len(part) - 1) * step}s"))
+    with ThreadPoolExecutor(workers) as ex:
+        list(ex.map(lambda a: subprocess.run(a, check=True), jobs_))
+    (out / "sheets.txt").write_text("".join(r[2] + "\n" for r in rows_out), encoding="utf-8")
+    print(f"{len(rows_out)} contact sheets of {len(files)} videos, a frame every {step} s -> {out.as_posix()} "
+          f"(listed in sheets.txt)")
+    return [(r[0], r[1]) for r in rows_out]
 
 
 def shot_time(path):
@@ -320,7 +453,25 @@ def shot_time(path):
     return time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(os.path.getmtime(path)))
 
 
-def footage(name, edit_dir):
+def footage(name, edit_dir, transcribe=True, scout_too=True, size=15, step=3):
+    """Everything the plan needs from a footage-only project: footage.json, the transcripts and speech.md, the
+    contact sheets, the scout batches and the scouts' moments (scouts.json, scouts.md). One summary line each."""
+    code = footage_list(name, edit_dir)
+    if code:
+        return code
+    ed = Path(edit_dir)
+    rows = load(ed / "footage.json")
+    if transcribe:
+        t = transcribe_mod().batch(ed / "transcripts", [r["path"] for r in rows])
+        if t:
+            return t
+        speech_md(ed, rows)
+    sheets(ed / "footage", [r["path"] for r in rows], step=step)
+    batches(ed, rows, size)
+    return scout(ed) if scout_too else 0
+
+
+def footage_list(name, edit_dir):
     """Every video in the project's media panel that is still on disk, oldest shot first, ties by file name."""
     ed = Path(edit_dir); ed.mkdir(parents=True, exist_ok=True)
     rows = []
@@ -337,26 +488,200 @@ def footage(name, edit_dir):
     return 0 if rows else 1
 
 
+def noise_index(ed):
+    """{clip stem: True} for clips whose transcript is only noise (transcripts/index.json)."""
+    idx = load(Path(ed) / "transcripts" / "index.json") if (Path(ed) / "transcripts" / "index.json").exists() else {}
+    return {k: bool(v.get("noise")) for k, v in idx.items()}
+
+
+def speech_md(ed, rows):
+    """speech.md: every clip someone talks in, in shot order, its phrases with their seconds in the clip. What the
+    plan reads instead of the transcripts themselves."""
+    ed = Path(ed)
+    noise = noise_index(ed)
+    out, quiet = ["# Who says what (clip seconds)", ""], []
+    for r in rows:
+        stem = Path(r["path"]).stem
+        tf = ed / "transcripts" / f"{stem}.txt"
+        if noise.get(stem):
+            quiet.append(stem)
+            continue
+        if not tf.exists():
+            continue
+        out += [f"## {stem} ({r['duration']:.1f} s)", tf.read_text(encoding="utf-8").rstrip(), ""]
+    if quiet:
+        out += ["Only noise (wind, crowd, another language), left out of captions: " + ", ".join(quiet), ""]
+    (ed / "speech.md").write_text("\n".join(out), encoding="utf-8")
+    print(f"speech.md: {sum(1 for x in out if x.startswith('## '))} clips with someone talking -> {(ed / 'speech.md').as_posix()}")
+
+
+def scout_brief(ed):
+    p = Path(ed) / "scout-brief.md"
+    return (p.read_text(encoding="utf-8").strip() if p.exists() else "") or job_notes(ed).strip() or "(no brief)"
+
+
+def batches(ed, rows, size=15):
+    """scout/batch-N.md: one footage-scout prompt per batch of about `size` clips, in shot order, each clip with its
+    sheets and transcript named, so a scout never has to look for them."""
+    ed = Path(ed)
+    d = ed / "scout"
+    d.mkdir(parents=True, exist_ok=True)
+    for old in d.glob("batch-*"):   # new batches: the answers to the old ones no longer fit
+        old.unlink()
+    listed = {}
+    sl = ed / "footage" / "sheets.txt"
+    for line in (sl.read_text(encoding="utf-8").splitlines() if sl.exists() else []):
+        sheet, src = line.split("\t")[:2]
+        listed.setdefault(src, []).append(sheet)
+    noise = noise_index(ed)
+    n = max(1, round(len(rows) / size))
+    per = -(-len(rows) // n)
+    brief = scout_brief(ed)
+    for b in range(n):
+        part = rows[b * per:(b + 1) * per]
+        lines = [f"SHEETS = {(ed / 'footage').as_posix()}", f"TRANSCRIPTS = {(ed / 'transcripts').as_posix()}", "",
+                 "CLIPS (this batch, in the order shot: path | seconds | its sheets | its transcript):"]
+        for r in part:
+            p = Path(r["path"]).as_posix()
+            stem = Path(r["path"]).stem
+            tf = ed / "transcripts" / f"{stem}.txt"
+            talk = "no one talking" if not tf.exists() or noise.get(stem) else f"{stem}.txt"
+            lines.append(f"- {p} | {r['duration']:.1f} | {', '.join(listed.get(p, [])) or 'no sheet'} | {talk}")
+        lines += ["", "BRIEF:", brief]
+        (d / f"batch-{b + 1}.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    print(f"{n} scout batches of about {per} clips -> {d.as_posix()}")
+
+
+def clip_lengths(ed):
+    return {r["path"]: r["duration"] for r in (load(Path(ed) / "footage.json") if (Path(ed) / "footage.json").exists() else [])}
+
+
+def scout(edit_dir):
+    """The footage-scout helpers, all at once, for every batch with no answer yet; then scouts.json and scouts.md
+    from every answer."""
+    ed = Path(edit_dir)
+    d = ed / "scout"
+    files = sorted(d.glob("batch-*.md"), key=lambda p: int(p.stem.split("-")[1]))
+    if not files:
+        sys.exit("ERROR: no scout/batch-N.md: run footage first")
+    fo = fanout_mod()
+    todo = [p for p in files if fo.json_answer((d / f"{p.stem}.answer.txt").read_text(encoding="utf-8")
+                                               if (d / f"{p.stem}.answer.txt").exists() else "") is None]
+    if todo:
+        res = fo.run_all("footage-scout", [{"stem": p.stem, "prompt": p.read_text(encoding="utf-8"), "out_dir": d}
+                                           for p in todo], ed)
+        for r in res:
+            print(f"{r['stem']}: {'done' if r['ok'] else 'FAILED: ' + str(r['error'])[:200]} in {r['minutes']} min")
+    lengths, moments, missing = clip_lengths(ed), [], []
+    for p in files:
+        a = d / f"{p.stem}.answer.txt"
+        got = fo.json_answer(a.read_text(encoding="utf-8")) if a.exists() else None
+        if got is None:
+            missing.append(p.stem)
+            continue
+        for x in got:
+            if not isinstance(x, dict) or not x.get("file"):
+                continue
+            fr, to = float(x.get("from", 0)), float(x.get("to", 0))
+            dur = lengths.get(Path(x["file"]).as_posix())
+            if dur and to > dur:
+                fr, to = max(0.0, fr - (to - dur)), dur
+            moments.append({"m": len(moments) + 1, "file": Path(x["file"]).as_posix(), "from": round(fr, 2),
+                            "to": round(to, 2), "score": x.get("score"), "shows": x.get("shows", ""),
+                            "says": x.get("says", "")})
+    save(ed / "scouts.json", moments)
+    md = ["# The scouts' moments (clip seconds). Pick them in selects.json by number: {\"m\": 12}", "",
+          "m | clip | from-to | score | shows | says"]
+    md += [f"m{x['m']} | {Path(x['file']).stem} | {x['from']:.1f}-{x['to']:.1f} | {x['score']} | {x['shows']} | {x['says']}"
+           for x in moments]
+    (ed / "scouts.md").write_text("\n".join(md) + "\n", encoding="utf-8")
+    top = sum(1 for x in moments if x.get("score") == 3)
+    print(f"{len(moments)} moments ({top} score 3) from {len(files) - len(missing)} of {len(files)} batches -> "
+          f"{(ed / 'scouts.md').as_posix()}" + (f". No answer from {', '.join(missing)}: run scout again" if missing else ""))
+    return 1 if missing else 0
+
+
+def broll(edit_dir, sources):
+    """B-roll for a talking-head cut: sheets of the videos (photos and screenshots go in as they are) and one
+    broll-scout on paper-edit.md -> broll-picks.json."""
+    ed = Path(edit_dir)
+    if not (ed / "paper-edit.md").exists():
+        sys.exit("ERROR: no paper-edit.md: build the cut first")
+    vids, imgs = [], []
+    for s_ in sources:
+        p = Path(s_)
+        for x in (sorted(p.iterdir()) if p.is_dir() else [p]):
+            ext = x.suffix.lower()
+            if ext in (".mp4", ".mov", ".m4v"):
+                vids.append(x)
+            elif ext in (".png", ".jpg", ".jpeg", ".webp"):
+                imgs.append(x)
+    made = sheets(ed / "broll", vids) if vids else []
+    by = {}
+    for sh, src in made:
+        by.setdefault(Path(src).as_posix(), []).append(sh.name)
+    lines = [f"SHEETS = {(ed / 'broll').as_posix()}", "", "FILES (path | its sheets):"]
+    lines += [f"- {v.as_posix()} | {', '.join(by.get(v.as_posix(), []))}" for v in vids]
+    if imgs:
+        lines += ["", "IMAGES (open each directly; second is 0):"] + [f"- {i.as_posix()}" for i in imgs]
+    lines += ["", f"LINES = {(ed / 'paper-edit.md').as_posix()}"]
+    notes = job_notes(ed).strip()
+    if notes:
+        lines += ["", "NOTES:", notes]
+    d = ed / "broll"
+    d.mkdir(parents=True, exist_ok=True)
+    fo = fanout_mod()
+    r = fo.run_all("broll-scout", [{"stem": "scout", "prompt": "\n".join(lines) + "\n", "out_dir": d}], ed)[0]
+    picks = fo.json_answer(r["text"])
+    if picks is None:
+        print(f"FAILED: the b-roll scout gave no picks ({str(r['error'] or r['text'])[:200]}); see {(d / 'scout.log').as_posix()}")
+        return 1
+    save(ed / "broll-picks.json", picks)
+    print(f"{len(picks)} b-roll picks ({sum(1 for p in picks if p.get('known_person'))} with a known person) from "
+          f"{len(vids)} videos and {len(imgs)} images in {r['minutes']} min -> {(ed / 'broll-picks.json').as_posix()}")
+    return 0
+
+
 def assemble(edit_dir):
     """selects.json [{"file", "from", "to"}] in story order -> decisions.json [{"file", "start", "end"}] and words.json:
     each clip's transcript (transcripts/<stem>.json, word timings) inside its range, moved onto the cut's clock."""
     ed = Path(edit_dir)
     sel = load(ed / "selects.json")
-    keeps, words, pos = [], [], 0.0
+    scouted = {x["m"]: x for x in load(ed / "scouts.json")} if (ed / "scouts.json").exists() else {}
+    noise = noise_index(ed)
+    keeps, words, pos, rows, moved, lengths = [], [], 0.0, [], [], {}
     for s in sel:
+        if "m" in s:
+            base = scouted.get(int(str(s["m"]).lstrip("m")))
+            if not base:
+                sys.exit(f"ERROR: no moment m{s['m']} in scouts.json")
+            s = {**base, **{k: v for k, v in s.items() if k != "m"}, "m": base["m"]}
         a, z = float(s["from"]), float(s["to"])
         if z - a < 1 / FPS:
             sys.exit(f"ERROR: a select of {Path(s['file']).name} is empty ({a}-{z})")
+        if s["file"] not in lengths:
+            lengths[s["file"]] = probe(s["file"])[0] / 1e6 - 0.05
+        if z > lengths[s["file"]]:   # a scout's guess past the clip's end: the same length, ending at the end
+            end = lengths[s["file"]]
+            a, z = max(0.0, round(a - (z - end), 2)), round(end, 2)
+            moved.append(Path(s["file"]).stem)
         keeps.append({"file": s["file"], "start": a, "end": z})
         tp = ed / "transcripts" / f"{Path(s['file']).stem}.json"
-        if tp.exists():
+        said = []
+        if tp.exists() and not noise.get(Path(s["file"]).stem):
             for w in load(tp):
                 if w.get("type", "word") == "word" and w["start"] >= a and w["end"] <= z:
                     words.append(dict(w, start=round(w["start"] - a + pos, 3), end=round(w["end"] - a + pos, 3)))
+                    said.append(w["text"])
+        rows.append(f"{int(pos // 60)}:{pos % 60:04.1f} | {z - a:.1f} s | {('m' + str(s['m'])) if s.get('m') else '-'} | "
+                    f"{Path(s['file']).stem} | {s.get('shows', '')} | {' '.join(said)}")
         pos += z - a
     save(ed / "decisions.json", keeps)
     save(ed / "words.json", words)
-    print(f"{len(keeps)} moments, {pos / 60:.1f} min, {len(words)} spoken words -> decisions.json, words.json")
+    (ed / "cut.md").write_text(f"# The cut: {len(keeps)} moments, {pos / 60:.1f} min (cut time | length | moment | "
+                               "clip | shows | says)\n\n" + "\n".join(rows) + "\n", encoding="utf-8")
+    print(f"{len(keeps)} moments, {pos / 60:.1f} min, {len(words)} spoken words -> decisions.json, words.json, cut.md"
+          + (f"; moved back inside their clip's end: {', '.join(moved)}" if moved else ""))
     return 0
 
 
@@ -500,7 +825,8 @@ def write(name, edit_dir):
     d["tracks"], d["materials"] = [], {k: ([] if isinstance(v, list) else v) for k, v in d["materials"].items()}
     b = Builder(d)
     lib = library_audio()
-    hs = house()
+    recipe = recipe_of(ed, plan)
+    hs = house(recipe)
     vols = hs.get("volumes", {})
     vo = plan.get("voiceover")
     if vo:   # true: the one voiceover.py made
@@ -513,6 +839,11 @@ def write(name, edit_dir):
     _, mw, mh = probe(main)
     tall = plan["aspect"] == "9:16" if plan.get("aspect") in ("9:16", "16:9") else mh > mw
     d["canvas_config"].update(width=1080 if tall else 1920, height=1920 if tall else 1080, ratio="original")
+    shape = "_tall" if tall else "_wide"
+    keeps = [dict(k) for k in keeps]
+    if words and keeps:   # the video's last line gets a beat after it (the user held every ending by hand), as long
+        last = keeps[-1]  # as the take is quiet there (never into more speech)
+        last["end"] = round(last["end"] + quiet_after(last.get("file", main), last["end"], END_HOLD), 3)
     segs, pos = [], 0.0
     for k in keeps:
         f = k.get("file", main)
@@ -531,8 +862,13 @@ def write(name, edit_dir):
     # On a 9:16 canvas every photo, clip and animation sits inside TikTok's safe zone (never edge to edge, clear of
     # the top bar, the right-hand buttons and the bottom caption area) unless the item says "full": true.
     def safe(scale, x, y, full=False):
-        if not tall or full:
+        if full:
             return scale, x, y
+        if not tall:   # 16:9: a smaller overlay is moved in until no edge comes within 10% of the frame's border
+            if scale >= SAFE_WIDE:
+                return scale, x, y
+            lim = SAFE_WIDE - scale   # centre offset (in half-frames) that puts an edge on the safe line
+            return scale, max(-lim, min(x, lim)), max(-lim, min(y, lim))
         return min(scale, SAFE_W), max(-0.04, min(x, 0.0)), max(SAFE_Y[0], min(y, SAFE_Y[1]))
 
     over = []
@@ -540,14 +876,31 @@ def write(name, edit_dir):
         end = r.get("end", r["start"] + plan.get("card_hold", hs.get("card_hold", 2.0)))
         sc, sx, sy = safe(r.get("scale", 1.0), r.get("x", 0.0), r.get("y", 0.0), r.get("full", False))
         over.append(b.video(r["file"], r.get("from", 0), r["start"], end, sc, sx, sy, volume=0.0, render_index=10 + i))
-    mc = plan.get("motion") or {}
+    mc = plan.get("motion")
     if mc:
+        mc = mc if isinstance(mc, dict) else {}   # true: the house placement
         for i, c in enumerate(sorted((ed / "motion").glob("*/gates.json"))):
             g, beat = load(c), load(c.parent / "beat.json")
             if g.get("pass") and Path(g.get("render", "")).exists():
-                mt = {**(hs.get("motion_tall", {}) if tall else {}), **mc}   # 9:16: lower, as the user placed it
-                sc, sx, sy = safe(mt.get("scale", 0.74), 0.0, mt.get("y", 0.5))
-                over.append(b.video(g["render"], 0, beat["start"], beat["start"] + beat["dur"], sc, sx, sy,
+                mt = {**hs.get("motion", {}), **hs.get("motion" + shape, {}), **mc}   # 9:16: lower, as the user placed it
+                if beat.get("full"):
+                    sc, sx, sy = 1.0, 0.0, 0.0
+                else:
+                    sc, sx, sy = safe(mt.get("scale", 0.74), 0.0, mt.get("y", 0.5))
+                # beat.json's start is the cut's clock when the clip was built: a recut or a hand trim since moves
+                # its word, so the clip follows its first build word (as the pop-ups follow theirs)
+                bj = ed / "motion" / "beats.json"
+                cue = next((x for x in (load(bj).get("beats", []) if bj.exists() else [])
+                            if x.get("id") == c.parent.name), {})
+                start = beat["start"]
+                if cue.get("word") and words:
+                    try:
+                        off = (beat.get("words") or [{}])[0].get("t", 0.0)
+                        start = round(max(0.0, word_at(words, cue["word"], cue.get("nth", 1))["start"] - off), 3)
+                    except SystemExit:
+                        print(f"motion clip {c.parent.name}: its word '{cue['word']}' is gone from the cut, left at "
+                              f"{beat['start']:.2f}s")
+                over.append(b.video(g["render"], 0, start, start + beat["dur"], sc, sx, sy,
                                     volume=0.0, render_index=30 + i))
             else:
                 print(f"skipped motion clip {c.parent.name}: it did not pass its checks")
@@ -562,10 +915,13 @@ def write(name, edit_dir):
     # 3. text cards, then captions (CapCut's own caption type) around them. Each role's look: the plan's keys, then the
     # house style's (learn), then the defaults here
     font, fx = capcut_font(hs)
-    # a vertical edit takes the house's <role>_tall over <role> (popup_tall: the bigger, higher pop-up on 9:16 only)
-    look = lambda role, p: {**hs.get(role, {}), **(hs.get(role + "_tall", {}) if tall else {}), **p}
+    # each shape has its own learned look: a 9:16 edit takes the house's <role>_tall over <role>, a 16:9 edit its
+    # <role>_wide (learn saves a retouch to the shape it was made on, so one shape never moves the other's cards)
+    look = lambda role, p: {**hs.get(role, {}), **hs.get(role + shape, {}), **p}
 
-    def card(text, L, start, end, n, fill, size, y, scale, outline=None, box=None):
+    written = {}   # the look each role was written with (written.json): learn proposes only what the user changed
+
+    def card(text, L, start, end, n, fill, size, y, scale, outline=None, box=None, role="popup"):
         o = L.get("outline", outline[0] if outline else None)   # False: the user took the outline off
         stroke = (o, L.get("outline_width", outline[1] if outline else 0.08)) if o else None
         fill, box = L.get("color", fill), L.get("box", box)
@@ -581,22 +937,30 @@ def write(name, edit_dir):
             wide = text_width(text, L.get("size", size), sc, fit.get("k", TEXT_K))
             if wide > fit.get("width", FIT_W):
                 sc *= fit.get("width", FIT_W) / wide
+        w = {"color": fill, "size": L.get("size", size), "scale": round(sc, 3), "y": round(L.get("y", y), 3),
+             "bold": bool(L.get("bold", True)), "italic": bool(L.get("italic", False)), "box": box or None,
+             "outline": o or False}
+        if o:
+            w["outline_width"] = round(stroke[1], 3)
+        written.setdefault(role + shape, []).append(w)
         return b.text("text", start, end, c, extra, L.get("y", y), sc, 15000 + n)
 
     cards, pops, cues = [], [], []   # headline and CTA on one track, pop-ups on their own: they may overlap in time
     h = plan.get("headline")
     if h:
         until = word_at(words, h["until"])["start"] if h.get("until") else h.get("end", 3.0)
-        cards.append(card(h["text"], look("headline", h), 0, until, 0, "#ffd400", 39.5, 0.68, 0.35, outline=("#000000", 0.12)))
+        cards.append(card(h["text"], look("headline", h), 0, until, 0, "#ffd400", 39.5, 0.68, 0.35, outline=("#000000", 0.12),
+                          role="headline"))
     for n, p in enumerate(plan.get("popups", []), 1):   # role "label": the price or name under an item card
         st = float(p["at"]) if "at" in p else word_at(words, p["word"], p.get("nth", 1))["start"]   # at: footage with no words
         pops.append(card(p["text"], look(p.get("role", "popup"), p), st, min(st + p.get("hold", 2.5), end_s), n,
-                         "#111111", 12, 0.0, 1.0, box="#ffffff"))
+                         "#111111", 12, 0.0, 1.0, box="#ffffff", role=p.get("role", "popup")))
         cues.append(st)
     cta, cta_at = plan.get("cta"), None
     if cta:
         cta_at = word_at(words, cta["word"], last=True)["start"]
-        cards.append(card(cta["text"], look("cta", cta), cta_at, end_s, 99, "#ffffff", 12, 0.45, 1.0, outline=("#000000", 0.1)))
+        cards.append(card(cta["text"], look("cta", cta), cta_at, end_s, 99, "#ffffff", 12, 0.45, 1.0, outline=("#000000", 0.1),
+                          role="cta"))
     busy = []
     for group in (cards, pops):
         group.sort(key=lambda s: s["target_timerange"]["start"])
@@ -609,8 +973,12 @@ def write(name, edit_dir):
 
     cap = plan.get("captions")
     if cap:   # gaps: only where no card is up; lowercase, punctuation False: as the user types them
-        # a vertical edit takes the house's captions_tall over its captions (bigger text on 9:16 only)
-        L = look("captions", {**(hs.get("captions_tall", {}) if tall else {}), **(cap if isinstance(cap, dict) else {})})
+        L = look("captions", cap if isinstance(cap, dict) else {})   # captions_tall: bigger text on 9:16
+        written["captions" + shape] = [{"color": L.get("color", "#ffffff"), "size": L.get("size", 10),
+                                        "scale": round(L.get("scale", 0.9), 3), "y": round(L.get("y", -0.42), 3),
+                                        "bold": bool(L.get("bold", False)), "italic": bool(L.get("italic", False)),
+                                        "box": None, "outline": False, "lowercase": bool(L.get("lowercase")),
+                                        "punctuation": L.get("punctuation") is not False, "gaps": bool(L.get("gaps"))}]
         say = lambda t: re.sub(r"[^\w\s-]", "", t.lower() if L.get("lowercase") else t) if L.get("punctuation") is False \
             else (t.lower() if L.get("lowercase") else t)
         lines, cs = caption_lines(words), []
@@ -664,8 +1032,8 @@ def write(name, edit_dir):
             vsegs = [b.audio(m, 0, min(total, m["duration"]), vv, 7)]
         tracks.append({"type": "audio", "flag": 0, "name": "ai-voiceover", "segments": vsegs})
     mu = plan.get("music")
-    if mu is True:   # the music the user put under their last voiceover edit
-        mu = hs.get("music")
+    if mu is True:   # the music the user kept under their last edit of this shape
+        mu = hs.get("music" + shape) or hs.get("music")
     if mu:
         m = sound_material(mu["name"], lib, ed)
         tracks.append({"type": "audio", "flag": 0, "name": "ai-music",
@@ -688,6 +1056,15 @@ def write(name, edit_dir):
     meta = load(pd / "draft_meta_info.json")
     meta.update(tm_duration=total, tm_draft_modified=int(time.time() * 1_000_000))
     save(pd / "draft_meta_info.json", meta)
+    looks = {k: {f: (median([x[f] for x in v if f in x]) if all(isinstance(x.get(f), (int, float)) and not isinstance(x.get(f), bool)
+                                                          for x in v if f in x) else mode([x.get(f) for x in v]))
+                 for f in {f for x in v for f in x}} for k, v in written.items()}
+    save(ed / "written.json", {**looks, "font": font if font.get("path") else None,
+                               "card_hold": plan.get("card_hold", hs.get("card_hold", 2.0)),
+                               "music" + shape: {"name": mu.get("name", ""), "volume": mu.get("volume", 0.11)} if mu else None,
+                               "volumes": {"sfx": sv, **({"main_under_voiceover": under,
+                                                         "voiceover": vo.get("volume", vols.get("voiceover", 1.0))} if vo else {})},
+                               "cta_sound": hs.get("cta_sound")})
     print(f"wrote {name}: {len(segs)} clips, {end_s:.1f}s; " + ", ".join(
         f"{t['name'] or t['type'] + (' captions' if t['flag'] == 1 else '')} {len(t['segments'])}" for t in tracks[1:]))
     return check(name)
@@ -758,10 +1135,7 @@ def voiceover(name, edit_dir, script=None):
           f"adelay={int(at * 1000)}|{int(at * 1000)}[s{n}]" for n, (at, src, dur, f) in enumerate(pieces)]
     fc.append("".join(f"[s{n}]" for n in range(len(pieces))) + f"amix=inputs={len(pieces)}:normalize=0[out]")
     subprocess.run(args + ["-filter_complex", ";".join(fc), "-map", "[out]", "-ac", "2", "-c:a", "pcm_s16le", str(out)], check=True)
-    # TODO phase 2: the transcriber is rewritten with the cut scripts; until then this step stops here.
     tr = HERE.parent.parent / "cut" / "scripts" / "transcribe.py"
-    if not tr.exists():
-        sys.exit(f"voiceover: {out} written; transcribing it needs the cut scripts (phase 2)")
     subprocess.run([sys.executable, str(tr), str(out), str(ed / "vo" / "words.json")] + (["--script", script] if script else []),
                    check=True, stdout=subprocess.DEVNULL)
     words = [w for w in load(ed / "vo" / "words.json") if w.get("type", "word") == "word"]
@@ -827,7 +1201,12 @@ def learn(name, edit_dir):
             gone.append(p["text"].replace("\n", " "))
         else:
             roles[p.get("role") or ("label" if round(float(p.get("at", -1)), 1) in card_at else "popup")].append(x)
-    h, found = house(), []
+    recipe = recipe_of(ed, plan)
+    h, found = house(recipe), []
+    before = json.loads(json.dumps(h))
+    cv = d.get("canvas_config") or {}
+    shape = "_tall" if cv.get("height", 0) > cv.get("width", 0) else "_wide"   # each shape learns its own look
+    found.append("from a " + ("9:16 (vertical)" if shape == "_tall" else "16:9 (horizontal)") + " edit: saved for that shape only")
     fonts = [x["st"].get("font", {}) for x in texts if x["st"].get("font", {}).get("path")]
     if fonts:
         f = mode([(x.get("id", ""), x["path"]) for x in fonts])
@@ -836,8 +1215,8 @@ def learn(name, edit_dir):
         found.append(f"font: {title or Path(f[1]).name}")
     for role, xs in roles.items():
         if xs:
-            h[role] = look_of(xs)
-            found.append(f"{role}: " + ", ".join(f"{k} {v}" for k, v in sorted(h[role].items())))
+            h[role + shape] = look_of(xs)
+            found.append(f"{role + shape}: " + ", ".join(f"{k} {v}" for k, v in sorted(h[role + shape].items())))
     subs = [x for x in texts if x["type"] == "subtitle"]
     if subs:
         other = [x["at"] for x in texts if x["type"] != "subtitle"]
@@ -845,8 +1224,8 @@ def learn(name, edit_dir):
         c.update(lowercase=all(x["text"] == x["text"].lower() for x in subs),
                  punctuation=any(re.search(r"[^\w\s-]", x["text"]) for x in subs),
                  gaps=not any(s["at"][0] < z - 0.25 and s["at"][1] > a + 0.25 for s in subs for a, z in other))   # a hand-placed edge
-        h["captions"] = c
-        found.append("captions: " + ", ".join(f"{k} {v}" for k, v in sorted(c.items())))
+        h["captions" + shape] = c
+        found.append(f"captions{shape}: " + ", ".join(f"{k} {v}" for k, v in sorted(c.items())))
     vols = h.setdefault("volumes", {})
     main = next((t for t in d["tracks"] if t["type"] == "video"), None)
     if main and main["segments"] and any(n == "ai-voiceover" or "voiceover" in Path(m.get("path", "")).stem for n, m, _ in auds):
@@ -857,7 +1236,7 @@ def learn(name, edit_dir):
         elif n in ("ai-sfx", "ai-pops"):
             vols["sfx"] = round(s.get("volume", 1.0), 3)
         elif m.get("type") == "music" and s["target_timerange"]["duration"] >= 0.5 * d["duration"]:
-            h["music"] = {"name": m.get("name", ""), "volume": round(s.get("volume", 1.0), 3)}
+            h["music" + shape] = {"name": m.get("name", ""), "volume": round(s.get("volume", 1.0), 3)}
             found.append(f"music: {m.get('name')} at {s.get('volume', 1.0):.3f}")
         elif m.get("type") == "sound" and roles["cta"] and abs(s["target_timerange"]["start"] / 1e6 - roles["cta"][0]["at"][0]) < 0.15:
             h["cta_sound"] = {"name": m.get("name", ""), "volume": round(s.get("volume", 1.0), 3)}
@@ -870,11 +1249,38 @@ def learn(name, edit_dir):
         h["card_hold"] = round(median(held), 2)
         found.append(f"item cards up for {h['card_hold']}s")
     h["learned_from"] = (h.get("learned_from", []) + [name])[-10:]
-    p = app_home() / "capcut-style.json"
-    p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(json.dumps(h, indent=1, ensure_ascii=False), encoding="utf-8")
+    # nothing is saved here: each change is a proposal the user places on the job page (every video, some recipes,
+    # or skip). learn.json in the edit folder holds them (recipes.py).
+    rec = recipes_mod()
+    wr = load(ed / "written.json") if (ed / "written.json").exists() else None
+    if wr is not None:   # only what the user changed by hand, against what this app wrote
+        def same(a, b):
+            if isinstance(a, (int, float)) and isinstance(b, (int, float)) and not isinstance(a, bool):
+                return abs(a - b) <= 0.005 + 0.02 * abs(b)
+            if isinstance(a, dict) and isinstance(b, dict):
+                return a.get("path", a.get("name")) == b.get("path", b.get("name")) and                     same(a.get("volume", 0), b.get("volume", 0))
+            return a == b
+        after = json.loads(json.dumps(before))
+        for k, v in h.items():
+            if k == "learned_from":
+                continue
+            w = wr.get(k)
+            if isinstance(v, dict) and k not in rec.ATOMIC:
+                ch = {f: x for f, x in v.items() if not same(x, (w or {}).get(f))}
+                if ch:
+                    after[k] = {**(after.get(k) or {}), **ch}
+            elif w is not None and not same(v, w):
+                after[k] = v
+    else:
+        after = h
+    props = rec.propose_style(ed, recipe if recipe and rec.get(recipe) else None, name, before, after, was=wr)
+    p = ed / "learn.json"
     for f in found:
-        print("learned", f)
+        print("found", f)
+    for x in props:
+        print(f"proposal {x['n']}: {x['label']}")
+    if not props:
+        print("no style changes: the edit matches its recipe")
     for g in gone:
         print("removed", g)
     for t in d["tracks"]:   # an unnamed video track besides the cut: images or clips the user laid on by hand
@@ -887,7 +1293,7 @@ def learn(name, edit_dir):
         if not n and (m.get("type") != "music" or s["target_timerange"]["duration"] < 0.5 * d["duration"]) \
                 and not (roles["cta"] and abs(s["target_timerange"]["start"] / 1e6 - roles["cta"][0]["at"][0]) < 0.15):
             print(f"added by hand: {m.get('name')} at {rng(s)[0]:.1f}s")
-    print(f"-> {p}")
+    print(f"-> {p} (the user decides each one on the job page)")
     return 0
 
 
@@ -916,6 +1322,16 @@ def demo():
         save(pd / "draft_meta_info.json", {"draft_name": "Take", "draft_materials": [{"type": 0, "value": [
             {"file_Path": take.as_posix(), "id": "m1", "metetype": "video", "duration": 6000000}]}]})
         save(t / "drafts" / "root_meta_info.json", {"all_draft_store": [{"draft_name": "Take", "draft_fold_path": pd.as_posix()}]})
+        old = t / "old"
+        old.mkdir()
+        save(old / "capcut-style.json", {"card_hold": 9})
+        (old / "taste.md").write_text("# taste", encoding="utf-8")
+        os.environ["CCA_CARRY_FROM"] = str(old)
+        assert sorted(carry_over()) == ["capcut-style.json", "taste.md"] and carry_over() == [], "once, never over"
+        assert house()["card_hold"] == 9
+        os.environ.pop("CCA_CARRY_FROM")
+        (t / "home" / "capcut-style.json").unlink()   # the rest of the demo starts from the defaults
+        assert carry_over() == [] and house() == {}, "a test home never reaches the real old folder"
         assert copy_project("Take") == "Take - AI edit"
         try:
             write("Take", t)
@@ -991,10 +1407,23 @@ def demo():
         for f in timeline_files(dp):
             if f.exists():
                 save(f, d)
+        save(fe / "capcut.json", {**load(fe / "capcut.json"), "recipe": "vo-vlog-wide"})
         assert learn("Take - AI edit", fe) == 0
-        hs = load(t / "home" / "capcut-style.json")
-        assert hs["label"]["size"] == 5 and hs["label"]["color"] == "#f0ff00" and hs["label"]["box"] is None, hs
-        assert hs["captions"]["italic"] and hs["captions"]["lowercase"] and hs["volumes"]["main_under_voiceover"] == 0.0, hs
+        rec = recipes_mod()
+        props = rec.proposals(fe)["items"]
+        assert props and all(x["suggest"] == ["vo-vlog-wide"] for x in props), props
+        assert "label_wide" not in rec.style("vo-vlog-wide"), "nothing saved before the user decides"
+        assert any(x["key"] == "label_wide" and x["field"] == "size" and x["new"] == 5 for x in props)
+        assert not any(x["key"] in ("label", "captions", "label_tall") for x in props), "a 16:9 retouch stays 16:9"
+        for x in props:   # the user: everything to this recipe only
+            rec.decide(fe, x["n"], ["vo-vlog-wide"])
+        hs = rec.style("vo-vlog-wide")
+        assert hs["label_wide"]["size"] == 5 and hs["label_wide"]["color"] == "#f0ff00" and hs["label_wide"]["box"] is None, hs
+        assert hs["captions_wide"]["italic"] and hs["captions_wide"]["lowercase"], hs
+        assert not any(x["key"] == "volumes" for x in props), "volumes the user left alone are not proposed"
+        assert not any(x.get("old") == x.get("new") for x in props), props
+        assert "label_wide" not in rec.style("talking-head"), "a recipe learns alone"
+        assert any("Price label (16:9)" in x["change"] for x in rec.history("vo-vlog-wide"))
         assert write("Take - AI edit", fe) == 0
         d = load(dp / "draft_content.json")
         lab = next(x for x in d["materials"]["texts"] if "ITEM" in x["content"])
@@ -1006,6 +1435,11 @@ def demo():
 
 
 def main(argv):
+    for stream in (sys.stdout, sys.stderr):   # names like "♬ lo-fi" would stop a cp1252 console mid-list
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, ValueError):
+            pass
     if not argv:
         print(__doc__); return 2
     cmd, rest = argv[0], argv[1:]
@@ -1014,11 +1448,21 @@ def main(argv):
     if cmd == "media": return media(rest[0])
     if cmd == "sounds": return sounds()
     if cmd == "copy": return 0 if copy_project(rest[0]) else 1
+    if cmd == "new":
+        import newproject
+        return newproject.main(argv)
     if cmd == "sheets":
         step = int(rest.pop(rest.index("--step") + 1)) if "--step" in rest else 10
         rest = [x for x in rest if x != "--step"]
         return 0 if sheets(rest[0], rest[1:], step=step) else 1
-    if cmd == "footage": return footage(rest[0], rest[1])
+    if cmd == "footage":
+        size = int(rest.pop(rest.index("--batch") + 1)) if "--batch" in rest else 15
+        flags = {x for x in rest if x.startswith("--")}
+        rest = [x for x in rest if not x.startswith("--")]
+        return footage(rest[0], rest[1], transcribe="--no-transcribe" not in flags, scout_too="--no-scout" not in flags,
+                       size=size)
+    if cmd == "scout": return scout(rest[0])
+    if cmd == "broll": return broll(rest[0], rest[1:])
     if cmd == "assemble": return assemble(rest[0])
     if cmd == "voiceover":
         script = rest.pop(rest.index("--script") + 1) if "--script" in rest else None

@@ -1,7 +1,7 @@
 ---
 name: capcut
 description: Edits a video inside the user's own CapCut desktop project instead of rendering an MP4. Transcribes the take already in the project, cuts retakes and pauses, puts the hook first, then writes the cut, CapCut captions, a headline, point pop-ups, a CTA, b-roll from the project's media and the b-roll folder, animations, music and sounds onto the project's timeline, every one an editable CapCut layer, into a copy of the project. One question up front, one plan to approve, CapCut closed while it writes. Use when the user says "edit my CapCut project", "edit it in CapCut", "edit via CapCut", "do the edit in CapCut", "finish in CapCut" or "write it into CapCut". Not for a CapCut version that encrypts its projects (doctor says so).
-compatibility: CapCut desktop with readable (plain JSON) projects, tested on 9.6 on Windows; macOS paths untested. ffmpeg/ffprobe on PATH. Runs from the Content Creator Assistant plugin folder.
+compatibility: CapCut desktop with readable (plain JSON) projects, tested on 9.6 and 9.9 on Windows; macOS paths untested. ffmpeg/ffprobe on PATH. Runs from the Content Creator Assistant plugin folder.
 ---
 
 # CapCut
@@ -18,14 +18,60 @@ during every write: say so before each write, and `write` refuses while it runs.
 
 ## From the app's page
 
-TODO phase 2: the Projects page's "Edit in CapCut" button, the job queue, the steps card and the chat feed
-(`lib/cca/chatfeed.py`) are built in phase 2, which rewrites this section. What carries over: the job names the
-project, the edit folder, the b-roll sources, the user's notes and these choices, which answer step 1:
-`"media": "all"` (no take: do "Every video in the project" in place of step 2), `"voiceover": true` (do
-"Voiceover first"), `"add"` (the "What to add" ticks: `cut`, `popups` = headline, pop-ups and CTA, `broll`,
-`motion` = animations and music; do only what is listed, never ask them) and `"go": true` ("Write without asking":
-step 4 shows the plan but asks nothing; only stop when something blocks the write, such as CapCut being open).
-Write your messages for that page: short, plain, one line on what you are doing.
+A job from the page's **Edit in CapCut** button arrives as a first message naming the job file
+(`~/.content-creator-assistant/jobs/<id>.json`) and the edit folder. Read the job file first. It answers step 1, so
+never ask it again:
+
+- `project`, `recipe`, `notes` (the user's own words: they lead every choice), `script` (true: `script.md` is in
+  the edit folder).
+- `choices.media`: `"take"` (one talking take: steps 2-6) or `"all"` (no take: "Every video in the project" in
+  place of step 2). `choices.aspect`: `"9:16"` or `"16:9"`.
+- `choices.voiceover`: `"recorded"` (do "Voiceover first"), `"after"` (the user records after the edit: keep 4-8 s
+  of quiet, steady shots where it goes and say where in the hand-over) or `"none"`.
+- `choices.add`: the "What to add" ticks: `cut`, `popups` (headline, pop-ups and CTA), `broll`, `motion`
+  (animations: built silent, the entrance sound comes from the house style), `music` (a music bed under the video).
+  Do only what is listed: no `music`, no music bed.
+- `choices.motion_style` and `choices.effort`: the project's animation style and how hard to build (the motion
+  skill). Only with `motion` in `add`.
+- `choices.broll_from`: the b-roll sources (the project's other media and/or the b-roll folder).
+- `choices.go`: "Write without asking". `true`: step 4 shows the plan in your reply but asks nothing, and you carry
+  on to step 5. `false`: show the plan, run `jobs.py wait <id> "Approve the plan"` and end your turn; the user's
+  answer comes back as a chat message.
+
+The page has no question box: never use AskUserQuestion. When you need the user (a plan to approve, a missing file,
+CapCut open), run `jobs.py wait <id> "<what you need>"` (a few words: "Close CapCut", "Approve the plan"), say it in
+your reply and end your turn. Their answer arrives as a chat message, in this same conversation.
+
+**The steps card.** Before each stage, post a step in plain words: `jobs.py step <id> "Transcribing the take"`.
+The steps the user should see: Reading the project, Transcribing the take, Cutting retakes and pauses, Picking
+b-roll, Writing the plan, Waiting for you: close CapCut (only when it is open), Writing into <project> - AI edit,
+Checking the project. When `check` passes: `jobs.py done <id>`, then the hand-over (step 6) in a few lines.
+
+**CapCut open.** `doctor` prints `running YES` when CapCut is open. Do all the paper work first; just before
+`write`, check again, and if it is still open: `jobs.py wait <id> "Close CapCut"`, tell the user, end your turn.
+
+**Chat after the hand-over.** Every message the user types arrives in this conversation. Do what it asks (a
+change: edit `capcut.json`, write again, check), posting its steps the same way, and finish with `jobs.py done
+<id>` again so the card turns back into "Your edit is in CapCut". A plain question: just answer it.
+
+Everything you write shows in the job page's chat: short, plain, one line on what you are doing.
+
+**Paths and commands.** The job's edit folder (an absolute path in the first message) is `edits/<name>` everywhere
+below. Run every script as the first message shows it: `py` and the script's full quoted path, one command per
+Bash call, no `cd`, `&&`, pipes or shell variables (only those commands, ffmpeg and ffprobe are allowed on the page).
+
+**Long commands.** `capcut.py footage` and `motion.py build` take minutes: run them with `run_in_background`, say in
+one line what is running, and end your turn. You are woken once, when it ends, with its summary. Never read its
+output file while it runs. `capcut.py broll` takes a few minutes: run it in the foreground with a 600000 ms timeout.
+
+**Read the short files, not the raw ones.** Every command prints a one-line summary and writes what the plan needs
+as a short file: `speech.md` (who says what), `scouts.md` (the moments), `cut.md` (the assembled cut),
+`broll-picks.json`, `paper-edit.md`. Never Read `footage.json`, `decisions.json`, `transcripts/*.json`,
+`words.raw.json`, a contact sheet or a sheets list, and never search the app's scripts for how a command works:
+this skill, `references/plan.md` and the motion skill say it.
+
+**Step 0 from the page:** `doctor` only (the job names the project, so no `projects`), then `sounds`; `media` only
+when `choices.media` is `"take"` (with `"all"`, `footage` lists the videos).
 
 ## Voiceover first (the fast path)
 
@@ -36,8 +82,8 @@ and every shot, card and caption lands on its words. Nothing to ask about timing
    on the timeline's own clock, to `vo/voiceover.wav` and writes `words.json` from it (the cue words, on that clock).
    It prints the length to fill. Run it on the project the user recorded in (an earlier AI edit copy if they
    recorded there: `media` shows `record` rows).
-2. Footage: with `"media": "all"`, `footage` and the scouts as in "Every video in the project", but brief the scouts
-   with the voiceover's lines; never transcribe the clips (their sound is muted).
+2. Footage: with `"media": "all"`, as in "Every video in the project", but `scout-brief.md` holds the voiceover's
+   lines (and the user's notes), and `footage` runs with `--no-transcribe` (the clips' sound is muted).
 3. Write `decisions.json` yourself, one range per beat, back to back to the voiceover's length: each beat shows what
    the line says (the item, the place, the train), cut on the word that starts it. A clip shorter than its beat
    gets a second clip; check lengths in `footage.json` before planning. No `assemble`.
@@ -56,7 +102,7 @@ and every shot, card and caption lands on its words. Nothing to ask about timing
 font while it is cached), each text role's look (`headline`, `popup`, `label`, `cta`, `captions` with lowercase,
 punctuation, italic and gaps: only where no card is up), `volumes` (footage under a voiceover, the voiceover, sounds),
 `music`, `cta_sound`, `overlay_sound` (the sound on every photo, clip or animation entrance: "Cut the wind Hew
-somewhat lower", never the pop) and `card_hold`. Every write starts from it; the plan's own keys win, so leave
+somewhat lower", never the pop) and `card_hold`. The style comes in two layers: `capcut-style.json` is shared by every recipe, and each recipe (`recipes/<id>.json`, the job's recipe; `write` and `learn` find it from the job, or a `"recipe"` key in `capcut.json`) keeps only its own `overrides` on top, so a new recipe starts from the shared style with nothing copied. Within a recipe, each shape keeps its own look: a 9:16 edit takes the `<role>_tall` keys over the shared ones, a 16:9 edit its `<role>_wide` keys, and `learn` saves a retouch only to the shape it was made on (the shared keys came from the user's 16:9 vlog edits). Every write starts from it; the plan's own keys win, so leave
 `sounds.overlay` out unless the beat needs its own sound (a money sound on a price).
 
 ## Captions, sizes and sounds (the user's rules)
@@ -77,86 +123,125 @@ somewhat lower", never the pop) and `card_hold`. Every write starts from it; the
   line would span more than 72% of the frame width (`text_width`, `FIT_W`), so it stays in the safe zone. Keep
   lines short (about 18 characters) so nothing has to shrink much.
 - **Entrance sound:** every photo or animation lands with "Cut the wind Hew somewhat lower" (house `overlay_sound`).
-After a hand-off, when the user says they retouched the copy ("look at my changes", "learn from my edit", "I fixed
-it in CapCut"): `python3 "$C" learn "<copy>" edits/<name>`. Tell them in plain words what it learned, and turn
-each `removed` and `added by hand` line (and anything else no setting covers) into a taste rule (TODO phase 3:
-the taste rules and recipes are rewritten there; until then list them for the user).
+
+## Learn (after the user retouched the copy)
+
+When the user says they retouched the copy ("look at my changes", "learn from my edit", "I fixed it in CapCut", or
+the page's Learn from my changes): `python3 "$C" learn "<copy>" edits/<name>`. From the page the app has already
+run it and pasted what it printed into the message: never run it again then. It compares the copy with what `write`
+put there (`written.json`) and writes each real change as a proposal in `edits/<name>/learn.json`; it saves nothing
+to the style. Turn each `removed` and `added by hand` line (and anything else no setting covers) into a rule
+proposal: `python3 "${CLAUDE_PLUGIN_ROOT}/lib/cca/recipes.py" propose edits/<name> rule "<rule in the user's
+words>"`. Never edit `capcut-style.json`, `taste.md` or a recipe file yourself: the user picks, per change, on the job
+page, whether it goes to every video (the shared layer), to some recipes, or nowhere. Tell them in plain words what
+you found, then `jobs.py wait <job> "Review what I learned"`. Outside the app, list the proposals
+(`recipes.py proposals edits/<name>`) and ask where each goes, then `recipes.py decide edits/<name> <n> all|<recipe ids>|skip`.
+
+The user's hand trims on the main track (a clip lengthened to finish a word) are theirs: before any rewrite, read
+the copy's main-track source ranges into `decisions.json` and place `words.json` on that clock, so `write` keeps
+them and every pop-up, b-roll item and motion clip follows its word (CapCut ripples the main track only, so after
+such a trim everything above it sits early until the copy is written again). Re-time `broll` items by their source
+second, not their old cut time.
 
 ## Every video in the project (no take)
 
 The footage is every video in the project's media panel (a trip, a day, an event), not one talking take. You decide the
 order and the cut; the user's `instructions=` (story, places, length, where their voiceover goes) lead every choice.
 
-1. `python3 "$C" footage "<project>" edits/<name>` writes `footage.json`: every clip still on disk, oldest shot first.
-   The shot order is the story's spine; change it only where the instructions or a stronger hook ask.
-2. In the background, transcribe each clip to `edits/<name>/transcripts/<clip stem>.json` (TODO phase 2: the
-   transcriber is rewritten there; free and local, cached, one clip at a time), and `python3 "$C" sheets edits/<name>/footage <every clip> --step 3`.
-3. Split the clips into batches of about 15 in shot order and launch one footage scout agent per batch (TODO
-   phase 2: the scouts are rewritten there) in ONE message, with `SHEETS` = `edits/<name>/footage`, its `CLIPS`,
-   `TRANSCRIPTS` = `edits/<name>/transcripts` and `BRIEF` = the instructions. Never Read a sheet yourself.
-4. From their JSON, write `edits/<name>/selects.json`: `[{"file", "from", "to"}]` in story order. Fit the length the user
-   gave (no length: about 60 s for 9:16, 2-3 min for 16:9). Keep every score-3 moment that fits, a beat for each place
+1. Write `edits/<name>/scout-brief.md`: the user's instructions (story, places, length, where their voiceover goes),
+   in their words. The scouts read it.
+2. `python3 "$C" footage "<project>" edits/<name>`, in the background (see Long commands). In one run it writes
+   `footage.json` (every clip still on disk, oldest shot first), transcribes every clip with sound (free, local,
+   cached; clips that are only wind or crowd are marked noise and left out of captions), writes `speech.md`, makes
+   the contact sheets, splits the clips into scout batches of about 15 in shot order and runs one `footage-scout`
+   per batch, all at once, into `scouts.json` and `scouts.md`. A batch with no answer: `python3 "$C" scout
+   edits/<name>` runs only the missing ones.
+3. Read `speech.md` (the story, in the user's words) and `scouts.md` (every usable moment, numbered `m1`, `m2`...,
+   with its clip, seconds, score, what it shows and says). The shot order is the story's spine; change it only where
+   the instructions or a stronger hook ask. Never Read a sheet or a transcript's JSON yourself.
+4. Write `edits/<name>/selects.json` in story order, one moment a line: `{"m": 12}`, with `"from"`/`"to"` beside it
+   only to change its seconds (`{"file", "from", "to"}` still works for a moment no scout listed). Fit the length the user
+   gave (no length: about 60 s for 9:16; for 16:9 the whole day as the user's own vlogs run it, 6-11 min, cutting
+   only repeats, dead air and shaky or blurred bits, never down to a short summary). Keep every score-3 moment that fits, a beat for each place
    or step the instructions name, moments of 1.5-4 s (a sentence someone says may run longer), and the clip's sound.
    Where the user will add a voiceover, keep 4-8 s of quiet, steady shots and note them in the plan. Hook: the most
    striking moment first (a reveal, a line to camera, the destination), then back to the start of the day.
-5. `python3 "$C" assemble edits/<name>` writes `decisions.json` and `words.json` (only the speech inside the picks,
-   moved onto the cut's clock). No `paper-edit.md`: step 4's plan table lists every moment (time, clip, what it shows).
+5. `python3 "$C" assemble edits/<name>` writes `decisions.json`, `words.json` (only the speech inside the picks,
+   moved onto the cut's clock) and `cut.md` (each moment's cut time, length, clip, what it shows and says). A pick
+   that runs past its clip's end is moved back inside it, same length, and named in the summary. Read `cut.md` for
+   the plan table and the animation cue words; no `paper-edit.md`.
 6. In `capcut.json` leave out `main` (each range names its clip) and set `"aspect"` to the job's aspect. Captions only
    when `words.json` has words. Place cards suit a trip: pop-ups with `"at"` (cut seconds) in place of `"word"`, one
    as each new place starts. B-roll is usually not needed: the footage is the picture.
 
 `capcut.py write` then builds the main track from `decisions.json`, clip after clip, each with its own sound.
 
-## 0. Look (one call)
+## 0. Look
 
-```bash
-python3 "$C" doctor && python3 "$C" projects && python3 "$C" sounds
-```
+`python3 "$C" doctor`, then `python3 "$C" projects` and `python3 "$C" sounds` (in a plain chat one call may chain
+them with `&&`; from the page, one command per call and no `projects`). `doctor` fails on an encrypted CapCut: tell
+the user this CapCut version cannot be written and stop. Then `python3 "$C" media "<project>"` for the project the
+user named (the newest if they named none); from the page only for a `"take"` job.
 
-`doctor` fails on an encrypted CapCut: tell the user this CapCut version cannot be written and stop. Then
-`python3 "$C" media "<project>"` for the project the user named (the newest if they named none).
+## 1. One question, everything at once (outside the app)
 
-## 1. One question, everything at once
-
-Ask in ONE AskUserQuestion call, skipping what the user already said:
+From the page the job file already answers this: skip to the music and taste rules below. Otherwise ask in ONE
+AskUserQuestion call, skipping what the user already said:
 
 - **Project** (when not named): the 3 newest from `projects`.
 - **What to add** (multiSelect): Cut, Captions and pop-ups, B-roll, Animations, Music.
 - **B-roll from** (with B-roll): the project's other media (`media` lists it) and the b-roll folder from Settings
   (Recommended, both), or a folder they name.
 
-Never ask for music: pick it from `sounds` by the video's mood (playful lo-fi, laid-back chill hop, a calm piano
-for a serious or reflective one) at 0.11. Read the recipe's taste rules once and follow them (TODO phase 3: the
-recipes and taste rules are rewritten there).
+**Music and taste (every edit).** Never ask for music: pick it from `sounds` by the video's mood (playful lo-fi, laid-back chill hop, a calm piano
+for a serious or reflective one) at 0.11. Read the taste rules once, both layers, in the app's data folder: `taste.md` (every video), then `recipes/<recipe>.taste.md` (this recipe's own; it wins where they differ). Follow every rule that fits this edit: hook sound, pause length (`--max-pause 0.25`), the CTA from the closing question held to the last frame, entrance sounds.
 
 ## 2. Cut (paper only, nothing renders)
 
-TODO phase 2: the cut scripts (transcription, retake and pause finding, timeline building, script matching) are
-rewritten there. What the step does: the main take is the project's video `media` names (the longest, or the one
-the user named). Transcribe it, find retakes and pauses, and build `decisions.json`, `words.json` and
-`paper-edit.md` with the recipe's pause target and a noise floor of -35 dB (the user's room hum hides pauses from a
-derived silence level). Then list the gaps over 0.3 s between words in `words.json`: each one left must be a
-sentence end or a number the transcript timed short (4.5%, 200+); any other is dead air, so raise the floor and
-build again. CapCut is the review: nothing renders. The hook: keep the opening when it already asks or promises;
-else move the strongest early line first.
+`X="${CLAUDE_PLUGIN_ROOT}/skills/cut/scripts/cut.py"`. The main take is the project's video `media` names (the
+longest, or the one the user named). A `script.md` in the edit folder (from the job, or one the user pasted) is used
+to spell names and to show each line's takes.
+
+1. `python3 "$X" prep edits/<name> "<take>"` transcribes the take (local and free, cached: a second run is
+   instant) and writes `transcript.txt` (phrases with their word numbers and seconds) and `candidates.md` (said
+   again, fillers, talking to self, unfinished phrases, and each script line's takes with the keeper marked).
+   Read those two, never `words.raw.json`. prep checks the transcript against the sound: speech Whisper skipped
+   (often the opening) or squeezed into one long word (where retakes hide) is heard again, and speech still with
+   no words is a `[?]` word. Read `candidates.md`'s "Heard again" section first: a `[?]` before a word or line
+   said again is a false start (cut it), and a phrase that turns up twice there is a retake (keep the last). A
+   `[?]` alone between sentences may be a breath: leave it. A first run that says "not set up": `python3
+   "${CLAUDE_PLUGIN_ROOT}/skills/cut/scripts/transcribe.py" setup` (it says what it downloads), then prep again.
+2. Decide the cut and write `edits/<name>/spans.json`:
+   `{"remove": [{"from": 12, "to": 20, "why": "retake"}], "hook": {"from": 140, "to": 152}}` (word numbers from
+   `transcript.txt`, inclusive; `{"text": "...", "after": <seconds>}` also works). Cut every retake's earlier
+   tries (the LAST complete take is the keeper), false starts, talking to self and um/uh; keep soft fillers that
+   carry the voice. `hook`: the strongest early line moved first, only when the opening does not already ask or
+   promise something.
+3. `python3 "$X" build edits/<name> "<take>" --floor -35` writes `decisions.json`, `words.json` and
+   `paper-edit.md`, and lists every gap over 0.3 s left between words. Each must be a sentence end, a breath
+   after a comma, or a number the transcript timed short (4.5%, 200+). A line marked `dead air?`: build again with
+   `--floor -30` (the room is louder than -35 dB), then `-25`. `--max-pause` follows the recipe (0.3 by default).
+
+CapCut is the review: nothing renders.
 
 ## 3. B-roll (an agent reads the pictures, never the main session)
 
 ```bash
-python3 "$C" sheets edits/<name>/broll "<each b-roll file or folder>"
+python3 "$C" broll edits/<name> "<each b-roll file or folder>"
 ```
 
-Then launch the b-roll scout agent (TODO phase 2: rewritten there) with `SHEETS` =
-`edits/<name>/broll` and `LINES` = `edits/<name>/paper-edit.md`. Never Read a sheet yourself: ten sheets in
-the main session are re-read on every later step. Use its picks as given. A pick with `known_person: true`
-never goes on a line that criticises someone (a red flag, an excuse, a mistake).
+It makes the contact sheets of the videos (screenshots and photos go in as they are), runs the `broll-scout` on
+`paper-edit.md` with the job's notes, and writes `edits/<name>/broll-picks.json`. Read that file, never a sheet:
+ten sheets in the main session are re-read on every later step. Use its picks as given. A pick with
+`known_person: true` never goes on a line that criticises someone (a red flag, an excuse, a mistake).
 
 ## 4. One plan, one approval
 
 Show one table in cut time: the cut (before -> after length, what was cut and why), the hook, every text card
 with its words, every b-roll pick with its line, each motion beat with what it will show, the music and sounds.
-Motion beats: the 2-4 lines that explain something with no shot to show it (a contrast, a list, an escalation),
-never the hook or the CTA. Pop-up and headline wording states the idea, not the exact words.
+Motion beats (the motion skill, step 1): the lines that explain something with no shot to show it (a contrast, a
+list, a route, an escalation), never the hook or the CTA; for each, the chosen visual idea and what appears on which
+word. Pop-up and headline wording states the idea, not the exact words.
 Ask once: write this? Nothing is built before the yes. With `"go": true` in the job, do not ask: show the
 table and carry on to step 5.
 
@@ -164,11 +249,15 @@ table and carry on to step 5.
 
 On the yes:
 
-1. `python3 "$C" copy "<project>"` once (skip when `<project> - AI edit` exists from this video; it prints the name).
+1. `python3 "$C" copy "<project>"` once per edit: it always makes a new copy (`<project> - AI edit`, then `... - AI edit 2`,
+   and so on) and prints its name. Save that name in `edits/<name>/copy.txt` and write only into it; a later write in
+   the same edit reads `copy.txt` instead of copying again. A copy this edit did not make belongs to an earlier edit
+   (the user may have retouched it, or keeps it to compare): never write into it.
 2. Write `edits/<name>/capcut.json` from the plan: `references/plan.md` (keys, cue words, framing math).
-3. Animations: TODO phase 3 (the animation step and its builder agent are rewritten there). Until then the plan
-   has no animation beats.
-4. When every clip is back (or with no animations): the user closes CapCut, then
+3. Animations (when `motion` is in `add` and the plan has beats): follow the **motion** skill, steps 2-4 (beats.json,
+   `motion.py brief`, then `motion.py build` in the background: it builds every clip at once and finishes). The
+   style and effort are the job's. While it runs, show the plan table and end your turn.
+4. When the build is back (or with no animations): the user closes CapCut, then
    `python3 "$C" write "<project> - AI edit" edits/<name>`. It ends with `check`; a PROBLEM line means fix
    `capcut.json` and write again.
 
@@ -180,19 +269,20 @@ remind them: Text > Auto captions > Filipino > Generate. A change: edit `capcut.
 again (it rebuilds the whole timeline, never stacks). The original project and `draft_content.before-ai.json`
 are the way back.
 
-**Changes after the hand-over keep the page's card current.** TODO phase 2: the job page's steps card is built
-there; every change asked after the hand-over posts its steps in the user's words ("Reading your changes in
-CapCut", "Writing into <project> - AI edit", "Waiting for you: close CapCut") and ends with the hand-over again.
+**Changes after the hand-over keep the page's card current.** Every change asked after the hand-over posts its
+steps in the user's words (`jobs.py step`: "Reading your changes in CapCut", "Writing into <project> - AI edit",
+"Waiting for you: close CapCut") and ends with `jobs.py done <id>` and the hand-over again.
 
-Then offer the voiceover package in one line, as the turn's next-step question (buttons "Yes, write it" / "Not now"):
-the `capcut-voiceover` skill writes the hooks, the viral opener, a MUTE/KEEP voiceover script and the YouTube,
-Facebook and TikTok captions for this edit. Skip the offer when the edit was "Voiceover first" (already recorded).
-On a yes, run the `capcut-voiceover` skill once the user has finished their own changes in CapCut and saved.
+From the page, the next steps are the page's own buttons (Voiceover script, Insert voiceover, Post): skip this
+offer. In a plain chat, offer the next step in one line once the user has finished their own changes in CapCut and
+saved: the `voiceover` skill (the opening hooks and a MUTE/KEEP script; not when the edit was "Voiceover first"),
+then `voiceover-insert` when the takes are recorded, and the `post` skill for the hooks and captions. Each starts
+from `post.py brief` on the edit folder.
 
 ## Rules
 
 - Never write the original project, never write with CapCut open, never read b-roll sheets in the main session.
-- One question before the cut, one approval before the build. Answer agent reports in a line.
+- One question before the cut, one approval before the build. Answer a helper's summary in a line.
 - A CapCut update can change the project format: `doctor` first on every run.
 - Every media path in the project is absolute: CapCut shows a relative one as a red (offline) clip. `sound_material`
   skips a saved sound whose path is relative or gone and `check` blocks any relative path. A clip the user reports
@@ -205,6 +295,11 @@ On a yes, run the `capcut-voiceover` skill once the user has finished their own 
 
 ## Files
 
-- `scripts/capcut.py`: doctor, projects, media, sounds, copy, sheets, footage, assemble, voiceover, write, learn, check, demo.
+- `scripts/capcut.py`: doctor, projects, media, sounds, copy, sheets, footage, scout, broll, assemble, voiceover, write, learn, check, demo.
+- `../cut/scripts/cut.py`: prep (transcribe, transcript.txt, candidates.md), build (spans.json to the cut), scriptmap.
+- `../cut/scripts/transcribe.py`: local word-timed transcription (faster-whisper), batch (many clips, one model load), setup, doctor.
+- `../../agents/broll-scout.md`, `footage-scout.md`: the scouts (Sonnet), read the sheets so the main session never does.
+  `capcut.py footage` and `broll` run them through `../../lib/cca/fanout.py` (all at once, one summary back).
+- `../../lib/cca/jobs.py`: step, wait, done for the page's steps card.
 - `scripts/templates.json`: CapCut's clip, caption, text and audio shapes (from a 9.6 project, no user paths).
 - `references/plan.md`: `capcut.json`, cue words and framing.

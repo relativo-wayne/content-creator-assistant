@@ -1,0 +1,131 @@
+{
+ "name": "Watercolor",
+ "category": "Painting & illustration",
+ "line": "Soft watercolour washes with a fine sepia pen line, like a travel sketchbook",
+ "suits": [
+  "Travel days and places",
+  "Food and cafés",
+  "Moods and memories",
+  "Slow, reflective lines",
+  "A day's route"
+ ],
+ "fits": [
+  "travel",
+  "trip",
+  "morning",
+  "walk",
+  "walked",
+  "temple",
+  "river",
+  "beach",
+  "mountain",
+  "cafe",
+  "coffee",
+  "food",
+  "ate",
+  "view",
+  "city",
+  "town",
+  "day",
+  "sunset",
+  "kyoto",
+  "tokyo",
+  "osaka",
+  "japan",
+  "vlog",
+  "memory",
+  "feel",
+  "felt",
+  "peaceful",
+  "beautiful"
+ ],
+ "engine": "hyperframes",
+ "canvas": {
+  "card": [
+   1280,
+   720
+  ]
+ },
+ "look": {
+  "paper": "#F7F1E3",
+  "ink": "#4A3426",
+  "blue": "#3B5BA9",
+  "sky": "#5C9CC4",
+  "green": "#6E8B3D",
+  "sienna": "#B5562B",
+  "ochre": "#D9A441",
+  "rose": "#B23A48",
+  "font": "Fraunces"
+ },
+ "estimates": {
+  "fast": {
+   "minutes": 2,
+   "tokens": 25000
+  },
+  "balanced": {
+   "minutes": 4,
+   "tokens": 60000
+  },
+  "strong": {
+   "minutes": 10,
+   "tokens": 160000
+  }
+ },
+ "clips": {
+  "talking-head": [
+   1,
+   2
+  ],
+  "vo-vlog-wide": [
+   3,
+   4
+  ],
+  "vo-vlog-tall": [
+   2,
+   3
+  ],
+  "free-form": [
+   0,
+   0
+  ]
+ },
+ "needs": [],
+ "proof": {
+  "line": "Our first morning in Kyoto, we walked from the station down to the river, then had matcha by the water.",
+  "aspect": "16:9",
+  "template": "vignettes",
+  "motif": "a dotted walking path",
+  "beat": {
+   "word": "station",
+   "until": "water.",
+   "idea": "the morning's walk: station, river, matcha",
+   "understand": "a slow morning walk through three places",
+   "ideas": [
+    "three painted vignettes joined by a dotted path",
+    "a painted map with the route",
+    "a sketchbook page with three sketches"
+   ],
+   "chosen": "three painted vignettes joined by a dotted walking path",
+   "build": [
+    {
+     "word": "station",
+     "show": "an ochre wash with a train drawn in pen"
+    },
+    {
+     "word": "river,",
+     "show": "a blue wash, waves"
+    },
+    {
+     "word": "matcha",
+     "show": "a green wash, a cup"
+    },
+    {
+     "word": "water.",
+     "show": "'first morning in Kyoto' written on top"
+    }
+   ],
+   "fallback": "STATION → RIVER → MATCHA"
+  }
+ },
+ "ready": true
+}

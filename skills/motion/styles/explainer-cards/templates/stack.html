@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<script src="assets/gsap.min.js"></script>
+<script src="assets/cards.js"></script>
+<style>
+  @font-face { font-family: 'TikTok Sans'; font-weight: 800; src: url('assets/tiktok-sans-800.woff2') format('woff2'); }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: {{W}}px; height: {{H}}px; overflow: hidden; background: #FFFFFF; }
+  #root { position: relative; width: {{W}}px; height: {{H}}px; background: #FFFFFF; color: #171614; }
+</style>
+</head>
+<body>
+<div id="root" data-composition-id="{{ID}}" data-start="0" data-duration="{{DUR}}" data-width="{{W}}" data-height="{{H}}"></div>
+<!-- Fast template: a stack of pills (steps, options, reasons), one per build step, in order.
+     Fill PROPS: items[k] arrives on BUILD[k]. icon: a Lucide SVG (motion.py icon <name>) or "". -->
+<script id="props" type="application/json">
+{"items": [{"text": "Step one", "icon": ""}, {"text": "Step two", "icon": ""}, {"text": "Step three", "icon": ""}]}
+</script>
+<script>
+  const WORDS = {{WORDS}};
+  const BUILD = {{BUILD}};
+  const DURATION = {{DUR}};
+  const P = JSON.parse(document.getElementById("props").textContent);
+  const C = Cards.init("{{ID}}", WORDS, BUILD, DURATION);
+  const step = (k) => BUILD[Math.min(k, BUILD.length - 1)];
+  C.ready(() => {
+  const n = P.items.length, gap = 26;
+  const h = Math.min(130, (C.H - 120 - (n - 1) * gap) / n), w = Math.min(1040, C.W - 160);
+  const top = C.H / 2 - (n * h + (n - 1) * gap) / 2 + h / 2;
+  P.items.forEach((it, k) => {
+    const s = step(k);
+    const el = C.pill(it.icon, it.text, C.W / 2, top + k * (h + gap), w, { h, size: Math.round(h * 0.45), word: s.i,
+      edge: it.chosen ? C.look.ok : undefined });
+    C.pop(el, C.at(s.i));
+  });
+  C.end();
+  });
+</script>
+</body>
+</html>

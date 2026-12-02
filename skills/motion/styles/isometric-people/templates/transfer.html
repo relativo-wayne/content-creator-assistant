@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<script src="assets/gsap.min.js"></script>
+<script src="assets/kit.js"></script>
+<script src="assets/three.min.js"></script>
+<script src="assets/isometric-people.js"></script>
+<style>
+  @font-face { font-family: 'Nunito'; font-weight: 600; src: url('assets/nunito-600.woff2') format('woff2'); }
+  @font-face { font-family: 'Nunito'; font-weight: 800; src: url('assets/nunito-800.woff2') format('woff2'); }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: {{W}}px; height: {{H}}px; overflow: hidden; background: #F3EFE6; }
+  #root { position: relative; width: {{W}}px; height: {{H}}px; }
+</style>
+</head>
+<body>
+<div id="root" data-composition-id="{{ID}}" data-start="0" data-duration="{{DUR}}" data-width="{{W}}" data-height="{{H}}"></div>
+<!-- Fast template: something passing from one place to another through a middle one, as a small 3D scene in a row
+     left to right (you → the bank → your family). The steps go in this order, one per BUILD step:
+     the sender and the middle place, with the thing travelling to the middle; the receiving place and its people;
+     the thing travelling on to them, with the time pill; the cut the middle place keeps, with its red pill.
+     from/via/to: label, kind (person, bank, shop, house, tower), people (how many stand at it, 0-3).
+     thing: coin, parcel or note. time and cut are optional. -->
+<script id="props" type="application/json">
+{"from": {"label": "You", "kind": "person"}, "via": {"label": "Bank", "kind": "bank"},
+ "to": {"label": "Family", "kind": "house", "people": 2}, "thing": "coin", "time": "In minutes", "cut": "− fee"}
+</script>
+<script>
+  const WORDS = {{WORDS}};
+  const BUILD = {{BUILD}};
+  const DURATION = {{DUR}};
+  const P = JSON.parse(document.getElementById("props").textContent);
+  K.init("{{ID}}", WORDS, BUILD, DURATION);
+  K.ready(() => {
+  K.stage({ view: 6.8, lift: 0.9 });
+  // u runs left to right on screen, v toward the viewer: the scene reads like a sentence
+  const at = (u, v) => [(u + v) / Math.SQRT2, (v - u) / Math.SQRT2];
+  K.tile(6.6, 6.6, { noInk: true });   // the ground: not measured, only what stands on it
+  const tOf = (j) => K.at(K.step(Math.min(j, BUILD.length - 1)).i) + Math.max(0, j - (BUILD.length - 1)) * 0.7;
+  const wOf = (j) => j < BUILD.length ? K.step(j).i : null;
+  const make = (spot, u, v) => {
+    const [x, z] = at(u, v), k = spot.kind || "person";
+    if (k === "person") return K.person(x, z, { shirt: "orange", face: Math.PI / 2 });
+    return K[k](x, z, k === "bank" ? { color: "blue" } : k === "shop" ? { color: "green" } : {});
+  };
+  const shirts = ["blue", "green", "purple"];
+  const crowd = (n, u, v, t) => { for (let k = 0; k < n; k++) { const [x, z] = at(u - 0.75 + k * 0.8, v + 1.3 + (k % 2) * 0.25);
+    const p = K.person(x, z, { shirt: shirts[k % 3], skin: k % 3, face: -Math.PI / 4 + 0.2 }); K.arrive(p, t + 0.12 * k); } };
+  const thing = K[P.thing || "coin"]({ size: 1.7 });
+  const pill = (text, target, t, j, red) => { const l = K.label3(text, target, { word: wOf(j), bg: red ? "#EF4444" : undefined, color: red ? "#FFF" : undefined }); K.pop(l, t, { from: 0.5 }); };
+
+  // 1. the sender and the middle place; the thing travels to the middle
+  let t = tOf(0);
+  const A = make(P.from, -3.3, 0.6); K.arrive(A, t); pill(P.from.label, A, t + 0.15, 0);
+  const B = make(P.via, -0.2, -0.3); K.arrive(B, t + 0.25); pill(P.via.label, B, t + 0.4, 0);
+  // the thing lands in front of the middle place, where it stays in view
+  const a = A.position, b = B.position, [bx, bz] = at(-0.2, 1.4);
+  K.toss(thing, [a.x, 1.1, a.z], [bx, 0.45, bz], t + 0.5, 0.8, 1.6);
+  // 2. the receiving place and its people
+  t = tOf(1);
+  const C = make(P.to, 3.0, -0.4); K.arrive(C, t); pill(P.to.label, C, t + 0.15, 1);
+  crowd(P.to.people || 0, 2.6, -0.4, t + 0.2);
+  // 3. the thing travels on, with how long it takes
+  t = tOf(2);
+  const c = C.position;
+  const [cx, cz] = at(2.6, 2.0);
+  K.toss(thing, [bx, 0.45, bz], [cx, 1.0, cz], t - 0.3, 0.9, 1.8);
+  if (P.time) { const [mx, mz] = at(1.2, 2.2); pill(P.time, [mx, 0.1, mz], t, 2); }
+  // 4. what the middle keeps
+  if (P.cut) {
+    t = tOf(P.time ? 3 : 2);
+    const cut = K[P.thing || "coin"]({ size: 1.3 });
+    // a smaller one floats beside the middle place, under its red pill
+    const [fx, fz] = at(-1.8, 1.0);
+    K.arrive(cut, t); K.hold(cut, [fx, 1.0, fz], t);
+    pill(P.cut, [fx, 1.5, fz], t + 0.1, P.time ? 3 : 2, true);
+  }
+  K.end();
+  });
+</script>
+</body>
+</html>

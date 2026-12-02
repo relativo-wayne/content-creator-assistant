@@ -1,0 +1,47 @@
+<!-- Fast template: a case file. BUILD[0]: the subject is typed under the file number and the photo drops on;
+     then each fact is typed on its own BUILD step (circle: true rings it in red pen); on the last BUILD step the
+     stamp slams across. file (a file number), subject (2-4 words), icon (Lucide, the photo's subject),
+     facts[]: text (2-6 words, "LABEL:  value" reads well), circle; stamp (1-3 words). -->
+<script id="props" type="application/json">
+{"file": "FILE NO. 2291", "subject": "BIG COMPANY INC.", "icon": "building-2",
+ "facts": [{"text": "PROFIT:   ₱2 BILLION", "circle": true}, {"text": "TAX PAID: ALMOST ZERO"}], "stamp": "NO CHARGES"}
+</script>
+<script>
+  const WORDS = {{WORDS}};
+  const BUILD = {{BUILD}};
+  const DURATION = {{DUR}};
+  const P = JSON.parse(document.getElementById("props").textContent);
+  K.init("{{ID}}", WORDS, BUILD, DURATION);
+  K.ready(() => {
+  const S = K.desk();
+  const tOf = (k) => K.when(Math.min(k, BUILD.length - 1)) + Math.max(0, k - (BUILD.length - 1)) * 0.8;
+  const wOf = (k) => k < BUILD.length ? K.step(k).i : null;
+  const x0 = S.x + 50, t0 = tOf(0);
+  const fn = K.typed(P.file, x0, S.y + 36, { size: 30, color: "#6B655C" });
+  K.fade(fn, t0 - 0.3, 0.3);
+  const rule = K.redact(x0, S.y + 84, 560, 3); K.fade(rule, t0 - 0.3, 0.3); rule.setAttribute("data-pass", "");
+  const pw = 270, ph = 300, px = S.x + S.w - pw - 60, py = S.y + 50;
+  // the subject wraps before the photo; the facts start under it
+  const subj = K.typed("SUBJECT: " + P.subject, x0, S.y + 108, { size: 48, weight: 700, maxW: px - x0 - 50, word: wOf(0) });
+  const fy = S.y + 108 + subj.firstChild.offsetHeight + 50, gap = 80;   // measured before K.typeOut, which empties the line until its time
+  K.typeOut(subj, t0);
+  const ph1 = K.photo(P.icon, px, py, pw, ph, { word: wOf(0) });
+  K.drop(ph1, t0 + 0.3);
+  // filler lines already blacked out: the file has more in it than we may see
+  const facts = P.facts || [], ry = Math.max(S.y + 360, fy + facts.length * gap + 20);
+  [[ry, 460], [ry + 48, 320]].forEach(([y, w], k) => { const r = K.redact(x0, y, w, 30, { pass: true }); K.bar(r, t0 + 0.6 + 0.15 * k); });
+  facts.forEach((f, k) => {
+    const t = tOf(k + 1), y = fy + k * gap;
+    const el = K.typed(f.text, x0, y, { size: 48, maxW: px - x0 - 50, word: wOf(k + 1) });
+    K.typeOut(el, t);
+    if (f.circle) { const r = el.getBoundingClientRect(); const c = K.penCircle(x0, y, r.width, r.height, {}); K.draw(c, t + f.text.length / 28 + 0.1, 0.5); }
+  });
+  if (P.stamp) {
+    const k = facts.length + 1, st = K.stamp(P.stamp, S.x + S.w * 0.74, S.y + S.h - 110, { word: wOf(k), size: 70 });
+    K.slam(st, tOf(k));
+  }
+  K.end();
+  });
+</script>
+</body>
+</html>

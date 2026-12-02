@@ -8,18 +8,17 @@ the Terminal. Everything goes through two append-only files in <edit>/job/:
     chat.jsonl   {"at", "text"}                                       what the user typed in the chat box
     chat.read    how many chat.jsonl lines Claude has been given
 
-The hooks fill and empty them, so the skill does nothing special:
+The hooks (hooks/hooks.json) fill and empty them, so the skill does nothing special:
 - PreToolUse: Claude's new text since the last call goes on the feed as a "claude" line, then the tool as a "tool" line
   (a Bash call's description, a skill's name, the file it reads or writes).
 - PostToolUse: chat messages not yet given to Claude come back as additionalContext, so a Claude deep in work reads
   them at its next step.
-- Stop: Claude's last text goes on the feed. Unread chat blocks the stop (Claude answers it). With none, and no
-  wait listener, the stop is blocked once to tell Claude to start one in the background, so a message typed while
-  it is idle wakes it.
+- Stop: Claude's last text goes on the feed. Unread chat blocks the stop (Claude answers it). A message typed after
+  Claude stopped starts the job's runner again (runner.py), which resumes the conversation with it.
 
-TODO phase 2: the hooks, the job page and its wait listener are built in phase 2, which wires edit_of() and the
-Stop message below to them.
+Only a session that works on a job (jobs.py: the job's "session") is mirrored; every other session passes through.
 
+    py chatfeed.py pre|post|stop   the hooks (the payload on stdin)
     py chatfeed.py demo   self-check
 """
 import json
@@ -28,14 +27,18 @@ import sys
 import time
 from pathlib import Path
 
-BEAT_S = 6   # the job's wait listener touches job/.listening at least this often
 SKIP = {"mcp__ccd_turn__update_plan", "mcp__ccd_turn__wrap_up", "ToolSearch", "TaskStop", "AskUserQuestion"}
 
 
 def edit_of(payload):
-    """The CapCut edit this Claude works on, or None.
-    TODO phase 2: find it from the job queue (the job whose Claude session is payload["session_id"])."""
-    return None
+    """The edit folder of the job this Claude session works on, or None (any other session)."""
+    sid = (payload or {}).get("session_id")
+    if not sid:
+        return None
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import jobs
+    j = jobs.by_session(sid)
+    return j["edit"] if j else None
 
 
 def _append(path, row):
@@ -205,13 +208,6 @@ def tool_line(payload):
     return ""
 
 
-def listening(edit):
-    try:
-        return time.time() - (Path(edit) / "job" / ".listening").stat().st_mtime < BEAT_S * 2
-    except OSError:
-        return False
-
-
 def pre(payload):
     edit = edit_of(payload)
     if edit:
@@ -230,7 +226,7 @@ def post(payload):
 
 
 def stop(payload):
-    """Stop: the last text on the feed; unread chat or no listener blocks the stop once. Returns JSON or None."""
+    """Stop: the last text on the feed; unread chat blocks the stop so Claude answers it. Returns JSON or None."""
     edit = edit_of(payload)
     if not edit:
         return None
@@ -238,11 +234,19 @@ def stop(payload):
     msgs = unread(edit)
     if msgs:
         return {"decision": "block", "reason": chat_text(edit, msgs)}
-    if payload.get("stop_hook_active") or listening(edit):
-        return None
-    return {"decision": "block", "reason": (   # TODO phase 2: name the wait listener's command here
-        "The job page's chat box needs a listener while you are idle. Start the job's wait listener in the "
-        "background, then end your turn with no other change. When it prints CHAT lines, answer them and start it again.")}
+    return None
+
+
+def hook(kind):
+    """Run as a hook: the payload on stdin, the answer (if any) on stdout. Never fails the tool call."""
+    try:
+        payload = json.loads(sys.stdin.buffer.read().decode("utf-8", "replace") or "{}")
+        out = {"pre": pre, "post": post, "stop": stop}[kind](payload)
+        if isinstance(out, dict):
+            sys.stdout.write(json.dumps(out))
+    except Exception:   # a hook must never block Claude's work
+        pass
+    return 0
 
 
 def demo():
@@ -271,8 +275,23 @@ def demo():
     assert [x["text"] for x in read_feed(edit) if x["kind"] == "claude"] == ["Cutting the take now.", "Plan ready.", "Building the clip."]
     assert tool_line({"tool_name": "Bash", "tool_input": {"description": "Transcribe the take"}}) == "Transcribe the take"
     assert tool_line({"tool_name": "mcp__ccd_turn__update_plan", "tool_input": {}}) == ""
+    os.environ["CCA_HOME"] = str(tmp / "home")   # a session on a job is mirrored, any other passes through
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import jobs
+    j = jobs.create("Hook Test")
+    assert edit_of({"session_id": j["session"]}) == j["edit"] and edit_of({"session_id": "other"}) is None
+    say_user(j["edit"], "louder please")
+    assert stop({"session_id": j["session"]})["decision"] == "block"
+    assert stop({"session_id": j["session"]}) is None, "answered once"
+    pre({"session_id": j["session"], "tool_name": "Bash", "tool_input": {"description": "Cutting the take"}})
+    assert read_feed(j["edit"])[-1] == {**read_feed(j["edit"])[-1], "kind": "tool", "text": "Cutting the take"}
     print("chatfeed demo ok")
 
 
 if __name__ == "__main__":
-    sys.exit(demo() if sys.argv[1:] == ["demo"] else 0)
+    a = sys.argv[1:]
+    if a == ["demo"]:
+        sys.exit(demo())
+    if a[:1] and a[0] in ("pre", "post", "stop"):
+        sys.exit(hook(a[0]))
+    print(__doc__)

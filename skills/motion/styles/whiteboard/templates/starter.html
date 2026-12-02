@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<script src="assets/gsap.min.js"></script>
+<script src="assets/kit.js"></script>
+<script src="assets/whiteboard.js"></script>
+<style>
+  @font-face { font-family: 'Kalam'; font-weight: 400; src: url('assets/kalam-400.woff2') format('woff2'); }
+  @font-face { font-family: 'Kalam'; font-weight: 700; src: url('assets/kalam-700.woff2') format('woff2'); }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: {{W}}px; height: {{H}}px; overflow: hidden; background: #FBFBF8; }
+  #root { position: relative; width: {{W}}px; height: {{H}}px; }
+</style>
+</head>
+<body>
+<div id="root" data-composition-id="{{ID}}" data-start="0" data-duration="{{DUR}}" data-width="{{W}}" data-height="{{H}}"></div>
+<script>
+  const WORDS = {{WORDS}};   // when each word lands, in clip seconds
+  const BUILD = {{BUILD}};   // what appears on which word (i = index in WORDS)
+  const DURATION = {{DUR}};
+
+  K.init("{{ID}}", WORDS, BUILD, DURATION);
+  K.ready(() => {
+  K.board(); K.penOn();
+  // Draw this line with the kit (K.*) and the whiteboard helpers: K.sketchIcon + K.sketch (an icon drawn
+  // stroke by stroke with the pen), K.stroke / K.arrow / K.circleMark / K.boxMark / K.underline (marker strokes,
+  // drawn with K.sketch), K.letter + K.write (hand lettering). Tag what each build step reveals with { word: BUILD[k].i }.
+  // Example:  const a = K.sketchIcon(SVG, 320, 300, 170, { word: BUILD[0].i });  K.sketch(a, K.when(0), 0.9);
+  K.end();
+  });
+</script>
+</body>
+</html>

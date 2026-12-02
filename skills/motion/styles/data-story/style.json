@@ -1,0 +1,30 @@
+{
+ "name": "Data story",
+ "category": "Data & maps",
+ "line": "One clean editorial chart that draws on with your numbers, the key points called out",
+ "suits": ["Growth and trends over time", "Before and after numbers", "Stats and research", "Prices going up or down", "Channel and business results"],
+ "fits": ["grew", "growth", "trend", "since", "year", "years", "month", "months", "january", "june", "december", "followers", "views", "subscribers", "price", "prices", "inflation", "rate", "rates", "percent", "%", "data", "study", "research", "rose", "dropped", "fell", "doubled", "times", "chart"],
+ "engine": "hyperframes",
+ "canvas": {"card": [1280, 720]},
+ "look": {"bg": "#FFFFFF", "ink": "#1A1A1A", "muted": "#80868B", "grid": "#E8EAED", "accent": "#E4572E", "second": "#2E86AB", "font": "IBM Plex Sans"},
+ "estimates": {
+  "fast": {"minutes": 2, "tokens": 22000},
+  "balanced": {"minutes": 4, "tokens": 55000},
+  "strong": {"minutes": 9, "tokens": 150000}
+ },
+ "clips": {"talking-head": [2, 3], "vo-vlog-wide": [2, 3], "vo-vlog-tall": [2, 3], "free-form": [0, 0]},
+ "needs": [],
+ "proof": {
+  "line": "My page had five hundred followers in January, two thousand by June, and ten thousand by December.",
+  "aspect": "9:16",
+  "template": "trend",
+  "beat": {"word": "five", "until": "December.", "idea": "the page grew 20x in a year",
+   "understand": "slow at first, then fast: 500 to 10,000",
+   "ideas": ["a line chart drawing on with three call-outs", "three bars getting taller", "a big counter"],
+   "chosen": "a line chart of the year drawing on, with 500, 2,000 and 10,000 called out",
+   "build": [{"word": "five", "show": "the headline, the chart, 500 at January"}, {"word": "June,", "show": "the line to June, 2,000"},
+             {"word": "December.", "show": "the line to December, 10,000 — 20x in a year"}],
+   "fallback": "500 → 10,000 FOLLOWERS"}
+ },
+ "ready": true
+}

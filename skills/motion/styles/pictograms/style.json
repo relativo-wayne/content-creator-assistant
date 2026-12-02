@@ -1,0 +1,111 @@
+{
+ "name": "Pictograms",
+ "category": "Graphic & type",
+ "line": "Picture statistics: rows of solid figures, one colour for the part that matters",
+ "suits": [
+  "How many out of how many",
+  "Survival rates and odds",
+  "People and populations",
+  "Comparing groups"
+ ],
+ "fits": [
+  "out",
+  "of",
+  "every",
+  "people",
+  "only",
+  "most",
+  "few",
+  "percent",
+  "ten",
+  "hundred",
+  "one",
+  "start",
+  "survive",
+  "chance",
+  "odds",
+  "friends",
+  "workers",
+  "filipinos"
+ ],
+ "engine": "hyperframes",
+ "canvas": {
+  "card": [
+   1280,
+   720
+  ]
+ },
+ "look": {
+  "bg": "#F2EFE8",
+  "ink": "#20242A",
+  "blue": "#2563A8",
+  "orange": "#E8742C",
+  "font": "Barlow"
+ },
+ "estimates": {
+  "fast": {
+   "minutes": 2,
+   "tokens": 25000
+  },
+  "balanced": {
+   "minutes": 4,
+   "tokens": 60000
+  },
+  "strong": {
+   "minutes": 10,
+   "tokens": 160000
+  }
+ },
+ "clips": {
+  "talking-head": [
+   2,
+   3
+  ],
+  "vo-vlog-wide": [
+   2,
+   3
+  ],
+  "vo-vlog-tall": [
+   2,
+   3
+  ],
+  "free-form": [
+   0,
+   0
+  ]
+ },
+ "needs": [],
+ "proof": {
+  "line": "If ten friends start a business, maybe three last a year, and only one makes real money.",
+  "aspect": "9:16",
+  "template": "count",
+  "beat": {
+   "word": "ten",
+   "until": "money.",
+   "idea": "of 10 who start, 3 last a year and 1 makes money",
+   "understand": "10 start, 3 last, 1 wins",
+   "ideas": [
+    "a row of 10 figures recoloured",
+    "a funnel",
+    "three bars"
+   ],
+   "chosen": "a row of 10 figures: grey, then 3 turn blue, then 1 turns orange, with a legend",
+   "build": [
+    {
+     "word": "ten",
+     "show": "10 grey figures, '10 start'"
+    },
+    {
+     "word": "three",
+     "show": "3 turn blue, '3 last a year'"
+    },
+    {
+     "word": "one",
+     "show": "1 turns orange, '1 makes money'"
+    }
+   ],
+   "fallback": "10 → 3 → 1"
+  }
+ },
+ "ready": true
+}

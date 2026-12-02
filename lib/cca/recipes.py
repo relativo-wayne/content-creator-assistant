@@ -1,0 +1,418 @@
+#!/usr/bin/env python3
+"""Recipes and what the app learns: two layers, read on every edit. Stdlib only.
+
+    py recipes.py list                         the recipes
+    py recipes.py show <id>                    a recipe with its style as an edit sees it (shared + its own)
+    py recipes.py taste <id>                   the taste rules an edit of this recipe reads (shared, then its own)
+    py recipes.py propose <edit_dir> rule "<rule>" [--recipe <id>]   a taste rule learned from a retouch, for the
+                                               user to place (every video, some recipes, or skip) on the job page
+    py recipes.py proposals <edit_dir>         what is waiting for the user's choice
+    py recipes.py decide <edit_dir> <n> all|<recipe ids>|skip   place one: every video, some recipes, or nowhere
+    py recipes.py demo                         self-check
+
+The layers, in the app's data folder (~/.content-creator-assistant, CCA_HOME overrides it):
+
+    capcut-style.json        SHARED style: what every edit starts from, whatever the recipe (and any new recipe)
+    taste.md                 SHARED taste rules: read first by every edit
+    recipes/<id>.json        {"id", "name", "aspect", "media", "voiceover", "add", "overrides": {...}}: only where this
+                             recipe differs from the shared style; it wins over the shared style
+    recipes/<id>.taste.md    only this recipe's own rules, read after the shared ones (they win on a clash)
+    recipes/<id>.log.jsonl   every change to the recipe, dated, with the edit it was learned from
+    shared.log.jsonl         every change to the shared layer
+
+A style is {role: {field: value}} plus a few single values (card_hold, font, music...). Roles end in _tall (9:16)
+or _wide (16:9) where a shape needs its own look; the plain role is the start for both shapes.
+
+Learning never saves by itself. capcut.py learn (style) and `propose` (taste rules) write proposals to
+<edit_dir>/learn.json; the job page shows each with a choice: every video (the shared layer, and the same key is
+taken out of every recipe's overrides so all of them really get it), chosen recipes (their overrides), or skip.
+"""
+import copy
+import json
+import os
+import shutil
+import sys
+import time
+from pathlib import Path
+
+DEFAULTS = [
+    {"id": "talking-head", "name": "Talking head 9:16", "aspect": "9:16", "media": "take", "voiceover": "none",
+     "add": ["cut", "popups", "broll", "motion", "music"]},
+    {"id": "vo-vlog-wide", "name": "Voiceover vlog 16:9", "aspect": "16:9", "media": "all", "voiceover": "after",
+     "add": ["cut", "popups", "motion", "music"],
+     # the user's Japan vlogs: small animations inside the safe zone, their travel music at 11%, the soft pop
+     "overrides": {"motion_wide": {"scale": 0.30, "x": 0.0, "y": 0.35},
+                   "music_wide": {"name": "Travel Vlog Chill", "volume": 0.11}, "overlay_sound": "capcut-pop"}},
+    {"id": "vo-vlog-tall", "name": "Voiceover vlog 9:16", "aspect": "9:16", "media": "all", "voiceover": "recorded",
+     "add": ["cut", "popups", "motion", "music"]},
+    {"id": "free-form", "name": "Free-form", "aspect": "9:16", "media": "take", "voiceover": "none", "add": ["cut"]},
+]
+ATOMIC = ("font", "cta_sound", "music", "music_tall", "music_wide")   # change as one value, never field by field
+SKIP_KEYS = ("learned_from",)
+ROLE_NAMES = {"headline": "Headline", "popup": "Pop-up", "label": "Price label", "cta": "CTA", "captions": "Captions",
+              "motion": "Animation", "volumes": "Volume", "fit": "Text fit"}
+FIELD_NAMES = {"y": "height on screen", "scale": "size", "size": "font size", "color": "colour", "outline": "outline",
+               "outline_width": "outline thickness", "bold": "bold", "italic": "italic", "box": "box behind the text",
+               "lowercase": "lowercase", "punctuation": "punctuation", "gaps": "only where no card is up",
+               "main_under_voiceover": "footage under a voiceover", "voiceover": "voiceover", "sfx": "sound effects"}
+
+
+def home():
+    return Path(os.environ.get("CCA_HOME") or Path.home() / ".content-creator-assistant")
+
+
+def folder():
+    return home() / "recipes"
+
+
+def _read(p, default):
+    try:
+        return json.loads(Path(p).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return default
+
+
+def _write(p, data):
+    p = Path(p)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_name(p.name + ".tmp")
+    tmp.write_text(json.dumps(data, indent=1, ensure_ascii=False), encoding="utf-8")
+    os.replace(tmp, p)
+
+
+def _log(path, change, learned_from=None):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    row = {"at": time.strftime("%Y-%m-%d %H:%M"), "change": change}
+    if learned_from:
+        row["from"] = learned_from
+    with open(path, "a", encoding="utf-8") as f:
+        f.write(json.dumps(row, ensure_ascii=False) + "\n")
+
+
+def log(rid, change, learned_from=None):
+    _log(folder() / f"{rid}.log.jsonl" if rid != "all" else home() / "shared.log.jsonl", change, learned_from)
+
+
+def history(rid, n=50):
+    p = folder() / f"{rid}.log.jsonl" if rid != "all" else home() / "shared.log.jsonl"
+    try:
+        return [json.loads(x) for x in p.read_text(encoding="utf-8").splitlines()[-n:]]
+    except (OSError, ValueError):
+        return []
+
+
+# ---------------------------------------------------------------- style layers
+
+def merge(base, top):
+    """base with top over it, one level deep: a role's fields merge, single values are replaced."""
+    out = copy.deepcopy(base)
+    for k, v in (top or {}).items():
+        if isinstance(v, dict) and isinstance(out.get(k), dict) and k not in ATOMIC:
+            out[k] = {**out[k], **v}
+        else:
+            out[k] = copy.deepcopy(v)
+    return out
+
+
+def diff(base, full):
+    """What full has that base does not (the overrides that turn base into full)."""
+    out = {}
+    for k, v in full.items():
+        if k in SKIP_KEYS:
+            continue
+        b = base.get(k)
+        if isinstance(v, dict) and isinstance(b, dict) and k not in ATOMIC:
+            d = {f: x for f, x in v.items() if b.get(f) != x}
+            if d:
+                out[k] = d
+        elif b != v:
+            out[k] = copy.deepcopy(v)
+    return out
+
+
+def shared_style():
+    return _read(home() / "capcut-style.json", {})
+
+
+def seed():
+    """Make any built-in recipe that is missing (no overrides: the shared style as it is), and move a recipe file from
+    the first version (a full "style" copy) to overrides. Never changes how an edit looks. Returns what it did."""
+    did = []
+    sh = shared_style()
+    for r in DEFAULTS:
+        p = folder() / f"{r['id']}.json"
+        cur = _read(p, None)
+        if cur is None:
+            _write(p, {**r, "overrides": r.get("overrides", {})})
+            log(r["id"], "started from the shared style and taste rules")
+            did.append(f"made {r['id']}")
+        elif "style" in cur:
+            cur["overrides"] = diff(sh, cur.pop("style"))
+            _write(p, cur)
+            did.append(f"layered {r['id']}")
+    for p in folder().glob("*.json"):
+        # music used to ride on the animations tick ("Animations and music"): it is its own tick now, so a recipe
+        # that had animations keeps its music
+        cur = _read(p, None)
+        if isinstance(cur, dict) and isinstance(cur.get("add"), list) and cur.get("add_version", 1) < 2:
+            if "motion" in cur["add"] and "music" not in cur["add"]:
+                cur["add"].insert(cur["add"].index("motion") + 1, "music")
+            cur["add_version"] = 2
+            _write(p, cur)
+            did.append(f"music tick {p.stem}")
+    return did
+
+
+def ids():
+    seed()
+    return sorted(p.stem for p in folder().glob("*.json") if not p.stem.endswith(".tmp"))
+
+
+def get(rid):
+    seed()
+    return _read(folder() / f"{rid}.json", None) if rid else None
+
+
+def all_recipes():
+    order = [r["id"] for r in DEFAULTS]
+    return [get(i) for i in sorted(ids(), key=lambda i: (order.index(i) if i in order else 99, i))]
+
+
+def style(rid):
+    """The style an edit of this recipe gets: the shared style with the recipe's overrides on top. None when there
+    is no such recipe (the caller then uses the shared style alone)."""
+    r = get(rid)
+    return merge(shared_style(), r.get("overrides", {})) if r else None
+
+
+def set_value(target, key, field, value, learned_from=None, label=None):
+    """One style change into a layer. target "all": the shared style, and the same key taken out of every recipe's
+    overrides, so every edit (every recipe, and recipes made later) gets it. A recipe id: its overrides only."""
+    def put(d):
+        if field is None:
+            d[key] = copy.deepcopy(value)
+        else:
+            d.setdefault(key, {})[field] = copy.deepcopy(value)
+    what = label or f"{key}{'.' + field if field else ''} -> {value}"
+    if target == "all":
+        sh = shared_style()
+        put(sh)
+        _write(home() / "capcut-style.json", sh)
+        log("all", what, learned_from)
+        for rid in ids():
+            r = get(rid)
+            o = r.get("overrides", {})
+            if field is None and key in o:
+                o.pop(key)
+            elif field is not None and field in o.get(key, {}):
+                o[key].pop(field)
+                if not o[key]:
+                    o.pop(key)
+            else:
+                continue
+            _write(folder() / f"{rid}.json", r)
+            log(rid, f"now follows the shared style for {what.split(':')[0]}", learned_from)
+        return
+    r = get(target)
+    if not r:
+        raise SystemExit(f"ERROR: no recipe '{target}'")
+    put(r.setdefault("overrides", {}))
+    _write(folder() / f"{target}.json", r)
+    log(target, what, learned_from)
+
+
+# ---------------------------------------------------------------- taste layers
+
+def taste_paths(rid):
+    """[shared taste.md, the recipe's own rules]: what an edit reads, in that order (only the files that exist)."""
+    out = [home() / "taste.md"]
+    if rid:
+        out.append(folder() / f"{rid}.taste.md")
+    return [p for p in out if p.exists()]
+
+
+def add_rule(target, rule, learned_from=None):
+    p = home() / "taste.md" if target == "all" else folder() / f"{target}.taste.md"
+    if target != "all" and not get(target):
+        raise SystemExit(f"ERROR: no recipe '{target}'")
+    text = p.read_text(encoding="utf-8") if p.exists() else (
+        "# My editing taste\n" if target == "all" else f"# {get(target)['name']}: its own rules\n")
+    if "## Learned" not in text:
+        text = text.rstrip() + "\n\n## Learned\n"
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(text.rstrip() + f"\n- {rule.strip()}\n", encoding="utf-8")
+    log(target, f"rule: {rule.strip()}", learned_from)
+
+
+# ---------------------------------------------------------------- proposals (learn.json in the edit folder)
+
+def label_of(key, field, old, new):
+    base = key
+    shape = ""
+    for suf, name in (("_tall", " (9:16)"), ("_wide", " (16:9)")):
+        if key.endswith(suf):
+            base, shape = key[: -len(suf)], name
+    role = ROLE_NAMES.get(base, base.replace("_", " ").capitalize())
+    show = lambda v: "not set" if v is None else "off" if v is False else ("on" if v is True else (v.get("title") or v.get("name") or "set") if isinstance(v, dict) else v)
+    if field is None:
+        return f"{role}{shape}: {show(old)} -> {show(new)}"
+    return f"{role}{shape} {FIELD_NAMES.get(field, field)}: {show(old)} -> {show(new)}"
+
+
+def _proposals_path(edit):
+    return Path(edit) / "learn.json"
+
+
+def proposals(edit):
+    return _read(_proposals_path(edit), {"recipe": None, "from": None, "items": []})
+
+
+def _save_proposals(edit, data):
+    _write(_proposals_path(edit), data)
+
+
+def propose_style(edit, recipe, learned_from, before, after, was=None):
+    """Every field the retouch changed, as one proposal each, replacing any not yet answered from an earlier learn."""
+    data = proposals(edit)
+    data.update(recipe=recipe, **{"from": learned_from})
+    items = [x for x in data["items"] if x.get("done") or x["kind"] != "style"]
+    n = max([x["n"] for x in data["items"]] + [0])
+    for k, v in diff(before, after).items():
+        fields = [(None, v)] if not isinstance(v, dict) or k in ATOMIC else list(v.items())
+        for f, new in fields:
+            old = before.get(k) if f is None else (before.get(k) or {}).get(f)
+            if was and was.get(k) is not None:   # what the edit was written with, the user's "before"
+                old = was[k] if f is None else (was[k] or {}).get(f, old)
+            if old == new:
+                continue
+            n += 1
+            items.append({"n": n, "kind": "style", "key": k, "field": f, "old": old, "new": new,
+                          "label": label_of(k, f, old, new), "suggest": [recipe] if recipe else ["all"]})
+    data["items"] = items
+    _save_proposals(edit, data)
+    return [x for x in items if not x.get("done")]
+
+
+def propose_rule(edit, rule, recipe=None, learned_from=None):
+    data = proposals(edit)
+    recipe = recipe or data.get("recipe")
+    n = max([x["n"] for x in data["items"]] + [0]) + 1
+    data["items"].append({"n": n, "kind": "rule", "rule": rule.strip(), "label": f"New rule: {rule.strip()}",
+                          "suggest": [recipe] if recipe else ["all"]})
+    data["recipe"] = data.get("recipe") or recipe
+    data["from"] = data.get("from") or learned_from
+    _save_proposals(edit, data)
+    return n
+
+
+def decide(edit, n, targets):
+    """The user's choice for proposal n: ["all"] (every video), a list of recipe ids, or [] (skip)."""
+    data = proposals(edit)
+    it = next((x for x in data["items"] if x["n"] == int(n)), None)
+    if not it or it.get("done"):
+        raise ValueError("That change was already decided")
+    targets = ["all"] if "all" in targets else [t for t in targets if get(t)]
+    for t in targets:
+        if it["kind"] == "style":
+            set_value(t, it["key"], it["field"], it["new"], data.get("from"), it["label"])
+        else:
+            add_rule(t, it["rule"], data.get("from"))
+    it.update(done=True, applied_to=targets or "skipped", at=time.strftime("%Y-%m-%d %H:%M"))
+    _save_proposals(edit, data)
+    return it
+
+
+def open_count(edit):
+    return sum(1 for x in proposals(edit)["items"] if not x.get("done"))
+
+
+# ---------------------------------------------------------------- demo and CLI
+
+def demo():
+    import tempfile
+    with tempfile.TemporaryDirectory() as t:
+        os.environ["CCA_HOME"] = t
+        _write(Path(t) / "capcut-style.json", {"popup": {"color": "#f4c70f"}, "popup_tall": {"y": 0.553}, "card_hold": 1.5})
+        (Path(t) / "taste.md").write_text("# taste\n- shared rule\n", encoding="utf-8")
+        # a recipe file from the first version (a full copy) becomes overrides, and nothing looks different
+        _write(folder() / "talking-head.json", {**DEFAULTS[0], "style": {"popup": {"color": "#f4c70f"},
+                                                                       "popup_tall": {"y": 0.553}, "card_hold": 1.5}})
+        assert "layered talking-head" in seed() and get("talking-head")["overrides"] == {}
+        assert style("talking-head") == style("vo-vlog-tall") == shared_style()
+        # a new recipe (made later, e.g. from a creator) gets the shared layer with nothing copied
+        _write(folder() / "creator-x.json", {"id": "creator-x", "name": "Like @x", "aspect": "9:16", "overrides": {"card_hold": 3}})
+        assert style("creator-x")["popup"]["color"] == "#f4c70f" and style("creator-x")["card_hold"] == 3
+        # learn proposes; nothing changes until the user decides
+        ed = Path(t) / "edit"
+        before = style("talking-head")
+        after = merge(before, {"popup_tall": {"y": 0.4}, "headline": {"color": "#ffffff"}})
+        items = propose_style(ed, "talking-head", "Take - AI edit", before, after)
+        assert sorted(x["label"] for x in items) == ["Headline colour: not set -> #ffffff", "Pop-up (9:16) height on screen: 0.553 -> 0.4"], items
+        assert style("talking-head")["popup_tall"]["y"] == 0.553, "not saved before the user says so"
+        y = next(x for x in items if x["key"] == "popup_tall")
+        hl = next(x for x in items if x["key"] == "headline")
+        decide(ed, y["n"], ["talking-head", "vo-vlog-tall"])            # two recipes
+        assert style("talking-head")["popup_tall"]["y"] == style("vo-vlog-tall")["popup_tall"]["y"] == 0.4
+        assert style("free-form")["popup_tall"]["y"] == 0.553 and style("creator-x")["popup_tall"]["y"] == 0.553
+        decide(ed, hl["n"], ["all"])                                    # every video, new recipes too
+        assert all(style(i)["headline"]["color"] == "#ffffff" for i in ids())
+        # every video wins over a recipe that had its own value for it
+        set_value("free-form", "card_hold", None, 9)
+        set_value("all", "card_hold", None, 2.0)
+        assert style("free-form")["card_hold"] == 2.0 and "card_hold" not in get("free-form")["overrides"]
+        assert style("creator-x")["card_hold"] == 2.0
+        # a rule: skipped, then one for every video
+        r1 = propose_rule(ed, "Keep the hook under 3 s")
+        decide(ed, r1, [])
+        r2 = propose_rule(ed, "No emoji anywhere")
+        decide(ed, r2, ["all"])
+        assert "No emoji anywhere" in (Path(t) / "taste.md").read_text(encoding="utf-8")
+        assert [p.name for p in taste_paths("talking-head")] == ["taste.md"]
+        add_rule("talking-head", "Headline is a promise")
+        assert [p.name for p in taste_paths("talking-head")] == ["taste.md", "talking-head.taste.md"]
+        assert open_count(ed) == 0
+        try:
+            decide(ed, r2, ["all"])
+            raise AssertionError("decided twice")
+        except ValueError:
+            pass
+        assert any("No emoji" in h["change"] for h in history("all"))
+    print("recipes demo ok")
+    return 0
+
+
+def main(argv):
+    if argv[:1] == ["demo"]:
+        return demo()
+    if argv[:1] == ["list"]:
+        for r in all_recipes():
+            print(f"{r['id']:<14} {r['name']:<22} overrides: {', '.join(r.get('overrides', {})) or 'none'}")
+        return 0
+    if argv[:1] == ["show"] and len(argv) == 2:
+        print(json.dumps({**get(argv[1]), "style": style(argv[1])}, indent=1, ensure_ascii=False))
+        return 0
+    if argv[:1] == ["taste"] and len(argv) == 2:
+        for p in taste_paths(argv[1]):
+            print(p)
+        return 0
+    if argv[:1] == ["propose"] and len(argv) >= 4 and argv[2] == "rule":
+        rest = argv[3:]
+        rid = rest.pop(rest.index("--recipe") + 1) if "--recipe" in rest else None
+        rest = [x for x in rest if x != "--recipe"]
+        print("proposal", propose_rule(argv[1], " ".join(rest), rid))
+        return 0
+    if argv[:1] == ["proposals"] and len(argv) == 2:
+        for x in proposals(argv[1])["items"]:
+            print(f"{x['n']:>3} {'done' if x.get('done') else 'open':<5} {x['label']}")
+        return 0
+    if argv[:1] == ["decide"] and len(argv) >= 4:
+        targets = [] if argv[3:] == ["skip"] else argv[3:]
+        it = decide(argv[1], argv[2], targets)
+        print(f"{it['label']} -> {it['applied_to']}")
+        return 0
+    print(__doc__)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]) or 0)

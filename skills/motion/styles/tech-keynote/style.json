@@ -1,0 +1,111 @@
+{
+ "name": "Tech keynote",
+ "category": "Screens & interfaces",
+ "line": "A launch-event slide: black stage, glowing gradient number, glass chips",
+ "suits": [
+  "Product specs and launches",
+  "One impressive number",
+  "Tech and gadget reviews",
+  "App and AI features"
+ ],
+ "fits": [
+  "new",
+  "model",
+  "launch",
+  "phone",
+  "battery",
+  "charge",
+  "fast",
+  "speed",
+  "ai",
+  "app",
+  "feature",
+  "percent",
+  "minutes",
+  "seconds",
+  "gb",
+  "chip",
+  "pro",
+  "upgrade"
+ ],
+ "engine": "hyperframes",
+ "canvas": {
+  "card": [
+   1280,
+   720
+  ]
+ },
+ "look": {
+  "bg": "#07080C",
+  "text": "#F5F7FA",
+  "cyan": "#22D3EE",
+  "violet": "#8B5CF6",
+  "font": "Manrope"
+ },
+ "estimates": {
+  "fast": {
+   "minutes": 2,
+   "tokens": 25000
+  },
+  "balanced": {
+   "minutes": 4,
+   "tokens": 60000
+  },
+  "strong": {
+   "minutes": 10,
+   "tokens": 160000
+  }
+ },
+ "clips": {
+  "talking-head": [
+   2,
+   3
+  ],
+  "vo-vlog-wide": [
+   2,
+   3
+  ],
+  "vo-vlog-tall": [
+   2,
+   3
+  ],
+  "free-form": [
+   0,
+   0
+  ]
+ },
+ "needs": [],
+ "proof": {
+  "line": "The new model charges to eighty percent in just twenty minutes.",
+  "aspect": "9:16",
+  "template": "stat",
+  "beat": {
+   "word": "model",
+   "until": "minutes.",
+   "idea": "the new model charges to 80% in 20 minutes",
+   "understand": "80% in 20 minutes",
+   "ideas": [
+    "a huge 80% on a keynote stage",
+    "a battery filling",
+    "a clock and a bolt"
+   ],
+   "chosen": "a keynote slide: eyebrow 'The new model', a huge gradient 80% counting up, 'charged in just 20 minutes' with chips",
+   "build": [
+    {
+     "word": "model",
+     "show": "eyebrow 'THE NEW MODEL'"
+    },
+    {
+     "word": "eighty",
+     "show": "80% counts up"
+    },
+    {
+     "word": "twenty",
+     "show": "'charged in just 20 minutes', chips"
+    }
+   ],
+   "fallback": "80% IN 20 MIN"
+  }
+ },
+ "ready": true
+}

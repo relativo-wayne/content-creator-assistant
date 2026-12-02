@@ -1,0 +1,47 @@
+<!-- Fast template: one big number, printed in spot inks. BUILD[0]: a big disc in the second ink and the number
+     in the first, overprinting it; BUILD[1]: the icon on the disc and the caption; BUILD[2]: the detail on a slab
+     of the third ink. inks: 2-3 of pink, blue, yellow, green, orange, purple (first = the number's ink).
+     number, icon (a Lucide name), caption (2-4 words), detail (optional, 2-5 words). -->
+<script id="props" type="application/json">
+{"inks": ["pink", "blue", "yellow"], "number": "₱100,000", "icon": "laptop", "caption": "my first online", "detail": "at 19 years old"}
+</script>
+<script>
+  const WORDS = {{WORDS}};
+  const BUILD = {{BUILD}};
+  const DURATION = {{DUR}};
+  const P = JSON.parse(document.getElementById("props").textContent);
+  K.init("{{ID}}", WORDS, BUILD, DURATION);
+  K.ready(() => {
+  const inks = P.inks || ["pink", "blue", "yellow"], a = inks[0], b = inks[1] || inks[0], c = inks[2] || inks[1];
+  K.riso([c, b, a]);
+  const tOf = (k) => K.when(Math.min(k, BUILD.length - 1)) + Math.max(0, k - (BUILD.length - 1)) * 0.8;
+  const wOf = (k) => k < BUILD.length ? K.step(k).i : null;
+  // the disc sits left with the icon on it; the number starts just over the disc's right edge so the inks overprint
+  const dx = 300, dy = 360, R = 210;
+  const disc = K.dot(dx, dy, R, b, { word: wOf(0) });
+  K.roll(disc, tOf(0) - 0.1);
+  const shade = K.dot(dx + 26, dy + 30, R * 0.92, b, { halftone: true, pass: true });
+  K.roll(shade, tOf(0));
+  const num = K.inkType(P.number, 0, 0, a, { size: P.number.length > 7 ? 150 : 180, anchor: "tl" });
+  const nr = num.getBoundingClientRect(), nx = Math.min(dx + R * 0.75, K.W - 60 - nr.width);
+  gsap.set(num, { x: nx, y: dy - nr.height / 2 - 20 });
+  num.setAttribute("data-word", wOf(0));
+  K.print(num, tOf(0) + 0.15);
+  const ic = K.inkIcon(P.icon, dx - 30, dy, 170, c === b ? a : c, { word: wOf(1), width: 2.2 });
+  K.print(ic, tOf(1));
+  const cap = K.inkType(P.caption.toUpperCase(), 0, 0, b, { size: 58, anchor: "tl", weight: 800, ls: 0.02 });
+  gsap.set(cap, { x: nx + 8, y: dy - nr.height / 2 - 92 });
+  K.print(cap, tOf(1) + 0.1, { dx: -12, dy: 8 });
+  if (P.detail) {
+    const det = K.inkType(P.detail, 0, 0, b, { size: 56, weight: 500, anchor: "tl" });
+    const r = det.getBoundingClientRect(), y = dy + nr.height / 2 - 4;
+    gsap.set(det, { x: nx + 30, y: y + 14 });
+    const slab = K.slab(nx + 8, y, r.width + 44, r.height + 28, c, { word: wOf(2) });
+    K.wipe(slab, tOf(2) - 0.1, { dir: "right", d: 0.4 });
+    K.print(det, tOf(2) + 0.15, { dx: 0, dy: 10 });
+  }
+  K.end();
+  });
+</script>
+</body>
+</html>

@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<script src="assets/gsap.min.js"></script>
+<script src="assets/kit.js"></script>
+<script src="assets/pop-art.js"></script>
+<style>
+  @font-face { font-family: 'Bangers'; font-weight: 400; src: url('assets/bangers-400.woff2') format('woff2'); }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: {{W}}px; height: {{H}}px; overflow: hidden; background: #1C6DD0; }
+  #root { position: relative; width: {{W}}px; height: {{H}}px; }
+</style>
+</head>
+<body>
+<div id="root" data-composition-id="{{ID}}" data-start="0" data-duration="{{DUR}}" data-width="{{W}}" data-height="{{H}}"></div>
+<script>
+  const WORDS = {{WORDS}};   // when each word lands, in clip seconds
+  const BUILD = {{BUILD}};   // what appears on which word (i = index in WORDS)
+  const DURATION = {{DUR}};
+
+  K.init("{{ID}}", WORDS, BUILD, DURATION);
+  K.ready(() => {
+  K.panel("blue", { lines: [640, 360] });
+  // Make this line a comic panel with the kit (K.*) and the pop art helpers: K.panel (colour, dots, speed lines),
+  // K.burst (the shock), K.caption (the narrator's yellow box), K.balloon + K.speak (speech), K.badge (an icon on a
+  // disc), K.comicText (outlined capitals); land things with K.punch or K.slam. Tag what each build step reveals with
+  // { word: BUILD[k].i }.  Example:  const b = K.burst("+20%", 560, 360, 220, { word: BUILD[0].i });  K.punch(b.g, K.when(0)); K.punch(b.t, K.when(0));
+  K.end();
+  });
+</script>
+</body>
+</html>

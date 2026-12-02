@@ -1,0 +1,110 @@
+{
+ "name": "Pop art",
+ "category": "Print & printmaking",
+ "line": "A comic panel blown up: Ben-Day dots, a jagged burst, captions and balloons",
+ "suits": [
+  "Shocking news and price hikes",
+  "Plot twists",
+  "Warnings",
+  "Hype moments"
+ ],
+ "fits": [
+  "up",
+  "went",
+  "price",
+  "prices",
+  "shock",
+  "crazy",
+  "insane",
+  "wow",
+  "boom",
+  "suddenly",
+  "breaking",
+  "news",
+  "warning",
+  "!",
+  "increase",
+  "hike",
+  "doubled"
+ ],
+ "engine": "hyperframes",
+ "canvas": {
+  "card": [
+   1280,
+   720
+  ]
+ },
+ "look": {
+  "blue": "#1C6DD0",
+  "red": "#E8202A",
+  "yellow": "#FFD400",
+  "black": "#111111",
+  "font": "Bangers"
+ },
+ "estimates": {
+  "fast": {
+   "minutes": 2,
+   "tokens": 25000
+  },
+  "balanced": {
+   "minutes": 4,
+   "tokens": 60000
+  },
+  "strong": {
+   "minutes": 10,
+   "tokens": 160000
+  }
+ },
+ "clips": {
+  "talking-head": [
+   2,
+   3
+  ],
+  "vo-vlog-wide": [
+   2,
+   3
+  ],
+  "vo-vlog-tall": [
+   2,
+   3
+  ],
+  "free-form": [
+   0,
+   0
+  ]
+ },
+ "needs": [],
+ "proof": {
+  "line": "Rice prices went up by twenty percent in just one month!",
+  "aspect": "9:16",
+  "template": "shock",
+  "beat": {
+   "word": "prices",
+   "until": "month!",
+   "idea": "rice prices jumped 20% in a month",
+   "understand": "+20% on rice, in one month",
+   "ideas": [
+    "a comic burst with +20%",
+    "a price tag shooting up",
+    "a calendar with one page"
+   ],
+   "chosen": "a comic panel: 'RICE PRICES' caption with a wheat badge, a +20% burst, a balloon 'IN JUST ONE MONTH!'",
+   "build": [
+    {
+     "word": "prices",
+     "show": "'RICE PRICES' caption, wheat badge"
+    },
+    {
+     "word": "twenty",
+     "show": "the +20% burst"
+    },
+    {
+     "word": "month!",
+     "show": "balloon 'IN JUST ONE MONTH!'"
+    }
+   ],
+   "fallback": "+20%"
+  }
+ },
+ "ready": true
+}

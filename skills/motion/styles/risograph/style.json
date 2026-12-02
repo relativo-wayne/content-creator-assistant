@@ -1,0 +1,108 @@
+{
+ "name": "Risograph",
+ "category": "Print & printmaking",
+ "line": "Bright spot inks overprinting, off register and grainy, with big heavy type",
+ "suits": [
+  "One big number or milestone",
+  "Personal stories and wins",
+  "Youthful, creative topics",
+  "Announcements"
+ ],
+ "fits": [
+  "first",
+  "made",
+  "earned",
+  "milestone",
+  "years",
+  "old",
+  "young",
+  "creative",
+  "design",
+  "art",
+  "online",
+  "followers",
+  "sold",
+  "launched",
+  "start"
+ ],
+ "engine": "hyperframes",
+ "canvas": {
+  "card": [
+   1280,
+   720
+  ]
+ },
+ "look": {
+  "paper": "#F5F0E6",
+  "pink": "#FF48B0",
+  "blue": "#0078BF",
+  "yellow": "#FFE800",
+  "font": "Archivo"
+ },
+ "estimates": {
+  "fast": {
+   "minutes": 2,
+   "tokens": 25000
+  },
+  "balanced": {
+   "minutes": 4,
+   "tokens": 60000
+  },
+  "strong": {
+   "minutes": 10,
+   "tokens": 160000
+  }
+ },
+ "clips": {
+  "talking-head": [
+   2,
+   3
+  ],
+  "vo-vlog-wide": [
+   2,
+   3
+  ],
+  "vo-vlog-tall": [
+   2,
+   3
+  ],
+  "free-form": [
+   0,
+   0
+  ]
+ },
+ "needs": [],
+ "proof": {
+  "line": "I made my first one hundred thousand pesos online when I was just nineteen.",
+  "aspect": "9:16",
+  "template": "number",
+  "beat": {
+   "word": "hundred",
+   "until": "nineteen.",
+   "idea": "a first ₱100,000 earned online at nineteen",
+   "understand": "₱100,000, online, at 19",
+   "ideas": [
+    "a huge number overprinted on a disc",
+    "a laptop with money flying out",
+    "a timeline to 19"
+   ],
+   "chosen": "₱100,000 in pink over a blue disc with a laptop; 'my first online' above, 'at 19 years old' on a yellow slab",
+   "build": [
+    {
+     "word": "hundred",
+     "show": "₱100,000 over the blue disc"
+    },
+    {
+     "word": "online",
+     "show": "the laptop, 'MY FIRST ONLINE'"
+    },
+    {
+     "word": "nineteen.",
+     "show": "'at 19 years old' on yellow"
+    }
+   ],
+   "fallback": "₱100,000 AT 19"
+  }
+ },
+ "ready": true
+}

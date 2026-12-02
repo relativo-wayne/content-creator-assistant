@@ -3,13 +3,24 @@
 
     py app/server.py [--port 8765]   serve the page at http://localhost:8765
     py app/server.py projects        the Projects list as JSON (what the page shows)
-    py app/server.py demo            self-check on a throwaway drafts folder
+    py app/server.py demo            self-check on a throwaway drafts folder (a stand-in for Claude)
 
 The CapCut projects come straight from CapCut's drafts folder (skills/capcut/scripts/capcut.py). The app's own state
-per project (recipe, stage) lives in its data folder, ~/.content-creator-assistant (CCA_HOME overrides it):
+lives in its data folder, ~/.content-creator-assistant (CCA_HOME overrides it):
 
     projects/<slug>/state.json   {"recipe": null, "stages": {"edit": "done", ...}, "needs_you": null}
+    jobs/<id>.json               one edit job (lib/cca/jobs.py); its feed and chat are in edits/<slug>/job/
+    edits/<slug>/                the project's edit folder (transcript, cut, plan)
+    settings.json                {"broll_folder": "...", "clips_folder": "..."} (dropped clips: Videos/Content Creator Assistant)
     thumbs/<slug>.jpg            a first frame, for a project whose CapCut cover is still blank
+
+API (JSON): GET /api/overview, /api/project/<name>, /api/job/<id>, /api/settings;
+POST /api/jobs (Edit in CapCut), /api/job/<id>/chat, /api/job/<id>/done, /api/job/<id>/learn[/start], /api/project/<name>/retouched,
+/api/job/<id>/voiceover (write the script), /api/job/<id>/insert (put the takes on the timeline),
+/api/creator {"handle", "base", "paths"?, "folder"?, "links"?} (New recipe from @creator),
+/api/job/<id>/post {"card"?} (all cards, or Write again on one), /api/job/<id>/facts, /api/job/<id>/posted,
+/api/settings, /api/new (New from clips: make the CapCut project, then the edit job), /api/upload?project=&file=
+(one dropped file, the raw bytes, saved into the clips folder); GET /api/capcut-open, GET /api/motion?text= (the animation styles before there is a project).
 """
 import json
 import os
@@ -18,23 +29,44 @@ import shutil
 import subprocess
 import sys
 import tempfile
-from http.server import HTTPServer, BaseHTTPRequestHandler
+import time
+from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from pathlib import Path
-from urllib.parse import unquote, urlparse
+from urllib.parse import parse_qs, unquote, urlparse
 
 ROOT = Path(__file__).resolve().parent.parent
 WEB = Path(__file__).resolve().parent / "web"
 sys.path.insert(0, str(ROOT / "skills" / "capcut" / "scripts"))
+sys.path.insert(0, str(ROOT / "skills" / "cut" / "scripts"))
+sys.path.insert(0, str(ROOT / "lib" / "cca"))
+sys.path.insert(0, str(ROOT / "skills" / "motion" / "scripts"))
+sys.path.insert(0, str(ROOT / "skills" / "post" / "scripts"))
 import capcut  # noqa: E402
+import creator  # noqa: E402
+import newproject  # noqa: E402
+import motion  # noqa: E402
+import chatfeed  # noqa: E402
+import cut  # noqa: E402
+import recipes  # noqa: E402
+import jobs  # noqa: E402
+import runner  # noqa: E402
+import tasks  # noqa: E402
+import post  # noqa: E402
 
 VERSION = "0.1.0"
-STAGES = ["edit", "retouch", "learn", "voiceover", "post"]
-RECIPES = [   # TODO phase 3: the recipes become JSON files of their own
-    {"id": "talking-head", "name": "Talking head 9:16"},
-    {"id": "vo-vlog-wide", "name": "Voiceover vlog 16:9"},
-    {"id": "vo-vlog-tall", "name": "Voiceover vlog 9:16"},
-    {"id": "free-form", "name": "Free-form"},
-]
+STAGES = jobs.STAGES
+ADDS = ["cut", "popups", "broll", "motion", "music"]
+
+
+def recipe_rows():
+    """The recipes for the page: their defaults and the last change to their style (not the style itself)."""
+    out = []
+    for r in recipes.all_recipes():
+        h = recipes.history(r["id"], 1)
+        out.append({k: r[k] for k in ("id", "name", "aspect", "media", "voiceover", "add")} |
+                   {"motion_style": r.get("motion_style"), "creator": (r.get("creator") or {}).get("handle")} |
+                   {"last_change": h[-1] if h else None})
+    return out
 COPY_RE = re.compile(r"^(.*) - AI edit(?: \d+)?$")
 VIDEO_EXT = (".mp4", ".mov", ".m4v", ".mkv", ".avi")
 IMAGE_EXT = (".jpg", ".jpeg", ".png", ".webp")
@@ -45,7 +77,7 @@ def home():
 
 
 def slug(name):
-    return re.sub(r"[^\w-]+", "-", name.lower()).strip("-") or "project"
+    return jobs.slug(name)
 
 
 def read_json(p, default):
@@ -56,8 +88,11 @@ def read_json(p, default):
 
 
 def state(name):
-    """The app's state for one project. With nothing stored yet, Edit counts as done when an AI edit copy exists."""
-    return read_json(home() / "projects" / slug(name) / "state.json", {})
+    return jobs.project_state(name)
+
+
+def settings():
+    return read_json(home() / "settings.json", {})
 
 
 def has_timeline(d):
@@ -127,8 +162,16 @@ def groups():
     return out
 
 
+def latest_jobs():
+    out = {}
+    for j in jobs.all_jobs():   # newest first: the first one seen per project is its latest
+        out.setdefault(j["project"], j)
+    return out
+
+
 def project_list():
     rows = []
+    lj = latest_jobs()
     for name, g in groups().items():
         dirs = ([g["original"]] if g["original"] else []) + g["copies"]
         changed = max(os.path.getmtime(x / "draft_content.json") for x in dirs)
@@ -137,27 +180,462 @@ def project_list():
         if g["copies"]:
             stages["edit"] = "done"
         stages.update(st.get("stages") or {})
+        j = lj.get(name)
         rows.append({
             "name": name,
             "changed": changed,
             "ai_edit": g["copies"][0].name if g["copies"] else None,
             "original_missing": g["original"] is None,
             "media": len(capcut.media_entries(dirs[0])) if (dirs[0] / "draft_meta_info.json").exists() else 0,
+            "bare": bool(g["original"]) and not has_timeline(g["original"]),   # only media imported, empty timeline
             "recipe": st.get("recipe"),
             "stages": stages,
-            "needs_you": st.get("needs_you"),
+            "needs_you": (j["needs"] if j and j["state"] == "waiting" else None) or st.get("needs_you"),
             "edited": bool(g["copies"]) or stages["edit"] == "done",
+            "job": {"id": j["id"], "state": j["state"]} if j else None,
         })
     rows.sort(key=lambda r: r["changed"], reverse=True)
     return rows
 
 
-def overview():
-    return {"version": VERSION, "drafts": str(capcut.drafts_root()), "recipes": RECIPES, "stages": STAGES,
-            "live": None,        # TODO phase 2: the job Claude is working on now
-            "needs_you": [],     # TODO phase 2: one card per project waiting on the user
-            "projects": project_list()}
+def last_step(j):
+    return j["steps"][-1]["text"] if j.get("steps") else "Starting"
 
+
+def overview():
+    ps = project_list()
+    js = latest_jobs()
+    working = [j for j in js.values() if j["state"] in ("working", "queued")]
+    working.sort(key=lambda j: j.get("updated", 0), reverse=True)
+    live = {"project": working[0]["project"], "step": last_step(working[0]), "job": working[0]["id"]} if working else None
+    needs = []
+    for p in ps:
+        if not p["needs_you"]:
+            continue
+        j = js.get(p["name"])
+        needs.append({"project": p["name"], "action": p["needs_you"],
+                      "job": j["id"] if j else None})
+    return {"version": VERSION, "drafts": str(capcut.drafts_root()), "recipes": recipe_rows(), "stages": STAGES,
+            "live": live, "needs_you": needs, "projects": ps,
+            "settings": settings() | {"clips_folder": str(clips_folder())}, "creators": creator_runs()}
+
+
+# ---------------------------------------------------------------- the project panel
+
+def has_recording(d):
+    try:
+        dc = capcut.load(d / "draft_content.json")
+    except (OSError, ValueError):
+        return False
+    return any(a.get("type") == "record" or "audio_record" in a.get("path", "") for a in dc["materials"].get("audios", []))
+
+
+def detect(name):
+    """What is in the project, in a line ("82 s take, 15 screenshots, no voiceover"), and the recipe it looks like."""
+    g = groups().get(name)
+    if not g or not g["original"]:
+        return {"line": "The original project is not in CapCut any more", "guess": None, "take": None, "tall": None}
+    d = g["original"]
+    try:
+        media = capcut.media_entries(d)
+    except (OSError, ValueError):
+        media = []
+    vids = [m for m in media if m.get("metetype") == "video" and os.path.exists(m["file_Path"])]
+    pics = [m for m in media if m.get("metetype") == "photo"]
+    shots = sum("screenshot" in Path(m["file_Path"]).name.lower() for m in pics)
+    rec = has_recording(d)
+    parts = []
+    take = max(vids, key=lambda m: m.get("duration", 0)) if vids else None
+    rest = sum(m.get("duration", 0) for m in vids if m is not take) / 1e6
+    single = take and (len(vids) == 1 or take["duration"] / 1e6 > max(30, 2 * rest))
+    if single:
+        parts.append(f"{take['duration'] / 1e6:.0f} s take")
+        if len(vids) > 1:
+            parts.append(f"{len(vids) - 1} other clip{'s' if len(vids) > 2 else ''}")
+    elif vids:
+        total = sum(m.get("duration", 0) for m in vids) / 1e6
+        parts.append(f"{len(vids)} clips ({total / 60:.0f} min)" if total >= 90 else f"{len(vids)} clips ({total:.0f} s)")
+    else:
+        parts.append("no video")
+    if shots:
+        parts.append(f"{shots} screenshot{'s' if shots > 1 else ''}")
+    if len(pics) - shots:
+        parts.append(f"{len(pics) - shots} photo{'s' if len(pics) - shots > 1 else ''}")
+    parts.append("voiceover recorded" if rec else "no voiceover")
+    tall = None
+    if take:
+        w, h = take.get("width") or 0, take.get("height") or 0
+        tall = h > w if w and h else None
+    guess = ("talking-head" if single else ("vo-vlog-tall" if rec or tall else "vo-vlog-wide")) if vids else "free-form"
+    return {"line": ", ".join(parts), "guess": guess, "take": take["file_Path"] if single else None,
+            "tall": tall, "recorded": rec, "videos": len(vids), "photos": len(pics)}
+
+
+def project_info(name):
+    st = state(name)
+    j = jobs.latest_for(name)
+    ed = jobs.edit_dir(name)
+    script = (ed / "script.md").read_text(encoding="utf-8") if (ed / "script.md").exists() else ""
+    g = groups().get(name) or {}
+    return {"name": name, "state": st, "detect": detect(name), "script": script,
+            "job": {"id": j["id"], "state": j["state"], "needs": j.get("needs")} if j else None,
+            "ai_edit": g["copies"][0].name if g.get("copies") else None,
+            "settings": settings(), "recipes": recipe_rows(), "motion": motion_info(name, script)}
+
+
+def motion_info(name, script=""):
+    """The animation choices for the panel: the styles with their cost per effort, the project's locked style,
+    and the 3 styles that fit this video's words (the take's transcript when there is one, else the script)."""
+    st = state(name)
+    ed = jobs.edit_dir(name)
+    text = motion.text_of(ed) if ed.exists() else ""
+    return motion_choices((text + " " + (script or "")).strip()) | {"locked": st.get("motion_style"),
+                                                                     "effort": st.get("motion_effort")}
+
+
+def motion_choices(text=""):
+    """The animation styles and efforts with no project yet (New from clips): suggestions from the notes, if any."""
+    return {"styles": motion.styles_view(), "efforts": {k: {"name": v["name"], "model": v["model"], "rounds": v["rounds"],
+                                                           "how": v["how"]} for k, v in motion.EFFORTS.items()},
+            "default_style": motion.DEFAULT_STYLE, "default_effort": motion.DEFAULT_EFFORT,
+            "locked": None, "effort": None, "suggest": motion.suggest(text) if text else []}
+
+
+def motion_view(j):
+    """Each animation clip of the job's edit: its line, state (building, passed, pop-up instead) and sheet."""
+    ed = Path(j["edit"])
+    out = []
+    for d in motion.clip_dirs(ed):
+        beat, g = motion.load(d / "beat.json") or {}, motion.load(d / "gates.json") or {}
+        cost = motion.load(d / "cost.json") or {}
+        state_ = "passed" if g.get("pass") else ("failed" if g and g.get("round", 0) >= g.get("rounds", 1) else
+                                                 "checking" if g else "building")
+        out.append({"id": d.name, "line": beat.get("line", ""), "chosen": beat.get("chosen") or beat.get("idea", ""),
+                    "start": beat.get("start"), "state": state_, "round": g.get("round", 0), "rounds": beat.get("rounds"),
+                    "sheet": f"/clip/{j['id']}/{d.name}/sheet.png" if g.get("sheet") else None,
+                    "minutes": cost.get("minutes"), "tokens": cost.get("tokens"),
+                    "fails": [k for k, v in (g.get("gates") or {}).items() if not v[0]]})
+    beats = motion.load(ed / "motion" / "beats.json") or {}
+    sid = beats.get("style")
+    name = motion.load(motion.STYLES / sid / "style.json", {}).get("name", sid) if sid else None
+    return {"style": sid, "style_name": name, "effort": beats.get("effort"), "clips": out}
+
+
+def start_job(body):
+    name = body.get("project") or ""
+    g = groups().get(name)
+    if not g or not g["original"]:
+        raise ValueError("That project is not in CapCut's drafts folder")
+    cur = jobs.latest_for(name)
+    if cur and cur["state"] in ("queued", "working") and runner.alive(cur):
+        raise ValueError("Claude is already editing this project")
+    recipe = body.get("recipe") or detect(name)["guess"]
+    rs = recipe_rows()
+    r = next((x for x in rs if x["id"] == recipe), None) or next(x for x in rs if x["id"] == "free-form")
+    c = body.get("choices") or {}
+    choices = {
+        "media": c.get("media") or r["media"],
+        "aspect": c.get("aspect") or r["aspect"],
+        "voiceover": c.get("voiceover") if c.get("voiceover") in ("recorded", "after", "none") else r["voiceover"],
+        "add": [a for a in (c.get("add") if isinstance(c.get("add"), list) else r["add"]) if a in ADDS],
+        "go": bool(c.get("go", True)),
+        "take": detect(name)["take"],
+        "broll_from": [x for x in (["project media"] + ([settings()["broll_folder"]] if settings().get("broll_folder") else []))],
+    }
+    if "motion" in choices["add"]:
+        # one animation style per project: the first edit sets it, later edits keep it unless the user changes it
+        locked = state(name).get("motion_style")
+        want = c.get("motion_style") or locked or r.get("motion_style") or motion.DEFAULT_STYLE
+        if locked and want != locked and not body.get("change_style"):
+            want = locked
+        motion.get_style(want)   # an unknown style stops here
+        choices["motion_style"] = want
+        choices["effort"] = c.get("effort") if c.get("effort") in motion.EFFORTS else motion.DEFAULT_EFFORT
+        choices["change_style"] = bool(locked and want != locked)
+        jobs.set_project(name, motion_style=want, motion_effort=choices["effort"])
+    j = jobs.create(name, recipe=r["id"], choices=choices, script=body.get("script") or "", notes=body.get("notes") or "")
+    if os.environ.get("CCA_NO_RUNNER") != "1":
+        runner.spawn(j["id"])
+    return j
+
+
+def job_view(job_id):
+    j = jobs.get(job_id)
+    feed = chatfeed.read_feed(j["edit"], 400)
+    try:
+        smap = cut.script_map(j["edit"])
+    except Exception:   # a half-written edit folder never breaks the page
+        smap = []
+    g = groups().get(j["project"]) or {}
+    return {"job": j, "feed": feed, "script": smap, "running": runner.alive(j),
+            "ai_edit": g["copies"][0].name if g.get("copies") else None,
+            "stages": {**{s: "todo" for s in STAGES}, **(state(j["project"]).get("stages") or {})},
+            "learn": learn_view(j), "motion": motion_view(j), "voiceover": voiceover_view(j), "post": post_view(j)}
+
+
+def voiceover_view(j):
+    """The voiceover script (markdown, shown on the page) and the side run writing it."""
+    f = Path(j["edit"]) / "vo" / "script.md"
+    vo = (j.get("choices") or {}).get("voiceover")
+    return {"order": vo, "script": f.read_text(encoding="utf-8") if f.exists() else "",
+            "task": tasks.state(j, "voiceover"), "inserted": (Path(j["edit"]) / "capcut.before-vo.json").exists()}
+
+
+def post_view(j):
+    """The saved post cards and the side runs writing them (all, one card, the fact check)."""
+    c = post.load(Path(j["edit"]) / "post" / "cards.json", {}) or {}
+    runs = {k: tasks.state(j, k) for k in ("post", "card", "facts")}
+    return {"cards": c, "tasks": {k: v for k, v in runs.items() if v}, "busy": tasks.busy(j)}
+
+
+INSERT_ASK = ("I recorded my voiceover takes and added them to the media panel of the AI-edit copy. Use the "
+              "content-creator-assistant:voiceover-insert skill to put them on the timeline: the script is "
+              "{edit}/vo/script.md, the copy is named in {edit}/copy.txt. Job {job}. Post each step with jobs.py step, "
+              "and when you need me (hand edits that would be lost, CapCut open) use jobs.py wait.")
+
+
+def voiceover_start(job_id):
+    j = jobs.get(job_id)
+    if not j.get("done_once"):
+        raise ValueError("The edit is not in CapCut yet")
+    jobs.set_project(j["project"], stages={"voiceover": "doing"}, needs_you=None)
+    return tasks.spawn(job_id, "voiceover")
+
+
+def insert_start(job_id):
+    """Insert voiceover: a fresh session with the voiceover-insert skill (everything it needs is in the edit folder),
+    not the edit's own long session."""
+    j = jobs.get(job_id)
+    if not (Path(j["edit"]) / "vo" / "script.md").exists():
+        raise ValueError("Write the voiceover script first")
+    if os.environ.get("CCA_NO_RUNNER") != "1":
+        runner.fresh(job_id, "insert")
+    return chat(job_id, INSERT_ASK.format(edit=Path(j["edit"]).as_posix(), job=job_id))
+
+
+def post_start(job_id, body):
+    j = jobs.get(job_id)
+    if not j.get("done_once"):
+        raise ValueError("The edit is not in CapCut yet")
+    card = body.get("card")
+    if card:
+        if card not in tasks.CARD_NAMES:
+            raise ValueError("Unknown card")
+        return tasks.spawn(job_id, "card", card)
+    jobs.set_project(j["project"], stages={"post": "doing"}, needs_you=None)
+    return tasks.spawn(job_id, "post")
+
+
+def facts_start(job_id):
+    j = jobs.get(job_id)
+    if not (Path(j["edit"]) / "post" / "cards.json").exists():
+        raise ValueError("Write the post cards first")
+    return tasks.spawn(job_id, "facts")
+
+
+def posted(job_id):
+    """Mark as posted: the bar's last stage is done, and the cards become the user's voice for the next post."""
+    j = jobs.get(job_id)
+    p = Path(j["edit"]) / "post" / "cards.json"
+    c = post.load(p, {}) or {}
+    if not c:
+        raise ValueError("Write the post cards first")
+    c["posted"] = round(time.time(), 2)
+    post.save(p, c)
+    jobs.set_project(j["project"], stages={"post": "done"}, needs_you=None)
+    return post_view(j)
+
+
+def learn_view(j):
+    """What the last learn found, each change waiting for the user's pick: every video, some recipes, or skip."""
+    p = recipes.proposals(j["edit"])
+    return {"recipe": p.get("recipe") or j.get("recipe"), "from": p.get("from"),
+            "recipes": [{"id": r["id"], "name": r["name"]} for r in recipes.all_recipes()],
+            "items": p["items"], "open": sum(1 for x in p["items"] if not x.get("done"))}
+
+
+LEARN_ASK = ("I retouched the AI edit in CapCut. Learn from my changes: run capcut.py learn on the AI-edit copy "
+             "(it writes proposals, not the style). For each new rule you see in what I changed, run "
+             "recipes.py propose <edit folder> rule \"<rule>\". Do not save anything to the style or taste yourself: "
+             "I pick where each change goes on the job page. Then tell me in plain words what you found and run "
+             "jobs.py wait <job> \"Review what I learned\".")
+
+
+LEARN_FOUND = ("I retouched the AI edit in CapCut. The app already ran capcut.py learn on the copy ({copy}): every "
+               "setting I changed is a proposal in {edit}/learn.json, and it printed this:\n\n{out}\n\nDo not run "
+               "learn again. For each new rule you see in what I changed (a `removed` or `added by hand` line, "
+               "anything no setting covers), run recipes.py propose {edit} rule \"<rule in my words>\". Do not save "
+               "anything to the style or taste yourself: I pick where each change goes on the job page. Then tell me "
+               "in plain words what you found and run jobs.py wait {job} \"Review what I learned\".")
+
+
+def run_learn(j):
+    """capcut.py learn on the job's copy, no model: (exit code, what it printed, the copy's name) or None with no
+    copy.txt."""
+    cp = Path(j["edit"]) / "copy.txt"
+    if not cp.exists():
+        return None
+    copy = cp.read_text(encoding="utf-8").strip()
+    r = subprocess.run([sys.executable, str(ROOT / "skills" / "capcut" / "scripts" / "capcut.py"), "learn", copy,
+                        j["edit"]], capture_output=True, text=True, encoding="utf-8", errors="replace",
+                       env={**os.environ, "PYTHONIOENCODING": "utf-8"})
+    return r.returncode, (r.stdout + r.stderr).strip(), copy
+
+
+def learn_start(job_id):
+    """Learn from my changes. The comparison is a script: it runs here first. Nothing changed by hand: say so, no
+    model at all. Something changed: a fresh, small session turns it into rule proposals for the user to place."""
+    j = jobs.get(job_id)
+    jobs.set_project(j["project"], stages={"learn": "doing", "retouch": "done"}, needs_you=None)
+    ed = Path(j["edit"]).as_posix()
+    got = None if runner.alive(j) else run_learn(j)
+    if got and got[0] == 0:
+        code, out, copy = got
+        items = [x for x in recipes.proposals(j["edit"])["items"] if not x.get("done")]
+        by_hand = any(ln.startswith(("removed", "added by hand")) for ln in out.splitlines())
+        if not items and not by_hand:
+            chatfeed.feed(j["edit"], "tool", f"Reading your changes in {copy}")
+            chatfeed.feed(j["edit"], "claude", f"I compared **{copy}** with what I wrote and found nothing you "
+                          "changed by hand, so there is nothing to learn: no rules proposed, and nothing saved to "
+                          "your style or taste.")
+            jobs.set_project(j["project"], stages={"learn": "done"}, needs_you=None)
+            return jobs.get(job_id)
+        if os.environ.get("CCA_NO_RUNNER") != "1":
+            runner.fresh(job_id, "learn")
+        return chat(job_id, LEARN_FOUND.format(copy=copy, edit=ed, out=out[-3000:], job=job_id))
+    return chat(job_id, LEARN_ASK.format(edit=ed, job=job_id))
+
+
+def learn_decide(job_id, body):
+    """The user's pick for one learned change: targets ["all"], recipe ids, or [] to skip."""
+    j = jobs.get(job_id)
+    it = recipes.decide(j["edit"], body.get("n"), list(body.get("targets") or []))
+    if recipes.open_count(j["edit"]) == 0:
+        jobs.set_project(j["project"], stages={"learn": "done"}, needs_you=None)
+    return {"item": it, "learn": learn_view(jobs.get(job_id))}
+
+
+def chat(job_id, text):
+    j = jobs.get(job_id)
+    if not chatfeed.say_user(j["edit"], text):
+        raise ValueError("Type a message first")
+    jobs.reopen(job_id)
+    if os.environ.get("CCA_NO_RUNNER") != "1":
+        runner.spawn(job_id)
+    return jobs.get(job_id)
+
+
+def retouched(name):
+    """I'm done retouching: the Retouch stage is done, and Learn waits for the user."""
+    jobs.set_project(name, stages={"retouch": "done", "edit": "done"}, needs_you="Learn my changes")
+    return state(name)
+
+
+def save_settings(body):
+    s = settings()
+    if "broll_folder" in body:
+        f = (body.get("broll_folder") or "").strip().strip('"')
+        if f and not Path(f).is_dir():
+            raise ValueError(f"No folder at {f}")
+        s["broll_folder"] = f
+    if "clips_folder" in body:
+        f = (body.get("clips_folder") or "").strip().strip('"')
+        if f and not Path(f).parent.is_dir():
+            raise ValueError(f"No folder at {Path(f).parent}")
+        s["clips_folder"] = f
+    home().mkdir(parents=True, exist_ok=True)
+    (home() / "settings.json").write_text(json.dumps(s, indent=1), encoding="utf-8")
+    return s
+
+
+# ---------------------------------------------------------------- New from clips
+
+def clips_folder():
+    """Where dropped clips are kept (CapCut reads them from here for good): Settings, else Videos."""
+    f = settings().get("clips_folder") or os.environ.get("CCA_CLIPS")
+    return Path(f) if f else Path.home() / "Videos" / "Content Creator Assistant"
+
+
+def upload(name, fname, stream, size, handle=None):
+    """One dropped file into <clips folder>/<project name>/ (or, with a creator's handle, into that creator's run
+    folder). The same file again (same name and size) is kept, not copied twice; another file with that name gets
+    a number."""
+    folder = newproject.clean_name(name) if not handle else creator.clean_handle(handle)
+    fname = newproject.clean_name(Path(fname or "").name)
+    if not folder or not fname:
+        raise ValueError("A name and a file name are needed")
+    allowed = creator.VIDEO_EXT if handle else newproject.VIDEO_EXT + newproject.IMAGE_EXT
+    if Path(fname).suffix.lower() not in allowed:
+        raise ValueError(f"{fname} is not a {'video' if handle else 'video or photo'}")
+    d = creator.folder(creator.id_of(folder)) / "videos" if handle else clips_folder() / folder
+    d.mkdir(parents=True, exist_ok=True)
+    out, n = d / fname, 2
+    while out.exists() and out.stat().st_size != size:
+        out, n = d / f"{Path(fname).stem} ({n}){Path(fname).suffix}", n + 1
+    if out.exists():   # already here: read the bytes off the wire and keep the file
+        for i in range(0, size, 1 << 20):
+            stream.read(min(1 << 20, size - i))
+        return {"path": str(out), "kept": True}
+    part = out.with_name(out.name + ".part")
+    left = size
+    with open(part, "wb") as f:
+        while left > 0:
+            chunk = stream.read(min(1 << 20, left))
+            if not chunk:
+                break
+            f.write(chunk)
+            left -= len(chunk)
+    if left:
+        part.unlink(missing_ok=True)
+        raise ValueError(f"{fname} did not arrive whole")
+    os.replace(part, out)
+    return {"path": str(out)}
+
+
+def new_from_clips(body):
+    """Make the CapCut project from the dropped files (and/or a folder), then start the usual edit job on it."""
+    if capcut.capcut_running():
+        return {"capcut_open": True}
+    name = newproject.clean_name(body.get("name"))
+    if not name:
+        raise ValueError("Give the project a name")
+    paths = [p for p in (body.get("paths") or []) if p] + ([body["folder"]] if body.get("folder") else [])
+    if body.get("folder") and not Path(str(body["folder"]).strip().strip('"')).is_dir():
+        raise ValueError(f"No folder at {body['folder']}")
+    files = newproject.gather(paths)
+    if not files:
+        raise ValueError("No videos or photos to put in the project")
+    rs = recipe_rows()
+    r = next((x for x in rs if x["id"] == body.get("recipe")), None) or next(x for x in rs if x["id"] == "free-form")
+    c = dict(body.get("choices") or {})
+    aspect = c.get("aspect") if c.get("aspect") in ("9:16", "16:9") else r["aspect"]
+    try:
+        made = newproject.new_project(name, files, aspect=aspect)
+    except SystemExit as e:
+        raise ValueError(str(e).replace("ERROR: ", ""))
+    c["aspect"] = aspect
+    j = start_job({"project": made, "recipe": r["id"], "choices": c, "script": body.get("script") or "",
+                   "notes": body.get("notes") or ""})
+    return {"project": made, "job": j}
+
+
+# ---------------------------------------------------------------- New recipe from @creator
+
+def creator_runs():
+    """Creator runs still going or failed, and the ones that finished in the last hour, for the Recipes page."""
+    return [{k: r.get(k) for k in ("id", "handle", "state", "note", "error", "recipe", "base")} | {"videos": len(r.get("files", []))}
+            for r in creator.runs() if r.get("state") != "done" or time.time() - (r.get("ended") or 0) < 3600]
+
+
+def creator_start(body):
+    paths = [p for p in (body.get("paths") or []) if p] + ([body["folder"]] if body.get("folder") else [])
+    if body.get("folder") and not Path(str(body["folder"]).strip().strip('"')).is_dir():
+        raise ValueError(f"No folder at {body['folder']}")
+    links = [x for x in re.split(r"\s+", body.get("links") or "") if x] if isinstance(body.get("links"), str) else (body.get("links") or [])
+    return creator.start(body.get("handle"), body.get("base") or "talking-head", paths, links=links)
+
+
+# ---------------------------------------------------------------- HTTP
 
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *a):
@@ -171,22 +649,90 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def js(self, data, code=200):
+        return self.send(code, json.dumps(data, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8")
+
     def do_GET(self):
         path = unquote(urlparse(self.path).path)
-        if path in ("/", "/index.html"):
-            return self.send(200, (WEB / "index.html").read_bytes(), "text/html; charset=utf-8")
-        if path == "/api/overview":
-            return self.send(200, json.dumps(overview()).encode("utf-8"), "application/json")
-        if path.startswith("/thumb/"):
-            p = thumb_path(path[len("/thumb/"):])
-            if p:
-                return self.send(200, p.read_bytes(), "image/jpeg", "max-age=300")
-            return self.send(404, b"", "text/plain")
+        try:
+            if path in ("/", "/index.html"):
+                return self.send(200, (WEB / "index.html").read_bytes(), "text/html; charset=utf-8")
+            if path == "/api/overview":
+                return self.js(overview())
+            if path == "/api/settings":
+                return self.js(settings() | {"clips_folder": str(clips_folder())})
+            if path == "/api/motion":
+                return self.js(motion_choices((parse_qs(urlparse(self.path).query).get("text") or [""])[0][:4000]))
+            if path == "/api/capcut-open":
+                return self.js({"open": capcut.capcut_running()})
+            if path.startswith("/api/project/"):
+                return self.js(project_info(path[len("/api/project/"):]))
+            if path.startswith("/api/job/"):
+                return self.js(job_view(path[len("/api/job/"):]))
+            m = re.match(r"^/clip/([^/]+)/([\w-]+)/sheet\.png$", path)
+            if m:   # an animation clip's contact sheet, from the job's own edit folder only
+                f = Path(jobs.get(m.group(1))["edit"]) / "motion" / m.group(2) / "renders" / "sheet.png"
+                if f.exists():
+                    return self.send(200, f.read_bytes(), "image/png", "max-age=5")
+                return self.send(404, b"", "text/plain")
+            m = re.match(r"^/motion-style/([\w-]+)/examples/([\w.-]+\.png)$", path)
+            if m:   # a style's example still for the picker
+                f = motion.STYLES / m.group(1) / "examples" / m.group(2)
+                if f.exists():
+                    return self.send(200, f.read_bytes(), "image/png", "max-age=300")
+                return self.send(404, b"", "text/plain")
+            if path.startswith("/thumb/"):
+                p = thumb_path(path[len("/thumb/"):])
+                if p:
+                    return self.send(200, p.read_bytes(), "image/jpeg", "max-age=300")
+                return self.send(404, b"", "text/plain")
+        except SystemExit as e:   # jobs.get on an unknown id
+            return self.js({"error": str(e)}, 404)
         self.send(404, b"not found", "text/plain")
+
+    def do_POST(self):
+        path = unquote(urlparse(self.path).path)
+        if self.headers.get("Origin") and not re.match(r"^https?://(localhost|127\.0\.0\.1)(:\d+)?$", self.headers["Origin"]):
+            return self.js({"error": "not from this page"}, 403)   # another site cannot start jobs here
+        try:
+            n = int(self.headers.get("Content-Length") or 0)
+            if path == "/api/upload":   # raw bytes, not JSON
+                q = parse_qs(urlparse(self.path).query)
+                return self.js(upload((q.get("project") or [""])[0], (q.get("file") or [""])[0], self.rfile, n,
+                                      handle=(q.get("creator") or [None])[0]))
+            body = json.loads(self.rfile.read(n).decode("utf-8") or "{}") if n else {}
+            if path == "/api/jobs":
+                return self.js(start_job(body))
+            if path == "/api/settings":
+                return self.js(save_settings(body))
+            if path == "/api/new":
+                return self.js(new_from_clips(body))
+            if path == "/api/creator":
+                return self.js(creator_start(body))
+            m = re.match(r"^/api/job/([^/]+)/(chat|done)$", path)
+            if m:
+                return self.js(chat(m.group(1), body.get("text", "")) if m.group(2) == "chat" else jobs.mark_done(m.group(1)))
+            m = re.match(r"^/api/job/([^/]+)/learn(/start)?$", path)
+            if m:
+                return self.js(learn_start(m.group(1)) if m.group(2) else learn_decide(m.group(1), body))
+            m = re.match(r"^/api/job/([^/]+)/(voiceover|insert|post|facts|posted)$", path)
+            if m:
+                jid, act = m.groups()
+                return self.js({"voiceover": lambda: voiceover_start(jid), "insert": lambda: insert_start(jid),
+                                "post": lambda: post_start(jid, body), "facts": lambda: facts_start(jid),
+                                "posted": lambda: posted(jid)}[act]())
+            m = re.match(r"^/api/project/(.+)/retouched$", path)
+            if m:
+                return self.js(retouched(m.group(1)))
+        except ValueError as e:
+            return self.js({"error": str(e)}, 400)
+        except SystemExit as e:
+            return self.js({"error": str(e)}, 404)
+        self.js({"error": "not found"}, 404)
 
 
 def serve(port):
-    srv = HTTPServer(("127.0.0.1", port), Handler)
+    srv = ThreadingHTTPServer(("127.0.0.1", port), Handler)
     print(f"Content Creator Assistant {VERSION} on http://localhost:{port}", flush=True)
     srv.serve_forever()
 
@@ -195,21 +741,171 @@ def demo():
     with tempfile.TemporaryDirectory() as t:
         t = Path(t)
         os.environ["CAPCUT_DRAFTS"], os.environ["CCA_HOME"] = str(t / "drafts"), str(t / "home")
+        os.environ["CCA_NO_RUNNER"] = "1"
         for n in ("Trip", "Trip - AI edit", "Trip - AI edit 2", "Talk", "Gone - AI edit 3"):
             (t / "drafts" / n).mkdir(parents=True)
-            capcut.save(t / "drafts" / n / "draft_content.json", {"tracks": []})
+            capcut.save(t / "drafts" / n / "draft_content.json", {"tracks": [], "materials": {"audios": []}})
             (t / "drafts" / n / "draft_cover.jpg").write_bytes(b"jpg-" + n.encode())
+        take = t / "talk.mov"
+        take.write_bytes(b"x")
+        capcut.save(t / "drafts" / "Talk" / "draft_meta_info.json", {"draft_materials": [{"type": 0, "value": [
+            {"file_Path": take.as_posix(), "metetype": "video", "duration": 82_000_000, "width": 1080, "height": 1920},
+            {"file_Path": "C:/x/Screenshot 1.png", "metetype": "photo", "duration": 5_000_000}]}]})
         rows = {r["name"]: r for r in project_list()}
         assert sorted(rows) == ["Gone", "Talk", "Trip"], rows
         assert rows["Trip"]["ai_edit"] and rows["Trip"]["stages"]["edit"] == "done" and rows["Trip"]["edited"]
         assert not rows["Talk"]["edited"] and rows["Talk"]["stages"]["edit"] == "todo"
-        assert rows["Gone"]["original_missing"]
+        assert rows["Gone"]["original_missing"] and rows["Talk"]["bare"] and not rows["Gone"]["bare"]
         assert thumb_path("Trip").read_bytes().startswith(b"jpg-Trip - AI edit")   # blank original: the copy's cover
-        p = t / "home" / "projects" / "talk" / "state.json"
-        p.parent.mkdir(parents=True)
-        p.write_text(json.dumps({"recipe": "talking-head", "stages": {"edit": "done", "retouch": "doing"}}))
-        r = next(x for x in project_list() if x["name"] == "Talk")
-        assert r["recipe"] == "talking-head" and r["stages"]["retouch"] == "doing" and r["edited"]
+        dt = detect("Talk")
+        assert dt["line"] == "82 s take, 1 screenshot, no voiceover" and dt["guess"] == "talking-head", dt
+        # Edit in CapCut: a job, the stage bar, the live strip; then Claude waits, then finishes, then a follow-up
+        j = start_job({"project": "Talk", "choices": {"go": True}, "script": "Una.\nPangalawa.", "notes": "short"})
+        assert j["recipe"] == "talking-head" and j["choices"]["add"] == ["cut", "popups", "broll", "motion", "music"]
+        mc = motion_choices("three steps to file your taxes")
+        assert mc["styles"] and mc["locked"] is None and mc["suggest"], mc["suggest"]
+        assert j["choices"]["take"] == take.as_posix()
+        # animations: the first edit sets the project's style; a later edit keeps it unless the user changes it
+        assert j["choices"]["motion_style"] == motion.DEFAULT_STYLE and j["choices"]["effort"] == "balanced"
+        mi = project_info("Talk")["motion"]
+        assert mi["locked"] == motion.DEFAULT_STYLE and mi["styles"] and set(mi["efforts"]) == {"fast", "balanced", "strong"}
+        assert mi["suggest"] and mi["suggest"][0]["id"], mi["suggest"]
+        assert job_view(j["id"])["motion"]["clips"] == []
+        ov = overview()
+        assert ov["live"]["project"] == "Talk" and ov["live"]["step"] == "Starting"
+        assert next(r for r in ov["projects"] if r["name"] == "Talk")["stages"]["edit"] == "doing"
+        jobs.step(j["id"], "Transcribing the take")
+        jobs.wait(j["id"], "Close CapCut")
+        ov = overview()
+        assert ov["live"] is None and ov["needs_you"] == [{"project": "Talk", "action": "Close CapCut", "job": j["id"]}]
+        v = chat(j["id"], "CapCut is closed")
+        assert v["state"] == "working" and job_view(j["id"])["feed"][-1]["text"] == "CapCut is closed"
+        jobs.done(j["id"])
+        jv = job_view(j["id"])
+        assert jv["job"]["state"] == "done" and jv["stages"]["retouch"] == "doing"
+        assert [r["text"] for r in jv["script"]] == ["Una.", "Pangalawa."]
+        chat(j["id"], "make the hook shorter")
+        assert jobs.get(j["id"])["steps"][-1]["text"] == "Working on your message"
+        jobs.done(j["id"])
+        retouched("Talk")
+        ov = overview()
+        assert ov["needs_you"][0]["action"] == "Learn my changes"
+        assert next(r for r in ov["projects"] if r["name"] == "Talk")["stages"]["retouch"] == "done"
+        try:
+            start_job({"project": "Gone"})
+            raise AssertionError("a job on a project with no original")
+        except ValueError:
+            pass
+        # Learn: the proposals Claude leaves wait on the job page; the user sends each to every video, some recipes, or skips
+        jt = next(x for x in jobs.all_jobs() if x["project"] == "Talk")
+        recipes.seed()
+        recipes.propose_style(jt["edit"], "talking-head", "Talk - AI edit", {"popup_tall": {"size": 9}}, {"popup_tall": {"size": 12}})
+        recipes.propose_rule(jt["edit"], "No pop-up in the first 2 seconds")
+        lv = job_view(jt["id"])["learn"]
+        assert lv["open"] == 2 and lv["items"][0]["suggest"] == ["talking-head"] and len(lv["recipes"]) == 4, lv
+        learn_decide(jt["id"], {"n": 1, "targets": ["talking-head", "vo-vlog-tall"]})
+        assert recipes.style("vo-vlog-tall")["popup_tall"]["size"] == 12 and "popup_tall" not in recipes.style("vo-vlog-wide")
+        r = learn_decide(jt["id"], {"n": 2, "targets": ["all"]})
+        assert r["learn"]["open"] == 0 and state("Talk")["stages"]["learn"] == "done"
+        assert "No pop-up in the first 2 seconds" in (Path(os.environ["CCA_HOME"]) / "taste.md").read_text(encoding="utf-8")
+        try:
+            learn_decide(jt["id"], {"n": 2, "targets": []})
+            raise AssertionError("a change is decided once")
+        except ValueError:
+            pass
+        assert "Review what I learned" in LEARN_ASK.format(edit="x", job="y")
+        # Learn with nothing changed by hand: the script says so and no Claude runs at all
+        global run_learn
+        real_run_learn = run_learn
+        try:
+            jobs.set_project("Talk", stages={"learn": "todo"})
+            run_learn = lambda j: (0, "found font: Inter-SB\nno style changes: the edit matches its recipe", "Talk - AI edit")
+            n_feed = len(chatfeed.read_feed(jt["edit"], 400))
+            learn_start(jt["id"])
+            last = chatfeed.read_feed(jt["edit"], 400)[n_feed:]
+            assert state("Talk")["stages"]["learn"] == "done" and "nothing to learn" in last[-1]["text"], last
+            assert not any(x["kind"] == "user" for x in last), "no message to Claude"
+            run_learn = lambda j: (0, "removed pop-up 'TIP' at 12.0s", "Talk - AI edit")
+            learn_start(jt["id"])
+            asked = [x for x in chatfeed.read_feed(jt["edit"], 400) if x["kind"] == "user"][-1]["text"]
+            assert "Do not run learn again" in asked and "removed pop-up" in asked, asked
+        finally:
+            run_learn = real_run_learn
+        # Voiceover and Post: a talking head has no voiceover stage; the cards run on the side, then Mark as posted
+        assert state("Talk")["stages"]["voiceover"] == "skipped"
+        try:
+            insert_start(jt["id"])
+            raise AssertionError("insert with no script")
+        except ValueError:
+            pass
+        try:
+            posted(jt["id"])
+            raise AssertionError("posted with no cards")
+        except ValueError:
+            pass
+        assert post_start(jt["id"], {})["state"] == "running" and job_view(jt["id"])["post"]["busy"]
+        assert state("Talk")["stages"]["post"] == "doing"
+        try:
+            post_start(jt["id"], {"card": "tiktok"})
+            raise AssertionError("two side runs at once")
+        except ValueError:
+            pass
+        tasks._set(jt, "post", state="done")
+        post.merge_cards(jt["edit"], {"tiktok": "Una #talk"})
+        pv = posted(jt["id"])
+        assert pv["cards"]["posted"] and state("Talk")["stages"]["post"] == "done" and not pv["busy"]
+        save_settings({"broll_folder": str(t)})
+        assert project_info("Talk")["settings"]["broll_folder"] == str(t) and project_info("Talk")["script"]
+        # New from clips: two dropped files land in the clips folder, then a CapCut project and its edit job
+        if shutil.which("ffmpeg"):
+            import io
+            os.environ["CCA_CLIPS"] = str(t / "clips")
+            tl = t / "drafts" / "Talk" / "Timelines"
+            (tl / "TL").mkdir(parents=True)
+            capcut.save(tl / "project.json", {"id": "P", "main_timeline_id": "TL", "timelines": []})
+            src = t / "src.mp4"
+            subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc=s=192x108:d=2:r=30", "-y", str(src)], check=True)
+            raw = src.read_bytes()
+            u = upload("Beach day", "day1.mp4", io.BytesIO(raw), len(raw))
+            assert Path(u["path"]) == t / "clips" / "Beach day" / "day1.mp4" and Path(u["path"]).read_bytes() == raw
+            assert upload("Beach day", "day1.mp4", io.BytesIO(raw), len(raw)).get("kept"), "the same file is not copied twice"
+            assert Path(upload("Beach day", "day1.mp4", io.BytesIO(raw + b"x"), len(raw) + 1)["path"]).name == "day1 (2).mp4"
+            for bad in (("Beach day", "notes.txt"), ("", "a.mp4")):
+                try:
+                    upload(*bad, io.BytesIO(b"x"), 1)
+                    raise AssertionError(f"uploaded {bad}")
+                except ValueError:
+                    pass
+            r = new_from_clips({"name": "Beach day", "recipe": "vo-vlog-wide", "paths": [u["path"]],
+                                "folder": str(t / "clips" / "Beach day"), "notes": "sunset first"})
+            assert r["project"] == "Beach day" and r["job"]["recipe"] == "vo-vlog-wide", r
+            assert r["job"]["choices"]["aspect"] == "16:9" and r["job"]["notes"] == "sunset first"
+            assert [Path(m["file_Path"]).name for m in capcut.media_entries(t / "drafts" / "Beach day")] == ["day1.mp4", "day1 (2).mp4"]
+            assert "Beach day" in {x["name"] for x in project_list()}
+            try:
+                new_from_clips({"name": "Empty", "paths": [str(t / "nothing.mp4")]})
+                raise AssertionError("a project with no clips")
+            except ValueError:
+                pass
+        # New recipe from @creator: their videos go to the run's folder; the run waits for the runner (off here)
+        if shutil.which("ffmpeg"):
+            u = upload("", "reel.mp4", io.BytesIO(raw), len(raw), handle="@shan.sebastian")
+            assert Path(u["path"]).parent == creator.folder("like-shan-sebastian") / "videos", u
+            try:
+                upload("", "pic.png", io.BytesIO(b"x"), 1, handle="@shan.sebastian")
+                raise AssertionError("a photo is not a creator video")
+            except ValueError:
+                pass
+            cr = creator_start({"handle": "@shan.sebastian", "base": "vo-vlog-tall", "paths": [u["path"]]})
+            assert cr["state"] == "measuring" and overview()["creators"][0]["handle"] == "@shan.sebastian"
+            lk = creator_start({"handle": "@linked", "base": "talking-head", "links": "https://www.tiktok.com/@linked\n https://x.com/v/1 "})
+            assert lk["links"] == ["https://www.tiktok.com/@linked", "https://x.com/v/1"] and lk["state"] == "downloading", lk
+            recipes._write(recipes.folder() / "like-x.json", {"id": "like-x", "name": "Like @x", "aspect": "9:16",
+                           "media": "take", "voiceover": "none", "add": ["cut", "motion"], "overrides": {},
+                           "motion_style": "explainer-cards", "creator": {"handle": "@x"}})
+            row = next(x for x in recipe_rows() if x["id"] == "like-x")
+            assert row["creator"] == "@x" and row["motion_style"] == "explainer-cards"
+            assert start_job({"project": "Beach day", "recipe": "nope"})["recipe"] == "free-form", "unknown: free-form"
     print("server demo ok")
     return 0
 

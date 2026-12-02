@@ -1,0 +1,110 @@
+{
+ "name": "Stick figures",
+ "category": "Sketch & board",
+ "line": "Circle-and-line people who point, cheer and shrug: quick, funny comparisons",
+ "suits": [
+  "Two choices side by side",
+  "Habits and their results",
+  "Funny everyday situations",
+  "You vs everyone else"
+ ],
+ "fits": [
+  "friend",
+  "you",
+  "people",
+  "everyone",
+  "while",
+  "instead",
+  "vs",
+  "versus",
+  "buy",
+  "spend",
+  "habit",
+  "choice",
+  "lazy",
+  "smart",
+  "boss",
+  "employee",
+  "customer"
+ ],
+ "engine": "hyperframes",
+ "canvas": {
+  "card": [
+   1280,
+   720
+  ]
+ },
+ "look": {
+  "paper": "#FFFFFF",
+  "ink": "#1D1D1F",
+  "blue": "#2F80ED",
+  "green": "#27AE60",
+  "font": "Patrick Hand"
+ },
+ "estimates": {
+  "fast": {
+   "minutes": 2,
+   "tokens": 25000
+  },
+  "balanced": {
+   "minutes": 4,
+   "tokens": 60000
+  },
+  "strong": {
+   "minutes": 10,
+   "tokens": 160000
+  }
+ },
+ "clips": {
+  "talking-head": [
+   2,
+   3
+  ],
+  "vo-vlog-wide": [
+   2,
+   3
+  ],
+  "vo-vlog-tall": [
+   2,
+   3
+  ],
+  "free-form": [
+   0,
+   0
+  ]
+ },
+ "needs": [],
+ "proof": {
+  "line": "Your friend buys a new phone every year, while you put that money into a small business that grows.",
+  "aspect": "9:16",
+  "template": "two",
+  "beat": {
+   "word": "phone",
+   "until": "grows.",
+   "idea": "spending on a phone vs putting the money into a business",
+   "understand": "your friend spends, you build something that grows",
+   "ideas": [
+    "two stick figures, each with their thing",
+    "a phone and a shop on a scale",
+    "two paths diverging"
+   ],
+   "chosen": "two stick figures: your friend with a phone, you with a little shop; you cheer, they shrug",
+   "build": [
+    {
+     "word": "phone",
+     "show": "your friend with a phone"
+    },
+    {
+     "word": "business",
+     "show": "you with a shop"
+    },
+    {
+     "word": "grows.",
+     "show": "you cheer 'it grows!', your friend shrugs"
+    }
+   ],
+   "fallback": "PHONE vs BUSINESS"
+  }
+ },
+ "ready": true
+}

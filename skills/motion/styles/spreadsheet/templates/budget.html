@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<script src="assets/gsap.min.js"></script>
+<script src="assets/kit.js"></script>
+<script src="assets/spreadsheet.js"></script>
+<style>
+  @font-face { font-family: 'Inter'; font-weight: 400; src: url('assets/inter-400.woff2') format('woff2'); }
+  @font-face { font-family: 'Inter'; font-weight: 600; src: url('assets/inter-600.woff2') format('woff2'); }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: {{W}}px; height: {{H}}px; overflow: hidden; background: #E9EBEE; }
+  #root { position: relative; width: {{W}}px; height: {{H}}px; }
+</style>
+</head>
+<body>
+<div id="root" data-composition-id="{{ID}}" data-start="0" data-duration="{{DUR}}" data-width="{{W}}" data-height="{{H}}"></div>
+<!-- Fast template: items and amounts typed into a spreadsheet, then summed. Header row on BUILD[0]. Row k
+     (its name, then its amount) is typed on BUILD[k]; the total row (=SUM, bold, green) is typed on the step after
+     the last row, or right after the last row when there is no step left. headers: the two column names.
+     total.color: "green" (good) | "red" (over budget). -->
+<script id="props" type="application/json">
+{"file": "monthly budget.xlsx", "headers": ["Item", "Amount (₱)"],
+ "items": [{"label": "Rent", "text": "15,000"}, {"label": "Food", "text": "8,000"}, {"label": "Bills", "text": "5,000"}],
+ "total": {"label": "Total / month", "text": "28,000", "color": "green"}}
+</script>
+<script>
+  const WORDS = {{WORDS}};
+  const BUILD = {{BUILD}};
+  const DURATION = {{DUR}};
+  const P = JSON.parse(document.getElementById("props").textContent);
+  K.init("{{ID}}", WORDS, BUILD, DURATION);
+  K.ready(() => {
+  const n = P.items.length;
+  const S = K.sheetApp({ cols: 4, rows: Math.max(6, n + 3), file: P.file, widths: [380, 300] });
+  const t0 = K.when(0);
+  S.push(0.92, 0, DURATION);
+  S.fill(0, 1, "head", t0 - 0.2, { to: [1, 1] });
+  S.type(0, 1, P.headers[0], t0 - 0.2, { bold: true, cps: 40, noSelect: true });
+  S.type(1, 1, P.headers[1], t0 - 0.2, { bold: true, cps: 40, noSelect: true, align: "right" });
+  P.items.forEach((it, k) => {
+    const s = K.step(k), t = K.at(s.i), r = k + 2;
+    const end = S.type(0, r, it.label, t, { word: s.i, cps: 26 });
+    S.type(1, r, it.text, end + 0.15, { cps: 26 });
+  });
+  if (P.total) {
+    const k = Math.min(n, BUILD.length - 1), r = n + 2;
+    const t = k >= n ? K.when(k) : K.at(K.step(n - 1).i) + 1.0;
+    const good = (P.total.color || "green") === "green";
+    S.fill(0, r, good ? "greenFill" : "redFill", t, { to: [1, r] });
+    S.type(0, r, P.total.label, t, { bold: true, cps: 40, word: k >= n ? K.step(k).i : null });
+    S.select(1, 2, t + 0.35, { to: [1, n + 1] });
+    S.type(1, r, P.total.text, t + 0.75, { bold: true, color: good ? K.look.green : K.look.red, cps: 30,
+      formula: `=SUM(B2:B${n + 1})` });
+  }
+  K.end();
+  });
+</script>
+</body>
+</html>

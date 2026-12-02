@@ -1,0 +1,30 @@
+{
+ "name": "Isometric infographic",
+ "category": "Line diagrams",
+ "line": "Clean isometric blocks that grow to their numbers, with crisp labels on leader lines",
+ "suits": ["Growth over time", "Comparing amounts", "How a system is laid out", "Business numbers", "Stacks and layers"],
+ "fits": ["grew", "growth", "grow", "sales", "orders", "revenue", "users", "followers", "january", "february", "march", "month", "months", "quarter", "year", "compared", "more", "times", "x", "stack", "layer", "layers", "system", "warehouse", "store", "business", "data"],
+ "engine": "hyperframes",
+ "canvas": {"card": [1280, 720]},
+ "look": {"ground": "#F4F6F8", "ink": "#1F2937", "blue": "#5B86F5", "orange": "#F98A3D", "teal": "#2BB39A", "font": "Space Grotesk"},
+ "estimates": {
+  "fast": {"minutes": 2, "tokens": 25000},
+  "balanced": {"minutes": 5, "tokens": 70000},
+  "strong": {"minutes": 11, "tokens": 170000}
+ },
+ "clips": {"talking-head": [2, 3], "vo-vlog-wide": [2, 3], "vo-vlog-tall": [2, 3], "free-form": [0, 0]},
+ "needs": [],
+ "proof": {
+  "line": "Our orders grew from two hundred in January, to five hundred in February, and eight hundred in March.",
+  "aspect": "9:16",
+  "template": "columns",
+  "beat": {"word": "January,", "until": "March.", "idea": "orders quadrupled from January to March",
+   "understand": "orders went up a lot each month",
+   "ideas": ["three isometric columns growing month by month", "a staircase of boxes", "a stack of parcels per month"],
+   "chosen": "three isometric columns on a platform, March's in orange",
+   "build": [{"word": "January,", "show": "JAN column, 200"}, {"word": "February,", "show": "FEB column, 500"},
+             {"word": "March.", "show": "MAR column in orange, 800 ORDERS"}],
+   "fallback": "200 → 500 → 800 ORDERS"}
+ },
+ "ready": true
+}

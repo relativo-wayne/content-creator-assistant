@@ -1,0 +1,108 @@
+{
+ "name": "Swiss motion",
+ "category": "Graphic & type",
+ "line": "Grid, flush-left type, black and one red: rules and numbers that slide into place",
+ "suits": [
+  "Rules, steps and lists",
+  "Principles and frameworks",
+  "Serious, clean explainers",
+  "Quotes and key lines"
+ ],
+ "fits": [
+  "rule",
+  "rules",
+  "steps",
+  "first",
+  "second",
+  "third",
+  "never",
+  "always",
+  "principle",
+  "tips",
+  "list",
+  "reasons",
+  "ways",
+  "how",
+  "three",
+  "five"
+ ],
+ "engine": "hyperframes",
+ "canvas": {
+  "card": [
+   1280,
+   720
+  ]
+ },
+ "look": {
+  "paper": "#F4F3EF",
+  "black": "#111111",
+  "red": "#E4251B",
+  "font": "Inter Tight"
+ },
+ "estimates": {
+  "fast": {
+   "minutes": 2,
+   "tokens": 25000
+  },
+  "balanced": {
+   "minutes": 4,
+   "tokens": 60000
+  },
+  "strong": {
+   "minutes": 10,
+   "tokens": 160000
+  }
+ },
+ "clips": {
+  "talking-head": [
+   2,
+   3
+  ],
+  "vo-vlog-wide": [
+   2,
+   3
+  ],
+  "vo-vlog-tall": [
+   2,
+   3
+  ],
+  "free-form": [
+   0,
+   0
+  ]
+ },
+ "needs": [],
+ "proof": {
+  "line": "Three rules: pay yourself first, never borrow for wants, and invest every single month.",
+  "aspect": "9:16",
+  "template": "list",
+  "beat": {
+   "word": "first,",
+   "until": "month.",
+   "idea": "three money rules",
+   "understand": "pay yourself first, don't borrow for wants, invest monthly",
+   "ideas": [
+    "a numbered list on a grid",
+    "three cards",
+    "a checklist"
+   ],
+   "chosen": "a Swiss numbered list: 01 Pay yourself first, 02 Never borrow for wants, 03 Invest every month",
+   "build": [
+    {
+     "word": "first,",
+     "show": "01 Pay yourself first"
+    },
+    {
+     "word": "wants,",
+     "show": "02 Never borrow for wants"
+    },
+    {
+     "word": "month.",
+     "show": "03 Invest every month"
+    }
+   ],
+   "fallback": "3 RULES"
+  }
+ },
+ "ready": true
+}

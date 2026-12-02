@@ -1,0 +1,14 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "design-system-font",
+        "value": "ui\",system-ui,sans-serif",
+        "createdAt": "2026-12-02T18:43:26.811Z",
+        "reason": "Claude: the CSS stack \"Segoe UI\", system-ui, sans-serif is the one DESIGN.md declares; the hook splits the quoted family name"
+      }
+    ]
+  }
+}

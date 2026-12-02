@@ -127,8 +127,8 @@
   .hint { color: var(--muted); font-size: var(--fs-xs); }
 
   /* the job page */
-  .job { display: grid; grid-template-columns: var(--job-left, 300px) 12px minmax(280px, 1fr) 12px var(--job-right, 320px); gap: 2px; height: calc(100vh - 56px - 24px - 31px - 16px); }   /* header, top padding, crumbs, bottom padding: no page scroll */
-  .job.noscript { grid-template-columns: var(--job-left, 300px) 12px minmax(280px, 1fr); }
+  .job { display: grid; grid-template-columns: var(--job-left, 340px) 12px minmax(280px, 1fr) 12px var(--job-right, 320px); gap: 2px; height: calc(100vh - 56px - 24px - 31px - 16px); }   /* header, top padding, crumbs, bottom padding: no page scroll */
+  .job.noscript { grid-template-columns: var(--job-left, 340px) 12px minmax(280px, 1fr); }
   .gutter { cursor: col-resize; position: relative; touch-action: none; }
   .gutter::after { content: ""; position: absolute; top: 50%; left: 50%; width: 4px; height: 40px; margin: -20px 0 0 -2px; border-radius: 2px; background: var(--line); transition: background .12s, height .12s; }
   .gutter:hover::after, body.resizing .gutter::after { background: var(--accent); height: 64px; margin-top: -32px; }
@@ -235,9 +235,13 @@
   .seg { display: grid; grid-template-columns: 80px 1fr auto; gap: 8px; align-items: center; height: auto; text-align: left; border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; background: transparent; cursor: pointer; color: inherit; font: inherit; font-size: 12.5px; }
   .seg span { opacity: .7; }
   .seg.on { border-color: var(--accent, #2f6fed); box-shadow: 0 0 0 2px var(--accent, #2f6fed) inset; }
-  .nextrow { display: grid; grid-template-columns: auto 1fr; gap: 8px 12px; align-items: center; padding: 12px 16px; border-top: 1px solid var(--line); background: var(--head); flex: none; }
-  .nr-k { font-size: var(--fs-label); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); white-space: nowrap; }
+  /* the action bar under Results: three small groups, label above buttons, so it stays a few lines tall in a 300px column */
+  .nextrow { display: flex; flex-direction: column; gap: 8px; padding: 10px 16px 12px; border-top: 1px solid var(--line); background: var(--head); flex: none; }
+  .nr-g { display: flex; flex-direction: column; gap: 4px; }
+  .nr-k { font-size: var(--fs-label); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); white-space: nowrap; line-height: 1.3; }
   .nr-btns { display: flex; flex-wrap: wrap; gap: 6px; }
+  .steps-more { background: none; border: 0; padding: 0; color: var(--accent); font-size: var(--fs-xs); cursor: pointer; }
+  .steps-more:hover { text-decoration: underline; }
   .pchip { display: inline-flex; align-items: center; gap: 6px; font: inherit; font-size: var(--fs-xs); padding: 4px 10px 4px 6px; border-radius: 999px;
            border: 1px solid var(--line); background: #fff; color: var(--ink); cursor: pointer; }
   .pchip:hover:not(:disabled) { border-color: var(--ink); }
@@ -865,9 +869,10 @@ function queuePanel(d) {
     : qShowAll && past.length > 3 ? `<button class="q-more" data-qall>Show only the last 3</button>` : "";
   return { live, html: `<div class="queue">${wait}${more}${rows}</div>` };
 }
-let qShowAll = false;
+let qShowAll = false, stepsOpen = null;   // stepsOpen: the job whose finished steps are unfolded
 const qOpen = new Set();
 document.addEventListener("click", e => {
+  if (e.target.closest && e.target.closest("[data-steps]")) { stepsOpen = stepsOpen === jobData?.job.id ? null : jobData?.job.id; render(); return; }
   const all = e.target.closest && e.target.closest("[data-qall]");
   const row = e.target.closest && e.target.closest("[data-qopen]");
   if (all) { qShowAll = !qShowAll; render(); }
@@ -1091,8 +1096,7 @@ document.addEventListener("input", e => { if (e.target.id === "srname") saveR.na
 function voButtons(j, d) {
   const V = d.voiceover, busy = d.post.busy;
   if (V.order !== "after") {
-    const why = V.order === "recorded" ? "The voiceover was recorded before the edit" : "This edit has no voiceover";
-    return `<button class="btn small" disabled title="${why}">Voiceover script</button><button class="btn small" disabled title="${why}">Insert voiceover</button>`;
+    return "";   // no voiceover to write or insert after this edit: no buttons taking room
   }
   return `<button class="btn small" data-act="voiceover" ${j.done_once && !busy ? "" : "disabled"} title="Sonnet writes the lines for the quiet stretches, from the edit as you left it">${V.script ? "Write script again" : "Voiceover script"}</button>
     <button class="btn small" data-act="insert" ${V.script && !d.running ? "" : "disabled"} title="${V.script ? "After you add the recorded takes to the AI edit's media in CapCut" : "Write the voiceover script first"}">${V.inserted ? "Insert again" : "Insert voiceover"}</button>`;
@@ -1101,28 +1105,31 @@ function voButtons(j, d) {
 function jobPage(id) {
   if (!jobData || jobData.job.id !== id) return `<p class="empty">Loading the job…</p>`;
   const { job: j, feed, script, stages } = jobData;
-  const steps = j.steps.length ? `<ul class="steps">${j.steps.map((s, k) => {
+  // once the job is done its steps are history: folded to one line so Results gets the room
+  const folded = j.state === "done" && stepsOpen !== j.id && j.steps.length > 0;
+  const steps = folded ? `<button class="steps-more" data-steps>Show all ${plural(j.steps.length, "step")}</button>`
+    : j.steps.length ? `<ul class="steps">${j.steps.map((s, k) => {
     const now = !s.done && j.state !== "done" && k === j.steps.length - 1;
     return `<li><span class="ic ${s.done || j.state === "done" ? "ok" : now ? "now" : ""}">${s.done || j.state === "done" ? "✓" : ""}</span><span>${esc(s.text)}</span></li>`;
-  }).join("")}</ul>` : `<p class="empty">Claude posts its steps here as it works.</p>`;
+  }).join("")}</ul>${j.state === "done" ? `<button class="steps-more" data-steps style="margin-top:8px">Hide the steps</button>` : ""}` : `<p class="empty">Claude posts its steps here as it works.</p>`;
+  const learnOpen = (jobData.learn.items || []).filter(x => !x.done).length;
   const retouchDone = stages.retouch === "done";
   // two kinds of buttons: work Claude does for you, and marks you set to track where the video is
   const posted = stages.post === "done", jobDone = j.state === "done";
   const chip = (act, on, label, title, dis) => `<button class="pchip ${on ? "on" : ""}" data-act="${act}" ${dis ? "disabled" : ""} title="${esc(title)}"><span class="pbox">${on ? "✓" : ""}</span>${label}</button>`;
   const next = `<div class="nextrow">
-    <div class="nr-k">Ask Claude</div>
+    <div class="nr-g"><div class="nr-k">Ask Claude</div>
     <div class="nr-btns">
-      <button class="btn small" data-act="learn" ${j.done_once && !jobData.running ? "" : "disabled"} title="Claude reads what you changed by hand in the AI edit; you pick where each change goes">${stages.learn === "done" ? "Learn again" : "Learn from my changes"}</button>
+      <button class="btn small" data-act="learn" ${j.done_once && !jobData.running ? "" : "disabled"} title="Claude reads what you changed by hand in the AI edit; you pick where each change goes">${stages.learn === "done" ? "Learn again" : "Learn my changes"}</button>
+      <button class="btn small" data-act="post" ${j.done_once && !jobData.post.busy ? "" : "disabled"} title="Optional. Sonnet writes the hooks, YouTube title and description, TikTok and Facebook captions">${Object.keys(jobData.post.cards || {}).length ? "Captions again" : "Captions & titles"}</button>
       ${voButtons(j, jobData)}
-      <button class="btn small" data-act="post" ${j.done_once && !jobData.post.busy ? "" : "disabled"} title="Optional. Sonnet writes the hooks, YouTube title and description, TikTok and Facebook captions">${Object.keys(jobData.post.cards || {}).length ? "Write captions again" : "Write captions & titles"}</button>
-    </div>
-    <div class="nr-k">Mark progress</div>
+    </div></div>
+    <div class="nr-g"><div class="nr-k">Mark progress</div>
     <div class="nr-btns">
       ${chip("retouched", retouchDone, "Retouched", retouchDone ? "You finished retouching in CapCut" : "Tick when you have finished fixing things by hand in CapCut", !j.done_once || retouchDone)}
       ${chip("posted", posted, "Posted", posted ? "Posted. Click if it is not posted after all" : "Tick when the video is up, with or without captions written here", false)}
       ${chip("done", jobDone, "Job done", jobDone ? "This job is done" : "Tick to close this job: Claude stops waiting on it", jobDone)}
-    </div>
-    <div class="nr-k">Reuse</div>
+    </div></div>
     <div class="nr-btns">${saveRecipeUI(j)}</div>
   </div>`;
   const imgs = m => (m.images || []).length ? `<div class="imgs">${m.images.map(n => { const u = `/chatimg/${encodeURIComponent(j.id)}/${encodeURIComponent(n)}`; return `<a href="${u}" target="_blank"><img src="${u}" alt="Attached image"></a>`; }).join("")}</div>` : "";
@@ -1137,10 +1144,14 @@ function jobPage(id) {
   <div class="job ${script.length ? "" : "noscript"}">
     <div class="stack">
     <div class="col topcard">
-      ${(s => cardHead("Progress", s.line + (waitAction(j) ? `<div class="wa">${waitAction(j)}</div>` : ""), s.pill))(jobStatus(j, jobData.ai_edit))}
+      ${(s => cardHead("Progress", s.line + (learnOpen && j.state !== "waiting" ? ` <b>${plural(learnOpen, "change")} from Learn still ${learnOpen > 1 ? "wait" : "waits"} on you, at the top of Results.</b>` : "")
+        + (waitAction(j) ? `<div class="wa">${waitAction(j)}</div>` : ""), s.pill))(jobStatus(j, jobData.ai_edit))}
       <div class="bd" id="stepsbd">${steps}</div>
     </div>
-    ${(r => r ? `<div class="col">${cardHead("Results", "What Claude made for this edit, and what waits on you")}<div class="bd" id="leftbd">${r}</div>${next}</div>` : `<div class="col nores">${next}</div>`)(animPanel(jobData.motion) + learnPanel(jobData.learn) + voPanel(jobData.voiceover) + postPanel(jobData.post))}
+    ${(r => r ? `<div class="col">${cardHead("Results", learnOpen ? `${plural(learnOpen, "change")} to place first, then what Claude made` : "What Claude made for this edit")}<div class="bd" id="leftbd">${r}</div>${next}</div>` : `<div class="col nores">${next}</div>`)(
+      // what waits on you comes first; what Claude made follows
+      learnOpen ? learnPanel(jobData.learn) + animPanel(jobData.motion) + voPanel(jobData.voiceover) + postPanel(jobData.post)
+                : animPanel(jobData.motion) + learnPanel(jobData.learn) + voPanel(jobData.voiceover) + postPanel(jobData.post))}
     </div>
     <div class="gutter" data-gutter="left" title="Drag to resize · double-click to reset"></div>
     <div class="stack">
@@ -1158,7 +1169,7 @@ function jobPage(id) {
 
 /* The job page's columns: drag a gutter to give the left panel or the script more room and the chat less (or the
    other way). Widths live on <html> as CSS variables, so the page's re-renders keep them, and in localStorage. */
-const JOB_W = { left: [300, 220], right: [320, 220] };   // default, smallest
+const JOB_W = { left: [340, 220], right: [320, 220] };   // default, smallest
 function setJobWidth(side, px) {
   const root = document.documentElement;
   if (px == null) { root.style.removeProperty(`--job-${side}`); localStorage.removeItem(`job-${side}`); return; }
@@ -1503,7 +1514,8 @@ document.addEventListener("click", e => {   // the Recent menu closes on a pick 
   if (d && d.open && (!d.contains(e.target) || e.target.closest(".recent-menu a"))) { d.open = false; recentOpen = false; }
 });
 
-const JOB_SCROLLS = [["#feedbox", true], ["#stepsbd", true], ["#leftbd", true],["#queuebox", true], ["#scriptbd", false]];   // [panel, sticks to its end]
+// Results doesn't stick to its end: what waits on you is at its top
+const JOB_SCROLLS = [["#feedbox", true], ["#stepsbd", true], ["#leftbd", false],["#queuebox", true], ["#scriptbd", false]];   // [panel, sticks to its end]
 function render() {
   const r = route();
   const page = r.startsWith("job/") ? "job" : r;

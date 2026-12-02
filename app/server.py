@@ -309,6 +309,12 @@ def motion_choices(text=""):
             "locked": None, "effort": None, "suggest": motion.suggest(text) if text else []}
 
 
+GATE_WORDS = {"lint": "code errors", "loads": "the page did not load", "words": "off its spoken word",
+              "inside": "runs off the frame", "fills": "leaves the frame empty", "readable": "too small or fast to read",
+              "render": "not rendered", "not blank": "blank frames", "moves": "does not move",
+              "original": "too close to an earlier clip"}   # motion.py's checks, as the page says them
+
+
 def motion_view(j):
     """Each animation clip of the job's edit: its line, state (building, passed, pop-up instead) and sheet."""
     ed = Path(j["edit"])
@@ -322,7 +328,7 @@ def motion_view(j):
                     "start": beat.get("start"), "state": state_, "round": g.get("round", 0), "rounds": beat.get("rounds"),
                     "sheet": f"/clip/{j['id']}/{d.name}/sheet.png" if g.get("sheet") else None,
                     "minutes": cost.get("minutes"), "tokens": cost.get("tokens"),
-                    "fails": [k for k, v in (g.get("gates") or {}).items() if not v[0]]})
+                    "fails": [GATE_WORDS.get(k, k) for k, v in (g.get("gates") or {}).items() if not v[0]]})
     beats = motion.load(ed / "motion" / "beats.json") or {}
     sid = beats.get("style")
     name = motion.load(motion.STYLES / sid / "style.json", {}).get("name", sid) if sid else None
@@ -511,7 +517,9 @@ def learn_view(j):
     p = recipes.proposals(j["edit"])
     return {"recipe": p.get("recipe") or j.get("recipe"), "from": p.get("from"),
             "recipes": [{"id": r["id"], "name": r["name"]} for r in recipes.all_recipes()],
-            "items": p["items"], "open": sum(1 for x in p["items"] if not x.get("done"))}
+            "items": [{**x, "label": recipes.label_of(x["key"], x.get("field"), x.get("old"), x.get("new"))}
+                      if x.get("kind") == "style" else x for x in p["items"]],
+            "open": sum(1 for x in p["items"] if not x.get("done"))}
 
 
 LEARN_ASK = ("I retouched the AI edit in CapCut. Learn from my changes: run capcut.py learn on the AI-edit copy "

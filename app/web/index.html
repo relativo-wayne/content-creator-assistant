@@ -295,6 +295,8 @@
   .sline .t { white-space: pre-wrap; }
   .sline.cut .t { text-decoration: line-through; color: var(--muted); }
   .sline.partly .t { color: #555; }
+  .sline.mark { border-bottom: 0; padding: 10px 0 2px; }
+  .sline.mark .t { color: var(--muted); font-size: var(--fs-xs); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
   .badges { display: flex; gap: 4px; flex-wrap: wrap; }
   .badge { font-size: 11px; border-radius: 4px; padding: 1px 6px; background: var(--soft); color: var(--muted); }
   .badge.pop { background: #fff4d6; color: #7a5600; }
@@ -959,7 +961,7 @@ function animPanel(M, jobDone) {
       const label = stale ? "Not finished" : ANIM_STATE[c.state] || c.state;
       const badge = c.state === "passed" ? "ok" : live && !stale ? "doing" : "";
       const key = k + ":" + c.line, open = anOpen.has(key);
-      const status = [live && !stale && c.round ? `round ${c.round} of ${c.rounds}` : "", c.state !== "passed" && c.fails.length ? `to fix: ${esc(c.fails.join(", "))}` : ""].filter(Boolean).join(" · ");
+      const status = [live && !stale && c.round ? `round ${c.round} of ${c.rounds}` : "", c.state !== "passed" && c.fails.length ? `${c.state === "failed" || stale ? "missed" : "fixing"}: ${esc(c.fails.join(", "))}` : ""].filter(Boolean).join(" · ");
       const more = [esc(c.chosen), c.minutes ? `${c.minutes} min` : "", c.tokens ? `${tok(c.tokens)} tokens` : ""].filter(Boolean).join(" · ");
       return `<div class="an-row">
       <div class="an-top"><span class="badge ${badge}">${label}</span>
@@ -982,6 +984,22 @@ function pickOf(it) {
 function whereName(t, rs) {
   if (t === "all") return "every video";
   return (rs.find(r => r.id === t) || { name: t }).name;
+}
+/* The script as the user wrote it, in markdown: "**[SCENE 1: HOOK]**" is a heading, "**ME 1:**" bold, "*Atomic Habits*" italic */
+const scriptMark = t => (/^\s*\**\s*\[([^\]]+)\]\s*\**\s*$/.exec(t || "") || [])[1];
+const scriptInline = t => esc(t).replace(/^([^*]{1,30}?:)\*\*/, "<b>$1</b>").replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/\*\*/g, "").replace(/(^|[^*])\*([^*\s][^*]*?)\*(?!\*)/g, "$1<i>$2</i>");
+/* A tool line names the file Claude touched; the page says what the file is. Videos and pictures keep their names. */
+const FILE_WORDS = { "MEMORY.md": "Claude's notes", "learn.json": "the Learn list", "spans.json": "the cut", "script.md": "your script",
+  "capcut-style.json": "the style", "capcut.json": "the CapCut plan", "selects.json": "the picked moments",
+  "taste.md": "your style rules", "SKILL.md": "a skill's instructions", "copy.txt": "the post captions", "beats.json": "the animation plan", "brief.md": "an animation brief", "visuals.json": "the visuals plan" };
+function toolText(t) {
+  const m = /^(Reading|Writing|Editing) ([^\s]+\.\w+)$/.exec(t || "");   // a file name, not a sentence
+  if (!m) return t;
+  const f = m[2], ext = (f.split(".").pop() || "").toLowerCase();
+  if (/^(mp4|mov|m4v|mp3|wav|m4a|png|jpe?g|webp|gif)$/.test(ext)) return t;
+  const what = FILE_WORDS[f] || (/transcript/i.test(f) ? "the transcript" : /\.taste\.md$/.test(f) ? "a recipe's rules" : ext === "md" ? "notes" : ext === "json" ? "the edit's data"
+    : ext === "py" ? "the editor's code" : ext === "html" ? "an animation" : ext === "output" ? "a command's output" : ext === "csv" ? "a list" : "a file");
+  return `${m[1]} ${what}`;
 }
 function learnPanel(L) {
   if (!L || !L.items.length) return "";
@@ -1220,21 +1238,22 @@ function jobPage(id) {
     </div>
   </div>`;
   const imgs = m => (m.images || []).length ? `<div class="imgs">${m.images.map(n => { const u = `/chatimg/${encodeURIComponent(j.id)}/${encodeURIComponent(n)}`; return `<a href="${u}" target="_blank"><img src="${u}" alt="Attached image"></a>`; }).join("")}</div>` : "";
-  const one = m => `<div class="msg ${esc(m.kind)}">${imgs(m)}${m.kind === "claude" ? md(m.text) : m.text ? `<div class="mt">${esc(m.text)}</div>` : ""}</div>`;
+  const one = m => `<div class="msg ${esc(m.kind)}">${imgs(m)}${m.kind === "claude" ? md(m.text) : m.text ? `<div class="mt">${esc(m.kind === "tool" ? toolText(m.text) : m.text)}</div>` : ""}</div>`;
   // two or more tool lines in a row fold into one line: what Claude says stays visible, what it ran is a click away
   const feedParts = [];
   for (let i = 0; i < feed.length; i++) {
     if (feed[i].kind !== "tool" || feed[i + 1]?.kind !== "tool") { feedParts.push(one(feed[i])); continue; }
     let k = i; while (feed[k + 1]?.kind === "tool") k++;
     const run = feed.slice(i, k + 1), key = String(i), open = toolOpen.has(key);
-    const last = (run[run.length - 1].text || "").split("\n")[0];
-    feedParts.push(`<div class="tools"><button class="tools-run" data-toolrun="${key}" aria-expanded="${open}">› ${run.length} steps${open ? "" : ` · ${esc(last.length > 60 ? last.slice(0, 60) + "…" : last)}`}</button>${open ? run.map(one).join("") : ""}</div>`);
+    const last = toolText((run[run.length - 1].text || "").split("\n")[0]);
+    feedParts.push(`<div class="tools"><button class="tools-run" data-toolrun="${key}" aria-expanded="${open}">› ${run.length} actions${open ? "" : ` · ${esc(last.length > 60 ? last.slice(0, 60) + "…" : last)}`}</button>${open ? run.map(one).join("") : ""}</div>`);
     i = k;
   }
   const msgs = feed.length ? feedParts.join("") : `<p class="empty">What Claude does and says shows here.</p>`;
   const scriptCol = script.length ? `<div class="col">${cardHead("Script", "Struck through: cut. Tags: what goes on the line.")}
-    <div class="bd" id="scriptbd">${script.map(s => `<div class="sline ${esc(s.status === "cut" ? "cut" : s.status === "partly" ? "partly" : "")}">
-      <div class="t">${esc(s.text)}</div>
+    <div class="bd" id="scriptbd">${script.map(s => scriptMark(s.text) ? `<div class="sline mark"><div class="t">${esc(scriptMark(s.text))}</div></div>`
+      : `<div class="sline ${esc(s.status === "cut" ? "cut" : s.status === "partly" ? "partly" : "")}">
+      <div class="t">${scriptInline(s.text)}</div>
       <div class="badges">${s.status === "cut" ? `<span class="badge cut">cut</span>` : s.status === "partly" ? `<span class="badge cut">partly cut</span>` : s.status === "not said" ? `<span class="badge">not in the take</span>` : ""}${s.popup ? `<span class="badge pop" title="${esc(s.popup)}">pop-up: ${esc(s.popup.slice(0, 28))}</span>` : ""}${s.broll ? `<span class="badge roll">b-roll</span>` : ""}</div>
     </div>`).join("")}</div></div>` : "";
   return `<div class="crumbs"><a href="#projects">Home</a> › ${esc(j.project)}</div>

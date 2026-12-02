@@ -51,11 +51,13 @@ DEFAULTS = [
 ATOMIC = ("font", "cta_sound", "music", "music_tall", "music_wide")   # change as one value, never field by field
 SKIP_KEYS = ("learned_from",)
 ROLE_NAMES = {"headline": "Headline", "popup": "Pop-up", "label": "Price label", "cta": "CTA", "captions": "Captions",
-              "motion": "Animation", "volumes": "Volume", "fit": "Text fit"}
+              "motion": "Animation", "volumes": "Volume of", "fit": "Text fit", "card_hold": "Cards stay up",
+              "overlay_sound": "Pop-up sound", "cta_sound": "CTA sound"}
 FIELD_NAMES = {"y": "height on screen", "scale": "size", "size": "font size", "color": "colour", "outline": "outline",
                "outline_width": "outline thickness", "bold": "bold", "italic": "italic", "box": "box behind the text",
-               "lowercase": "lowercase", "punctuation": "punctuation", "gaps": "only where no card is up",
-               "main_under_voiceover": "footage under a voiceover", "voiceover": "voiceover", "sfx": "sound effects"}
+               "lowercase": "lowercase", "punctuation": "punctuation", "gaps": "hidden while a card is up",
+               "main_under_voiceover": "footage under a voiceover", "voiceover": "voiceover", "sfx": "sound effects",
+               "x": "left-right place", "volume": "volume"}
 
 
 def home():
@@ -264,9 +266,9 @@ def detail(rid):
     looks = []
     for k, v in sorted((r.get("overrides") or {}).items()):
         if isinstance(v, dict) and k not in ATOMIC:
-            looks += [label_of(k, f, None, x).replace("not set -> ", "") for f, x in sorted(v.items())]
+            looks += [label_of(k, f, None, x) for f, x in sorted(v.items())]
         else:
-            looks.append(label_of(k, None, None, v).replace("not set -> ", ""))
+            looks.append(label_of(k, None, None, v))
     tp = folder() / f"{rid}.taste.md"
     rules = [ln[2:].strip() for ln in (tp.read_text(encoding="utf-8").splitlines() if tp.exists() else []) if ln.startswith("- ")]
     kind = "built-in" if rid in BUILT_IN else "creator" if r.get("creator") else "edit" if r.get("made_from") else "custom"
@@ -396,16 +398,35 @@ def from_edit(edit, name, base=None, settings=None, learned_from=None):
 # ---------------------------------------------------------------- proposals (learn.json in the edit folder)
 
 def label_of(key, field, old, new):
+    """A style change in words, the new value first: "Cards stay up: 4 s (was 1.53 s)",
+    "Captions (16:9) height on screen: 0.48, higher (was -0.65)". old None: the value alone (a recipe's look)."""
     base = key
     shape = ""
     for suf, name in (("_tall", " (9:16)"), ("_wide", " (16:9)")):
         if key.endswith(suf):
             base, shape = key[: -len(suf)], name
     role = ROLE_NAMES.get(base, base.replace("_", " ").capitalize())
-    show = lambda v: "not set" if v is None else "off" if v is False else ("on" if v is True else (v.get("title") or v.get("name") or "set") if isinstance(v, dict) else v)
-    if field is None:
-        return f"{role}{shape}: {show(old)} -> {show(new)}"
-    return f"{role}{shape} {FIELD_NAMES.get(field, field)}: {show(old)} -> {show(new)}"
+    loud = base == "volumes" or field == "volume"   # a volume reads as a percent, 0 as muted
+    def show(v):
+        if v is None:
+            return "not set"
+        if isinstance(v, bool):
+            return "on" if v else "off"
+        if isinstance(v, dict):
+            return v.get("title") or v.get("name") or "set"
+        if isinstance(v, (int, float)):
+            if loud:
+                return "muted" if v == 0 else f"{round(v * 100)}%"
+            if field == "scale":
+                return f"{round(v * 100)}%"
+            n = f"{round(v, 2):g}"
+            return f"{n} s" if base == "card_hold" else n
+        return str(v)
+    what = f"{role}{shape}" if field is None else f"{role}{shape} {FIELD_NAMES.get(field, field)}"
+    now = show(new)
+    if field == "y" and isinstance(old, (int, float)) and isinstance(new, (int, float)) and old != new:
+        now += ", higher" if new > old else ", lower"   # CapCut's y: up is positive
+    return f"{what}: {now}" + (f" (was {show(old)})" if old is not None else "")
 
 
 def _proposals_path(edit):
@@ -496,7 +517,9 @@ def demo():
         before = style("talking-head")
         after = merge(before, {"popup_tall": {"y": 0.4}, "headline": {"color": "#ffffff"}})
         items = propose_style(ed, "talking-head", "Take - AI edit", before, after)
-        assert sorted(x["label"] for x in items) == ["Headline colour: not set -> #ffffff", "Pop-up (9:16) height on screen: 0.553 -> 0.4"], items
+        assert sorted(x["label"] for x in items) == ["Headline colour: #ffffff", "Pop-up (9:16) height on screen: 0.4, lower (was 0.55)"], items
+        assert label_of("volumes", "main_under_voiceover", 0.0, 1.0) == "Volume of footage under a voiceover: 100% (was muted)"
+        assert label_of("card_hold", None, 1.53, 4.0) == "Cards stay up: 4 s (was 1.53 s)"
         assert style("talking-head")["popup_tall"]["y"] == 0.553, "not saved before the user says so"
         y = next(x for x in items if x["key"] == "popup_tall")
         hl = next(x for x in items if x["key"] == "headline")

@@ -310,6 +310,9 @@
   .crumbs { margin-bottom: 12px; font-size: var(--fs-sm); color: var(--muted); }
   .crumbs a { color: var(--ink-2); text-underline-offset: 2px; }
   .crumbs a:hover { color: var(--ink); }
+  .skip { position: absolute; left: -9999px; top: 8px; z-index: 10; }
+  .skip:focus { left: 16px; }
+  #feedbox:focus-visible { outline-offset: -2px; }
   .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
   :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .gutter:focus-visible { outline: none; }
@@ -970,6 +973,28 @@ document.addEventListener("click", e => {
   if (all) { qShowAll = !qShowAll; render(); }
   else if (row) { const id = row.dataset.qopen; qOpen.has(id) ? qOpen.delete(id) : qOpen.add(id); render(); }
 });
+document.addEventListener("keydown", e => {   // "/" jumps to the chat box from anywhere on a job page that is not a text field
+  if (e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey) return;
+  const t = e.target, typing = t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
+  const chat = document.getElementById("chat");
+  if (typing || !chat) return;
+  e.preventDefault(); chat.focus();
+});
+document.addEventListener("click", e => {
+  if (e.target.closest && e.target.closest("[data-skipchat]")) { const c = document.getElementById("chat"); if (c) c.focus(); }
+});
+document.addEventListener("keydown", e => {   // in the chat history, up and down move between folded action lines
+  if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+  const box = document.getElementById("feedbox");
+  if (!box || !box.contains(e.target)) return;
+  const runs = [...box.querySelectorAll(".tools-run")];
+  if (!runs.length) return;
+  e.preventDefault();
+  const i = runs.indexOf(e.target);
+  const next = i < 0 ? (e.key === "ArrowUp" ? runs[runs.length - 1] : runs[0])
+    : runs[Math.max(0, Math.min(runs.length - 1, i + (e.key === "ArrowDown" ? 1 : -1)))];
+  next.focus(); next.scrollIntoView({ block: "nearest" });
+});
 document.addEventListener("keydown", e => {   // a request row opens with Enter or Space, like a button
   const row = e.target.closest && e.target.closest("[data-qopen]");
   if (row && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); row.click(); }
@@ -1288,7 +1313,7 @@ function jobPage(id) {
     let k = i; while (feed[k + 1]?.kind === "tool") k++;
     const run = feed.slice(i, k + 1), key = String(i), open = toolOpen.has(key);
     const last = toolText((run[run.length - 1].text || "").split("\n")[0]);
-    feedParts.push(`<div class="tools"><button class="tools-run" data-toolrun="${key}" aria-expanded="${open}">› ${run.length} actions${open ? "" : ` · ${esc(last.length > 60 ? last.slice(0, 60) + "…" : last)}`}</button>${open ? run.map(one).join("") : ""}</div>`);
+    feedParts.push(`<div class="tools"><button class="tools-run" data-toolrun="${key}" aria-expanded="${open}" tabindex="-1">› ${run.length} actions${open ? "" : ` · ${esc(last.length > 60 ? last.slice(0, 60) + "…" : last)}`}</button>${open ? run.map(one).join("") : ""}</div>`);
     i = k;
   }
   const msgs = feed.length ? feedParts.join("") : `<p class="empty">What Claude does and says shows here.</p>`;
@@ -1298,7 +1323,7 @@ function jobPage(id) {
       <div class="t">${scriptInline(s.text)}</div>
       <div class="badges">${s.status === "cut" ? `<span class="badge cut">cut</span>` : s.status === "partly" ? `<span class="badge cut">partly cut</span>` : s.status === "not said" ? `<span class="badge">not in the take</span>` : ""}${s.popup ? `<span class="badge pop" title="${esc(s.popup)}">pop-up: ${esc(s.popup.slice(0, 28))}</span>` : ""}${s.broll ? `<span class="badge roll">b-roll</span>` : ""}</div>
     </div>`).join("")}</div></div>` : "";
-  return `<div class="crumbs"><a href="#projects">Home</a> › ${esc(j.project)}</div>
+  return `<button class="btn small skip" data-skipchat>Skip to the chat box (/)</button><div class="crumbs"><a href="#projects">Home</a> › ${esc(j.project)}</div>
   <div class="job ${script.length ? "" : "noscript"}">
     <div class="stack">
     <div class="col topcard">
@@ -1312,8 +1337,8 @@ function jobPage(id) {
     <div class="stack">
     ${(q => q ? `<div class="col topcard">${cardHead("Requests", "Your messages. Claude does them one at a time, in order.", q.live ? pill("work", `${q.live} to do`) : q.failed ? pill("bad", `${q.failed} failed`) : pill("", "All done"))}<div class="qpane" id="queuebox">${q.html}</div></div>` : "")(queuePanel(jobData))}
     <div class="col">
-      ${cardHead("Chat with Claude", jobData.running ? "Claude is on it. A new message waits its turn in Requests above." : "Type a change or a question: Claude picks it up.", "")}
-      <div class="bd" id="feedbox"><div class="feed">${msgs}</div></div>
+      ${cardHead("Chat with Claude", jobData.running ? "Claude is on it. A new message waits its turn in Requests above." : "Type a change or a question: Claude picks it up. Press / to jump here.", "")}
+      <div class="bd" id="feedbox" tabindex="0" role="log" aria-label="Chat history. Up and down arrows move between folded actions."><div class="feed">${msgs}</div></div>
       ${errLine("chat") ? `<div style="padding:0 10px">${errLine("chat")}</div>` : ""}<div class="chatwrap" id="chatwrap">${chatImages.length ? `<div class="pend">${chatImages.map((u, k) => `<div class="pi"><img src="${u}" alt="Image to send"><button data-unpend="${k}" title="Remove">×</button></div>`).join("")}</div>` : ""}
         <div class="chatbox"><button class="btn attach" id="attach" title="Add photos or screenshots (you can also paste or drop them)" aria-label="Attach images"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg></button><input type="file" id="attachfile" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden><textarea id="chat" rows="1" aria-label="Message Claude" placeholder="Message Claude (Enter sends, Shift+Enter for a new line, paste or drop images)">${esc(chatDraft)}</textarea><button class="btn primary" id="send">Send</button></div></div>
     </div>

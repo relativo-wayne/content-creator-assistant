@@ -176,6 +176,15 @@ def latest_jobs():
     return out
 
 
+def settled(stages):
+    """Posted is the end: a step still open before Post (a voiceover a talking head never needed) was skipped, so
+    the bar and the stage line don't say "Next: voiceover" on a posted video. Learn is optional and keeps its state.
+    Only the view changes: Not posted (undo) brings the steps back as they were."""
+    if stages.get("post") != "done":
+        return stages
+    return {s: ("skipped" if s not in ("post", "learn") and v in ("todo", "doing") else v) for s, v in stages.items()}
+
+
 def project_list():
     rows = []
     lj = latest_jobs()
@@ -190,7 +199,7 @@ def project_list():
         stages = {s: "todo" for s in STAGES}
         if g["copies"]:
             stages["edit"] = "done"
-        stages.update(st.get("stages") or {})
+        stages = settled(stages | (st.get("stages") or {}))
         j = lj.get(name)
         rows.append({
             "name": name,
@@ -398,7 +407,7 @@ def job_view(job_id):
     j = {**j, "needs_kind": (j.get("needs_kind") or jobs.needs_kind(j.get("needs"))) if j["state"] == "waiting" else None}
     return {"job": j, "feed": feed, "script": smap, "running": runner.alive(j),
             "ai_edit": g["copies"][0].name if g.get("copies") else None,
-            "stages": {**{s: "todo" for s in STAGES}, **(state(j["project"]).get("stages") or {})},
+            "stages": settled({**{s: "todo" for s in STAGES}, **(state(j["project"]).get("stages") or {})}),
             "learn": learn_view(j), "motion": motion_view(j), "voiceover": voiceover_view(j), "post": post_view(j),
             "queue": chatfeed.queue(j["edit"]), "undo_pending": undo.pending(j["edit"]),
             "stopping": (chatfeed.working(j["edit"]) or "") if runner.stop_asked(j, chatfeed.working(j["edit"])) else ""}
@@ -1018,6 +1027,7 @@ def demo():
         retouched("Talk")
         ov = overview()
         assert not ov["needs_you"], "Learn is optional: nothing needs the user"
+        assert settled({"edit": "done", "voiceover": "todo", "learn": "todo", "post": "done"}) ==             {"edit": "done", "voiceover": "skipped", "learn": "todo", "post": "done"}, "posted: open steps were skipped"
         set_aside("Talk")   # won't finish it: out of the counts; Bring back undoes it
         assert next(r for r in overview()["projects"] if r["name"] == "Talk")["set_aside"]
         set_aside("Talk", undo=True)

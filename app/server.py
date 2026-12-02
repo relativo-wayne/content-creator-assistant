@@ -170,6 +170,8 @@ def groups():
 def latest_jobs():
     out = {}
     for j in jobs.all_jobs():   # newest first: the first one seen per project is its latest
+        if j["project"] not in out and j["state"] == "waiting" and not runner.alive(j):
+            j = learn_settle(j)   # a review whose changes are all placed no longer needs the user
         out.setdefault(j["project"], j)
     return out
 
@@ -370,6 +372,8 @@ def start_job(body):
 
 def job_view(job_id):
     j = jobs.get(job_id)
+    if not runner.alive(j):
+        j = learn_settle(j)
     feed = chatfeed.read_feed(j["edit"], 400)
     try:
         smap = cut.script_map(j["edit"])
@@ -561,12 +565,22 @@ def learn_start(job_id):
     return chat(job_id, LEARN_ASK.format(edit=ed, job=job_id))
 
 
+def learn_settle(j):
+    """A job waiting on "Review what I learned" with every change placed: the review is over, so the job is done
+    again (not waiting on the user). Returns the job as it now is."""
+    if j["state"] == "waiting" and "learned" in (j.get("needs") or "").lower() and recipes.open_count(j["edit"]) == 0:
+        jobs.set_project(j["project"], stages={"learn": "done"}, needs_you=None)
+        return jobs.done(j["id"])
+    return j
+
+
 def learn_decide(job_id, body):
     """The user's pick for one learned change: targets ["all"], recipe ids, or [] to skip."""
     j = jobs.get(job_id)
     it = recipes.decide(j["edit"], body.get("n"), list(body.get("targets") or []))
     if recipes.open_count(j["edit"]) == 0:
         jobs.set_project(j["project"], stages={"learn": "done"}, needs_you=None)
+        learn_settle(jobs.get(job_id))
     return {"item": it, "learn": learn_view(jobs.get(job_id))}
 
 
@@ -949,8 +963,10 @@ def demo():
         assert lv["open"] == 2 and lv["items"][0]["suggest"] == ["talking-head"] and len(lv["recipes"]) == 4, lv
         learn_decide(jt["id"], {"n": 1, "targets": ["talking-head", "vo-vlog-tall"]})
         assert recipes.style("vo-vlog-tall")["popup_tall"]["size"] == 12 and "popup_tall" not in recipes.style("vo-vlog-wide")
+        jobs.wait(jt["id"], "Review what I learned")
         r = learn_decide(jt["id"], {"n": 2, "targets": ["all"]})
         assert r["learn"]["open"] == 0 and state("Talk")["stages"]["learn"] == "done"
+        assert jobs.get(jt["id"])["state"] == "done", "every change placed: the job no longer waits on the user"
         assert "No pop-up in the first 2 seconds" in (Path(os.environ["CCA_HOME"]) / "taste.md").read_text(encoding="utf-8")
         try:
             learn_decide(jt["id"], {"n": 2, "targets": []})

@@ -53,9 +53,9 @@ SKIP_KEYS = ("learned_from",)
 ROLE_NAMES = {"headline": "Headline", "popup": "Pop-up", "label": "Price label", "cta": "CTA", "captions": "Captions",
               "motion": "Animation", "volumes": "Volume of", "fit": "Text fit", "card_hold": "Cards stay up",
               "overlay_sound": "Pop-up sound", "cta_sound": "CTA sound"}
-FIELD_NAMES = {"y": "height on screen", "scale": "size", "size": "font size", "color": "colour", "outline": "outline",
+FIELD_NAMES = {"y": "height on screen", "scale": "scale", "size": "font size", "color": "colour", "outline": "outline",
                "outline_width": "outline thickness", "bold": "bold", "italic": "italic", "box": "box behind the text",
-               "lowercase": "lowercase", "punctuation": "punctuation", "gaps": "hidden while a card is up",
+               "lowercase": "lowercase", "punctuation": "punctuation", "gaps": "while a card is up",
                "main_under_voiceover": "footage under a voiceover", "voiceover": "voiceover", "sfx": "sound effects",
                "x": "left-right place", "volume": "volume"}
 
@@ -109,14 +109,44 @@ def _rows(rid):
         return []
 
 
+def _same(a, b):
+    """Two undo records touch the same thing: one look (key and field) or one rule."""
+    if not a or not b:
+        return False
+    if a["kind"] == "style" and b["kind"] == "style":
+        return a["key"] == b["key"] and (a["field"] is None or b["field"] is None or a["field"] == b["field"])
+    return a["kind"] != "style" and b["kind"] != "style" and a.get("rule") == b.get("rule")
+
+
+def _newer(rows, i):
+    """A later change, not reverted, to what change i changed: reverting i would throw that one away."""
+    u = rows[i].get("undo")
+    return any(_same(u, r.get("undo")) and not r.get("reverted") for r in rows[i + 1:])
+
+
 def history(rid, n=50):
-    """The last n changes, each with i (its place in the log, for Revert), in plain words."""
+    """The last n changes, each with i (its place in the log, for Revert), in plain words. why: what stops a Revert
+    ("old": logged before Revert existed, "newer": a later change to the same look or rule, "" when it can)."""
     rows = _rows(rid)
     out = []
     for i, r in list(enumerate(rows))[-n:]:
+        why = "" if r.get("reverted") else "old" if not r.get("undo") else "newer" if _newer(rows, i) else ""
         out.append({**{k: v for k, v in r.items() if k != "undo"}, "i": i, "change": plain(r["change"]),
-                    "can_revert": bool(r.get("undo")) and not r.get("reverted")})
+                    "can_revert": bool(r.get("undo")) and not r.get("reverted") and not why,
+                    "why": why if r.get("undo") or _style_line(r["change"]) else ""})
     return out
+
+
+def _style_line(text):
+    """A log line that changed a look or a rule: not a setting (Save's Undo covers those), a start, or a revert."""
+    return not re.match(r"^(renamed |description changed|\w+ set to |started from|made from|reverted|now follows)", text)
+
+
+def _nice(v):
+    """A file-style name ("capcut-pop", "travel-poster") as words: "CapCut pop", "Travel poster"."""
+    if isinstance(v, str) and re.fullmatch(r"[a-z0-9]+(?:[-_][a-z0-9]+)+", v):
+        return re.sub(r"^Capcut\b", "CapCut", re.sub(r"[-_]", " ", v).capitalize())
+    return v
 
 
 def _pct(v):
@@ -125,12 +155,28 @@ def _pct(v):
 
 
 def plain(text):
-    """An older log line in today's words: "a -> b" reads "b (was a)", heights read as percents from the bottom,
-    sizes as percents."""
+    """An older log line in today's words, the same words the look uses: "a -> b" reads "b (was a)", heights read as
+    percents from the bottom, sizes as percents, Card hold as Cards stay up in seconds, volumes as percents."""
     m = re.match(r"^(.*?): (\S+) -> (\S+)$", text)
     if m:
         text = f"{m.group(1)}: {m.group(3)} (was {m.group(2)})"
+    text = text.replace("house style", "shared style")
     num = r"(-?\d*\.?\d+)"
+    sec = lambda v: f"{round(float(v), 2):g} s"
+    m = re.match(rf"^Card hold: {num}(?: \(was {num}\))?$", text)
+    if m:
+        text = f"Cards stay up: {sec(m.group(1))}" + (f" (was {sec(m.group(2))})" if m.group(2) else "")
+    loud = lambda v: "muted" if float(v) == 0 else f"{round(float(v) * 100)}%"
+    m = re.match(rf"^Volume (?!of )(.*?): {num}(?: \(was {num}\))?$", text)
+    if m:
+        text = f"Volume of {m.group(1)}: {loud(m.group(2))}" + (f" (was {loud(m.group(3))})" if m.group(3) else "")
+    gap = lambda v: "hidden" if v == "on" else "shown"
+    m = re.match(r"^(.*?) (?:only where no card is up|hidden while a card is up): (on|off)(?: \(was (on|off)\))?$", text)
+    if m:
+        text = f"{m.group(1)} while a card is up: {gap(m.group(2))}" + (f" (was {gap(m.group(3))})" if m.group(3) else "")
+    m = re.match(r"^(.*?): ([a-z0-9]+(?:-[a-z0-9]+)+)$", text)
+    if m:
+        text = f"{m.group(1)}: {_nice(m.group(2))}"
     m = re.match(rf"^(.*?(?:height on screen|left-right place)): {num}(, higher|, lower)? \(was {num}\)$", text)
     if m:
         side = "from the bottom" if "height" in m.group(1) else "from the left"
@@ -138,7 +184,7 @@ def plain(text):
     m = re.match(rf"^(.*?(?<!font) size): {num} \(was {num}\)$", text)
     if m and float(m.group(2)) <= 4 and float(m.group(3)) <= 4:
         text = f"{m.group(1)}: {round(float(m.group(2)) * 100)}% (was {round(float(m.group(3)) * 100)}%)"
-    return text
+    return re.sub(r"(?<!font) size: (\d+%)", r" scale: \1", text)
 
 
 # ---------------------------------------------------------------- style layers
@@ -303,18 +349,26 @@ def detail(rid):
     r = get(rid)
     if not r:
         raise ValueError(f"No recipe '{rid}'")
-    looks = []
+    looks = []   # each with group (what it styles) and item (the look without the group's name), for the page
     for k, v in sorted((r.get("overrides") or {}).items()):
         if isinstance(v, dict) and k not in ATOMIC:
-            looks += [{"label": label_of(k, f, None, x), "key": k, "field": f} for f, x in sorted(v.items())]
+            g = label_of(k, None, None, None).rsplit(":", 1)[0]
+            for f, x in sorted(v.items()):
+                lab = label_of(k, f, None, x)
+                item = lab[len(g):].strip()
+                looks.append({"label": lab, "key": k, "field": f, "group": "Volume" if g == "Volume of" else g,
+                              "item": item[:1].upper() + item[1:]})
         else:
-            looks.append({"label": label_of(k, None, None, v), "key": k, "field": None})
+            lab = label_of(k, None, None, v)
+            looks.append({"label": lab, "key": k, "field": None, "group": "Timing, music and sounds", "item": lab})
+    looks.sort(key=lambda x: x["group"] == "Timing, music and sounds")
     tp = folder() / f"{rid}.taste.md"
     rules = [ln[2:].strip() for ln in (tp.read_text(encoding="utf-8").splitlines() if tp.exists() else []) if ln.startswith("- ")]
     kind = "built-in" if rid in BUILT_IN else "creator" if r.get("creator") else "edit" if r.get("made_from") else "custom"
     return {**{k: r.get(k) for k in ("id", "name", "description", "aspect", "media", "voiceover", "add", "motion_style",
                                      "creator", "made_from")},
-            "kind": kind, "looks": looks, "rules": rules, "history": history(rid, 30)[::-1]}
+            "kind": kind, "looks": looks, "rules": rules, "history": history(rid, 30)[::-1],
+            "motion_style": _nice(r.get("motion_style"))}
 
 
 def _drop_override(r, key, field):
@@ -383,6 +437,8 @@ def revert(rid, i):
     u = row.get("undo")
     if not u or row.get("reverted"):
         raise ValueError("That change can't be reverted here")
+    if _newer(rows, int(i)):
+        raise ValueError("A newer change to the same look or rule came after it: revert that one first")
     if u["kind"] == "style":
         if u["had"]:
             _put_override(r, u["key"], u["field"], u["old"])
@@ -533,7 +589,11 @@ def label_of(key, field, old, new):
         if v is None:
             return "not set"
         if isinstance(v, bool):
+            if field == "gaps":
+                return "hidden" if v else "shown"
             return "on" if v else "off"
+        if isinstance(v, str):
+            return _nice(v)
         if isinstance(v, dict):
             return v.get("title") or v.get("name") or "set"
         if isinstance(v, (int, float)):
@@ -687,7 +747,25 @@ def demo():
         assert "Headline is a promise" not in detail("talking-head")["rules"]
         revert("talking-head", history("talking-head")[-1]["i"])
         assert "Headline is a promise" in detail("talking-head")["rules"]
-        assert plain("Card hold: 1.53 -> 2.4") == "Card hold: 2.4 (was 1.53)"
+        assert plain("Card hold: 1.53 -> 2.4") == "Cards stay up: 2.4 s (was 1.53 s)"
+        assert plain("started from the house style and taste rules") == "started from the shared style and taste rules"
+        assert plain("Volume voiceover: 1.17 (was 1.0)") == "Volume of voiceover: 117% (was 100%)"
+        assert plain("Captions (16:9) only where no card is up: off (was on)") == "Captions (16:9) while a card is up: shown (was hidden)"
+        assert plain("animation entrance sound: capcut-pop") == "animation entrance sound: CapCut pop"
+        assert plain("Captions (16:9) size: 58% (was 100%)") == "Captions (16:9) scale: 58% (was 100%)"
+        assert label_of("captions_wide", "gaps", None, False) == "Captions (16:9) while a card is up: shown"
+        # a newer change to the same look blocks reverting the older one
+        set_value("talking-head", "card_hold", None, 4.0)
+        set_value("talking-head", "card_hold", None, 5.0)
+        hs = [h for h in history("talking-head") if "Cards stay up" in h["change"] or "card_hold" in h["change"]]
+        assert hs[-2]["why"] == "newer" and not hs[-2]["can_revert"] and hs[-1]["can_revert"], hs[-2:]
+        try:
+            revert("talking-head", hs[-2]["i"])
+            raise AssertionError("reverted under a newer change")
+        except ValueError:
+            pass
+        d = detail("talking-head")
+        assert all(x["group"] and x["item"] for x in d["looks"])
         assert plain("Captions (16:9) height on screen: -0.475, higher (was -0.652)") == \
             "Captions (16:9) height on screen: 26% from the bottom, higher (was 17%)"
     print("recipes demo ok")

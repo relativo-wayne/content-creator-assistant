@@ -542,7 +542,7 @@ def insert_start(job_id):
         raise ValueError("Write the voiceover script first")
     if os.environ.get("CCA_NO_RUNNER") != "1":
         runner.fresh(job_id, "insert")
-    return chat(job_id, INSERT_ASK.format(edit=Path(j["edit"]).as_posix(), job=job_id))
+    return chat(job_id, INSERT_ASK.format(edit=Path(j["edit"]).as_posix(), job=job_id), show="Insert my voiceover")
 
 
 def post_start(job_id, body):

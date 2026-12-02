@@ -30,6 +30,7 @@ taken out of every recipe's overrides so all of them really get it), chosen reci
 import copy
 import json
 import os
+import re
 import shutil
 import sys
 import time
@@ -242,6 +243,50 @@ def add_rule(target, rule, learned_from=None):
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(text.rstrip() + f"\n- {rule.strip()}\n", encoding="utf-8")
     log(target, f"rule: {rule.strip()}", learned_from)
+
+
+def from_edit(edit, name, base=None, settings=None, learned_from=None):
+    """A new recipe made from one edit: the recipe it was edited with (its overrides and its own rules), then this
+    edit's choices (aspect, media, voiceover, what to add, animation style), then everything the user changed by hand
+    in it (every style change and rule in learn.json, applied or still open, except the ones they skipped). The
+    shared style and taste stay as they are. Returns the new recipe."""
+    name = (name or "").strip()
+    if not name:
+        raise ValueError("Give the recipe a name")
+    rid = re.sub(r"[^\w-]+", "-", name.lower()).strip("-") or "recipe"
+    if get(rid):
+        raise ValueError(f"A recipe called {name} already exists: pick another name")
+    b = get(base) or {}
+    r = {"id": rid, "name": name, "aspect": b.get("aspect", "9:16"), "media": b.get("media", "take"),
+         "voiceover": b.get("voiceover", "none"), "add": list(b.get("add") or ["cut"]), "add_version": 2,
+         "overrides": copy.deepcopy(b.get("overrides") or {}), "made_from": {"edit": learned_from, "recipe": base}}
+    if b.get("motion_style"):
+        r["motion_style"] = b["motion_style"]
+    for k in ("aspect", "media", "voiceover", "add", "motion_style"):
+        if (settings or {}).get(k) not in (None, ""):
+            r[k] = copy.deepcopy(settings[k])
+    items = [x for x in proposals(edit)["items"] if x.get("applied_to") != "skipped"]
+    looks, rules = 0, []
+    for it in items:
+        if it["kind"] == "style":
+            if it["field"] is None:
+                r["overrides"][it["key"]] = copy.deepcopy(it["new"])
+            else:
+                r["overrides"].setdefault(it["key"], {})[it["field"]] = copy.deepcopy(it["new"])
+            looks += 1
+        elif it.get("rule"):
+            rules.append(it["rule"])
+    r["overrides"] = diff(shared_style(), merge(shared_style(), r["overrides"]))   # only where it really differs
+    _write(folder() / f"{rid}.json", r)
+    own = folder() / f"{base}.taste.md" if base else None
+    text = own.read_text(encoding="utf-8").split("\n", 1)[-1] if own and own.exists() else ""
+    text = f"# {name}: its own rules\n" + (text.strip() + "\n" if text.strip() else "")
+    if rules:
+        text += ("" if "## Learned" in text else "\n## Learned\n") + "".join(f"- {x}\n" for x in rules if f"- {x}\n" not in text)
+    (folder() / f"{rid}.taste.md").write_text(text, encoding="utf-8")
+    log(rid, f"made from the edit {learned_from or edit}" + (f", starting from {b.get('name', base)}" if b else "")
+        + f": {looks} look change{'s' * (looks != 1)} and {len(rules)} rule{'s' * (len(rules) != 1)} from the hand edits")
+    return {**r, "looks": looks, "rules": len(rules)}
 
 
 # ---------------------------------------------------------------- proposals (learn.json in the edit folder)

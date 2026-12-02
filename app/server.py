@@ -568,6 +568,19 @@ def learn_decide(job_id, body):
     return {"item": it, "learn": learn_view(jobs.get(job_id))}
 
 
+def recipe_from_job(job_id, body):
+    """Save this edit as a new recipe (no model): its recipe, its choices and every hand change found by Learn."""
+    j = jobs.get(job_id)
+    c = j.get("choices") or {}
+    cp = Path(j["edit"]) / "copy.txt"
+    made = recipes.from_edit(j["edit"], body.get("name"), base=j.get("recipe"),
+                             settings={k: c.get(k) for k in ("aspect", "media", "voiceover", "add", "motion_style")},
+                             learned_from=cp.read_text(encoding="utf-8").strip() if cp.exists() else j["project"])
+    chatfeed.feed(j["edit"], "tool", f"Saved this edit as the recipe {made['name']} ({made['looks']} look changes, "
+                  f"{made['rules']} rules from your hand edits)")
+    return {"recipe": made, "recipes": recipe_rows()}
+
+
 IMG_TYPES = {"image/png": ".png", "image/jpeg": ".jpg", "image/webp": ".webp", "image/gif": ".gif"}
 
 
@@ -819,6 +832,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self.js(queue_act(*m.groups()))
             if re.match(r"^/api/job/[^/]+/undo$", path):
                 return self.js(undo_now(path.split("/")[3]))
+            m = re.match(r"^/api/job/([^/]+)/recipe$", path)
+            if m:
+                return self.js(recipe_from_job(m.group(1), body))
             m = re.match(r"^/api/job/([^/]+)/learn(/start)?$", path)
             if m:
                 return self.js(learn_start(m.group(1)) if m.group(2) else learn_decide(m.group(1), body))
@@ -921,6 +937,18 @@ def demo():
         except ValueError:
             pass
         assert "Review what I learned" in LEARN_ASK.format(edit="x", job="y")
+        # Save as new recipe: the edit's recipe, its choices, and its hand changes (not the skipped ones)
+        recipes.propose_rule(jt["edit"], "Skip me")
+        learn_decide(jt["id"], {"n": 3, "targets": []})
+        made = recipe_from_job(jt["id"], {"name": "Talk style"})["recipe"]
+        assert made["id"] == "talk-style" and made["overrides"]["popup_tall"]["size"] == 12, made
+        own = (Path(os.environ["CCA_HOME"]) / "recipes" / "talk-style.taste.md").read_text(encoding="utf-8")
+        assert "No pop-up in the first 2 seconds" in own and "Skip me" not in own, own
+        try:
+            recipe_from_job(jt["id"], {"name": "Talk style"})
+            raise AssertionError("a name is used once")
+        except ValueError:
+            pass
         # Learn with nothing changed by hand: the script says so and no Claude runs at all
         global run_learn
         real_run_learn = run_learn

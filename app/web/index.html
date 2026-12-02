@@ -6,9 +6,12 @@
 <title>Content Creator Assistant</title>
 <style>
   :root {
-    --bg: #f6f6f4; --panel: #ffffff; --ink: #1c1c1a; --muted: #6b6b66; --line: #e4e4df; --soft: #f0f0ec;
+    --bg: #ecece7; --panel: #ffffff; --ink: #1c1c1a; --ink-2: #3d3d39; --muted: #6b6b66; --line: #e4e4df; --soft: #f0f0ec;
+    --edge: #d9d9d2; --head: #fafaf8;
     --accent: #2f6fed; --done: #2f6fed; --doing: #f0a020; --todo: #e4e4df; --skip: #c9c9c3; --bad: #c0392b; --good: #1f8a4c;
-    --radius: 10px;
+    --radius: 10px; --shadow: 0 1px 2px rgba(0,0,0,.05), 0 4px 14px rgba(0,0,0,.05);
+    /* one type scale: panel title > section title > body > small text > labels */
+    --fs-title: 15px; --fs-body: 14px; --fs-sm: 13px; --fs-xs: 12px; --fs-label: 11px;
   }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.45 "Segoe UI", system-ui, sans-serif; }
@@ -18,7 +21,7 @@
   nav a { color: var(--muted); text-decoration: none; padding: 17px 2px; margin-right: 20px; border-bottom: 2px solid transparent; }
   nav a.on { color: var(--ink); border-bottom-color: var(--ink); }
   main { max-width: 1240px; margin: 0 auto; padding: 24px 28px 60px; }
-  main.wide { max-width: none; }
+  main.wide { max-width: none; padding-bottom: 16px; }
   h2 { font-size: 15px; font-weight: 600; margin: 28px 0 12px; }
   h3 { font-size: 13px; font-weight: 600; margin: 0 0 8px; }
   a { color: var(--accent); }
@@ -73,9 +76,10 @@
   .btn.primary { background: var(--ink); border-color: var(--ink); color: #fff; }
   .btn.primary:hover { background: #000; }
   .btn:disabled { opacity: .45; cursor: default; border-color: var(--line); }
-  .btn.small { padding: 4px 10px; font-size: 12px; }
+  .btn.small { padding: 4px 10px; font-size: var(--fs-xs); }
   .foot { color: var(--muted); font-size: 12px; margin-top: 40px; }
   .err { color: var(--bad); font-size: 12px; min-height: 16px; }
+  .card, .row, .need, .live { border-color: var(--edge); box-shadow: var(--shadow); }
 
   /* the project panel */
   .drawer { position: fixed; top: 56px; right: 0; bottom: 0; width: 35%; min-width: 380px; background: var(--panel); border-left: 1px solid var(--line); box-shadow: -8px 0 24px rgba(0,0,0,.06); overflow-y: auto; padding: 20px 22px 28px; z-index: 4; }
@@ -97,14 +101,33 @@
   .dropzone { border: 1.5px dashed var(--line); border-radius: 10px; padding: 18px 12px; text-align: center; }
   .dropzone.over { border-color: var(--accent); background: #f3f7ff; }
   .toggle { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
-  .hint { color: var(--muted); font-size: 12px; }
+  .hint { color: var(--muted); font-size: var(--fs-xs); }
 
   /* the job page */
-  .job { display: grid; grid-template-columns: 300px minmax(0, 1fr) 320px; gap: 16px; height: calc(100vh - 56px - 48px); }
-  .job.noscript { grid-template-columns: 300px minmax(0, 1fr); }
-  .col { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); display: flex; flex-direction: column; min-height: 0; }
-  .col .hd { padding: 14px 16px; border-bottom: 1px solid var(--line); }
+  .job { display: grid; grid-template-columns: var(--job-left, 300px) 12px minmax(280px, 1fr) 12px var(--job-right, 320px); gap: 2px; height: calc(100vh - 56px - 24px - 31px - 16px); }   /* header, top padding, crumbs, bottom padding: no page scroll */
+  .job.noscript { grid-template-columns: var(--job-left, 300px) 12px minmax(280px, 1fr); }
+  .gutter { cursor: col-resize; position: relative; touch-action: none; }
+  .gutter::after { content: ""; position: absolute; top: 50%; left: 50%; width: 4px; height: 40px; margin: -20px 0 0 -2px; border-radius: 2px; background: var(--line); transition: background .12s, height .12s; }
+  .gutter:hover::after, body.resizing .gutter::after { background: var(--accent); height: 64px; margin-top: -32px; }
+  body.resizing { cursor: col-resize; user-select: none; }
+  .col { background: var(--panel); border: 1px solid var(--edge); border-radius: var(--radius); box-shadow: var(--shadow); display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+  .col .hd { padding: 12px 16px; border-bottom: 1px solid var(--line); background: var(--head); flex: none; }
+  .hd-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .ptitle { margin: 0; font-size: var(--fs-title); font-weight: 700; color: var(--ink); letter-spacing: -.005em; }
+  .psub { margin-top: 3px; font-size: var(--fs-xs); color: var(--muted); }
+  .psub .wa { margin-top: 8px; }
+  .pill { display: inline-flex; align-items: center; gap: 6px; flex: none; font-size: var(--fs-label); font-weight: 700; letter-spacing: .02em;
+          padding: 2px 9px; border-radius: 999px; background: var(--soft); color: var(--muted); }
+  .pill.good { background: #e3f4e8; color: var(--good); }
+  .pill.wait { background: #fff1d6; color: #8a5a00; }
+  .pill.work { background: #e3edff; color: #1d4fb8; }
+  .pill.work::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; animation: pulse 1.2s infinite; }
   .col .bd { padding: 14px 16px; overflow-y: auto; flex: 1; min-height: 0; }
+  /* sections inside a panel (Animations, What I learned, Voiceover script, Post): one look */
+  .anim, .learn, .vo, .post { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
+  .anim > h3, .learn > h3, .vo > h3, .post > h3 { margin: 0 0 8px; font-size: var(--fs-xs); font-weight: 700; text-transform: uppercase;
+    letter-spacing: .06em; color: var(--ink-2); display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; }
+  .anim > h3 .hint, .learn > h3 .hint, .vo > h3 .hint, .post > h3 .hint, .post > h3 .badge { text-transform: none; letter-spacing: 0; font-weight: 400; }
   .steps { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 10px; }
   .steps li { display: flex; gap: 10px; align-items: flex-start; }
   .steps .ic { width: 18px; height: 18px; border-radius: 50%; flex: none; margin-top: 1px; display: flex; align-items: center; justify-content: center; font-size: 11px; }
@@ -115,16 +138,16 @@
   .status.done { color: var(--good); }
   .status.wait { color: #a36a00; }
   .feed { display: flex; flex-direction: column; gap: 8px; }
-  .msg { max-width: 86%; padding: 8px 12px; border-radius: 12px; white-space: pre-wrap; word-wrap: break-word; }
+  .msg { max-width: 86%; padding: 8px 12px; border-radius: 12px; font-size: var(--fs-body); white-space: pre-wrap; word-wrap: break-word; }
   .msg.claude { background: var(--soft); align-self: flex-start; }
   .msg.claude { white-space: normal; }
   .msg .li { padding-left: 12px; text-indent: -10px; }
   .msg code { font: 12px Consolas, monospace; background: rgba(0,0,0,.06); padding: 0 3px; border-radius: 3px; }
-  .mdt { border-collapse: collapse; margin: 6px 0; font-size: 13px; }
+  .mdt { border-collapse: collapse; margin: 6px 0; font-size: var(--fs-sm); }
   .mdt th, .mdt td { border: 1px solid var(--line); padding: 4px 8px; text-align: left; vertical-align: top; background: #fff; }
   .mdt th { background: #fafaf8; }
   .msg.user { background: var(--ink); color: #fff; align-self: flex-end; }
-  .msg.tool { align-self: flex-start; color: var(--muted); font-size: 12px; padding: 0 12px; }
+  .msg.tool { align-self: flex-start; color: var(--muted); font-size: var(--fs-xs); padding: 0 12px; }
   .msg.tool::before { content: "› "; }
   .chatbox { border-top: 1px solid var(--line); padding: 10px; display: flex; gap: 8px; align-items: flex-end; }
   .chatbox textarea { min-height: 40px; max-height: 160px; }
@@ -139,18 +162,27 @@
   .msg .imgs { display: flex; gap: 6px; flex-wrap: wrap; }
   .msg .imgs + .mt { margin-top: 6px; }
   .msg .imgs img { max-width: 220px; max-height: 160px; border-radius: 6px; display: block; cursor: zoom-in; background: #fff; }
-  .anim { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); }
-  .anim h3 { margin: 0 0 6px; font-size: 14px; }
   .an-row { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; margin-top: 8px; }
   .an-top { display: flex; gap: 8px; align-items: baseline; }
-  .an-line { font-size: 13px; }
+  .an-line { font-size: var(--fs-sm); font-weight: 600; }
   .an-sheet { width: 100%; margin-top: 6px; border-radius: 6px; border: 1px solid var(--line); display: block; }
   .badge.ok { background: #e3f4e8; color: var(--good); }
-  .queue { margin-bottom: 14px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
-  .queue h3 { margin: 0 0 6px; font-size: 14px; }
-  .q-row { border: 1px solid var(--line); border-radius: 8px; padding: 7px 9px; margin-top: 6px; font-size: 13px; background: #fff; }
+  .stack { display: flex; flex-direction: column; gap: 12px; min-height: 0; min-width: 0; }
+  .stack > .col { flex: 1; }
+  .stack > .topcard { flex: 0 1 auto; max-height: 36%; overflow: hidden; }
+  .stack > .col.nores { flex: none; }
+  #leftbd > :first-child { margin-top: 0; padding-top: 0; border-top: 0; }
+  .qpane { flex: 1 1 auto; overflow-y: auto; padding: 6px 16px 10px; min-height: 0; }
+  .q-row { border: 1px solid var(--line); border-radius: 8px; padding: 7px 9px; margin-top: 6px; font-size: var(--fs-sm); background: #fff; }
   .q-row.working { border-color: var(--doing); box-shadow: inset 3px 0 0 var(--doing); }
-  .q-row.gone { opacity: .6; background: transparent; }
+  .q-row.gone { display: flex; align-items: center; gap: 8px; border: 0; border-radius: 0; background: transparent; padding: 4px 0; margin: 0;
+                border-top: 1px solid #ebebe6; color: var(--muted); cursor: pointer; }
+  .q-row.gone:first-of-type { border-top: 0; }
+  .q-row.gone .q-top { flex: none; }
+  .q-row.gone .badge { font-size: 10.5px; padding: 0 6px; min-width: 44px; text-align: center; }
+  .q-row.gone .q-text { margin: 0; -webkit-line-clamp: 1; flex: 1; min-width: 0; }
+  .q-row.gone.open .q-text { -webkit-line-clamp: unset; color: var(--ink); white-space: pre-wrap; }
+  .q-more { background: none; border: 0; padding: 4px 0; color: var(--accent); font-size: 12px; cursor: pointer; }
   .q-top { display: flex; gap: 6px; align-items: center; justify-content: space-between; }
   .q-text { margin-top: 4px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; word-break: break-word; }
   .q-btns { display: flex; gap: 6px; align-items: center; }
@@ -159,17 +191,16 @@
   .badge.stop { background: #fde8e6; color: var(--bad); }
   .btn.danger { color: var(--bad); border-color: #f0c4bf; }
   .undo-wait { background: #fff4d6; border-radius: 8px; padding: 8px 10px; font-size: 13px; margin-top: 6px; }
-  .learn { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); }
-  .learn h3 { margin: 0 0 4px; font-size: 14px; }
   .lp-item { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin-top: 8px; }
-  .lp-label { font-weight: 600; font-size: 13px; margin-bottom: 6px; }
-  .lp-opts { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12.5px; align-items: center; }
+  .lp-warn { background: #fff6e0; border: 1px solid #f0d58a; border-radius: 8px; padding: 10px 12px; font-size: var(--fs-sm); margin-top: 6px; }
+  .lp-label { font-weight: 600; font-size: var(--fs-sm); margin-bottom: 6px; }
+  .lp-opts { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: var(--fs-xs); align-items: center; }
   .lp-opts label { display: inline-flex; gap: 4px; align-items: center; cursor: pointer; }
   .lp-opts label.off { opacity: .45; }
   .lp-all { font-weight: 600; }
   .lp-or { opacity: .6; }
   .lp-btns { display: flex; gap: 6px; margin-top: 8px; }
-  .lp-done { margin-top: 10px; font-size: 12.5px; opacity: .75; display: grid; gap: 2px; }
+  .lp-done { margin-top: 10px; font-size: var(--fs-xs); opacity: .75; display: grid; gap: 2px; }
   .mstyles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
   .mstyle { text-align: left; border: 1px solid var(--line); border-radius: 10px; padding: 8px; background: transparent; cursor: pointer; color: inherit; font: inherit; }
   .mstyle.on { border-color: var(--accent, #2f6fed); box-shadow: 0 0 0 2px var(--accent, #2f6fed) inset; }
@@ -181,7 +212,20 @@
   .seg { display: grid; grid-template-columns: 80px 1fr auto; gap: 8px; align-items: center; height: auto; text-align: left; border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; background: transparent; cursor: pointer; color: inherit; font: inherit; font-size: 12.5px; }
   .seg span { opacity: .7; }
   .seg.on { border-color: var(--accent, #2f6fed); box-shadow: 0 0 0 2px var(--accent, #2f6fed) inset; }
-  .nextrow { display: flex; flex-wrap: wrap; gap: 6px; padding: 12px 16px; border-top: 1px solid var(--line); }
+  .nextrow { display: grid; grid-template-columns: auto 1fr; gap: 8px 12px; align-items: center; padding: 12px 16px; border-top: 1px solid var(--line); background: var(--head); flex: none; }
+  .nr-k { font-size: var(--fs-label); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); white-space: nowrap; }
+  .nr-btns { display: flex; flex-wrap: wrap; gap: 6px; }
+  .pchip { display: inline-flex; align-items: center; gap: 6px; font: inherit; font-size: var(--fs-xs); padding: 4px 10px 4px 6px; border-radius: 999px;
+           border: 1px solid var(--line); background: #fff; color: var(--ink); cursor: pointer; }
+  .pchip:hover:not(:disabled) { border-color: var(--ink); }
+  .pchip .pbox { width: 15px; height: 15px; border-radius: 50%; border: 1.5px solid #c4c4bd; display: inline-flex; align-items: center; justify-content: center; font-size: 10px; line-height: 1; }
+  .pchip.on { background: #e3f4e8; border-color: #b9e2c5; color: var(--good); }
+  .pchip.on .pbox { background: var(--good); border-color: var(--good); color: #fff; }
+  .pchip:disabled { cursor: default; }
+  .sr-form { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; width: 100%; }
+  .sr-form input { flex: 1; min-width: 140px; border: 1px solid var(--edge); border-radius: 8px; padding: 4px 8px; font-size: var(--fs-sm); }
+  .sr-what { flex-basis: 100%; }
+  .pchip:disabled:not(.on) { opacity: .5; }
   .sline { padding: 6px 0; border-bottom: 1px solid var(--soft); display: flex; flex-direction: column; gap: 3px; }
   .sline .t { white-space: pre-wrap; }
   .sline.cut .t { text-decoration: line-through; color: var(--muted); }
@@ -191,21 +235,27 @@
   .badge.pop { background: #fff4d6; color: #7a5600; }
   .badge.roll { background: #e3edff; color: #1d4fb8; }
   .badge.cut { background: #fde8e6; color: var(--bad); }
-  .crumbs { margin-bottom: 12px; font-size: 13px; color: var(--muted); }
-  .vo, .post { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); }
-  .vo h3, .post h3 { margin: 0 0 6px; font-size: 14px; }
-  .vo details summary { cursor: pointer; font-size: 13px; color: var(--muted); margin-bottom: 6px; }
-  .vo .script { font-size: 13px; overflow-x: auto; }
+  .crumbs { margin-bottom: 12px; font-size: var(--fs-sm); color: var(--muted); }
+  .vo details summary { cursor: pointer; font-size: var(--fs-xs); color: var(--muted); margin-bottom: 6px; }
+  .vo .script { font-size: var(--fs-sm); overflow-x: auto; }
   .md-h { font-weight: 700; margin: 10px 0 4px; }
-  .pc { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin-top: 8px; }
+  .pc { border: 1px solid var(--line); background: #fff; border-radius: 8px; padding: 10px 12px; margin-top: 8px; }
   .pc-hd { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
-  .pc-hd b { font-size: 13px; flex: 1; }
-  .pc-txt { white-space: pre-wrap; font-size: 13px; background: #fafaf8; border-radius: 6px; padding: 8px 10px; margin-top: 4px; }
-  .pc-k { font-size: 11px; color: var(--muted); margin-top: 8px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .pc-hd b { font-size: var(--fs-sm); flex: 1; }
+  .pc-txt { white-space: pre-wrap; font-size: var(--fs-sm); background: #fafaf8; border-radius: 6px; padding: 8px 10px; margin-top: 4px; }
+  .pc-k { font-size: var(--fs-label); color: var(--muted); margin-top: 8px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
   .pc-hook { font-size: 18px; font-weight: 800; text-align: center; padding: 14px 8px; background: #1c1c1a; color: #f4c70f; border-radius: 6px; }
   .pc-flip { display: flex; justify-content: space-between; align-items: center; font-size: 12px; margin-top: 6px; }
   .copy { font-size: 11px; padding: 2px 8px; }
-  .facts { font-size: 12.5px; display: grid; gap: 4px; margin-top: 6px; }
+  td.vline { position: relative; padding-right: 40px !important; }
+  .vcopy { position: absolute; top: 4px; right: 4px; width: 30px; height: 30px; display: flex; align-items: center; justify-content: center;
+           border: 1px solid var(--line); border-radius: 7px; background: #fff; color: var(--accent); cursor: pointer; transition: background .12s, color .12s, border-color .12s; }
+  .vcopy:hover, .vcopy:focus-visible { background: var(--accent); border-color: var(--accent); color: #fff; outline: none; }
+  .vcopy.done, .vcopyall.done { background: var(--good); border-color: var(--good); color: #fff; }
+  .vall { display: flex; justify-content: flex-end; margin: 6px 0 4px; }
+  .vcopyall { display: inline-flex; align-items: center; gap: 6px; color: var(--accent); border-color: var(--accent); font-weight: 600; }
+  .vcopyall:hover { background: var(--accent); color: #fff; }
+  .facts { font-size: var(--fs-sm); display: grid; gap: 4px; margin-top: 6px; }
   .facts .f-ok { color: var(--good); } .facts .f-check { color: #a36a00; } .facts .f-wrong { color: var(--bad); }
   .post-btns { display: flex; gap: 6px; margin-top: 10px; flex-wrap: wrap; }
 </style>
@@ -686,12 +736,16 @@ async function makeNew() {
 
 /* ------------------------------------------------------------ the job page */
 
-function jobStatus(j, aiEdit) {
-  if (j.state === "done") return `<div class="status done">Your edit is in CapCut</div><div class="hint">Open “${esc(aiEdit || j.project + " - AI edit")}” in CapCut. Every layer can be changed there.</div>`;
-  if (j.state === "waiting") return `<div class="status wait">Waiting for you</div><div class="hint">${esc(j.needs || "Reply to Claude")}</div>`;
-  if (j.state === "queued") return `<div class="status">Starting Claude…</div>`;
-  const reopened = j.done_once ? "Working on your message" : "Editing";
-  return `<div class="status">${reopened}</div><div class="hint">${esc(j.project)}</div>`;
+/* Every panel on the job page opens the same way: a title, a status pill on the right if it has one, one line under */
+function cardHead(title, sub, right) {
+  return `<div class="hd"><div class="hd-row"><h2 class="ptitle">${title}</h2>${right || ""}</div>${sub ? `<div class="psub">${sub}</div>` : ""}</div>`;
+}
+const pill = (cls, text) => `<span class="pill ${cls}">${text}</span>`;
+function jobStatus(j, aiEdit) {   // {pill, line}: where the job is, for the Progress panel's head
+  if (j.state === "done") return { pill: pill("good", "Done"), line: `Your edit is in CapCut: open “${esc(aiEdit || j.project + " - AI edit")}”. Every layer can be changed there.` };
+  if (j.state === "waiting") return { pill: pill("wait", "Waiting for you"), line: esc(j.needs || "Reply to Claude") };
+  if (j.state === "queued") return { pill: pill("work", "Starting"), line: "Starting Claude…" };
+  return { pill: pill("work", "Working"), line: j.done_once ? "Working on your message" : "Editing the project" };
 }
 
 function waitAction(j) {
@@ -699,7 +753,7 @@ function waitAction(j) {
   const n = (j.needs || "").toLowerCase();
   if (n.includes("close capcut")) return `<button class="btn primary" data-say="CapCut is closed. Carry on.">CapCut is closed</button>`;
   if (n.includes("approve")) return `<button class="btn primary" data-say="Yes, write it.">Approve the plan</button>`;
-  if (n.includes("learned")) return `<div class="hint">Pick where each change goes, under the steps.</div>`;
+  if (n.includes("learned")) return `<div class="hint">Pick where each change goes, in Results below.</div>`;
   if (n.includes("stopped")) return `<button class="btn" data-say="Please carry on.">Try again</button>`;
   return `<div class="hint">Answer in the chat.</div>`;
 }
@@ -733,10 +787,20 @@ const Q_LABEL = { waiting: "Waiting", now: "Sending into the current task", work
   done: "Done", failed: "Failed", cancelled: "Cancelled", stopped: "Stopped and undone" };
 function queuePanel(d) {
   const q = d.queue || [];
-  if (!q.length && !d.undo_pending) return "";
+  if (!q.length && !d.undo_pending) return null;
   let n = 0;
-  const rows = q.map(m => {
-    const open = m.state === "waiting" || m.state === "now", live = open || m.state === "working" || m.state === "sent";
+  const isLive = m => ["waiting", "now", "working", "sent"].includes(m.state);
+  const past = q.filter(m => !isLive(m)), hidden = qShowAll ? 0 : Math.max(0, past.length - 3);
+  const hide = new Set(past.slice(0, hidden).map(m => m.id));
+  const live = q.filter(isLive).length;
+  const rows = q.filter(m => !hide.has(m.id)).map(m => {
+    if (!isLive(m)) {   // finished: one quiet line, click to read it all
+      const badge = m.state === "stopped" || m.state === "failed" ? "stop" : m.state === "done" ? "ok" : "";
+      return `<div class="q-row gone ${qOpen.has(m.id) ? "open" : ""}" data-qopen="${esc(m.id)}" title="${qOpen.has(m.id) ? "Click to fold" : "Click to read it all"}">
+        <div class="q-top"><span class="badge ${badge}">${Q_LABEL[m.state] || esc(m.state)}</span></div>
+        <div class="q-text">${esc(m.text || "(images only)")}</div></div>`;
+    }
+    const open = m.state === "waiting" || m.state === "now", live = true;
     const pos = m.state === "waiting" ? ` ${++n}` : "";
     const badge = m.state === "working" ? "doing" : m.state === "stopped" || m.state === "failed" ? "stop" : m.state === "done" ? "ok" : "";
     let btns = "";
@@ -749,8 +813,18 @@ function queuePanel(d) {
       <div class="q-text">${esc(m.text || "(images only)")}<span class="hint">${pics}</span></div></div>`;
   }).join("");
   const wait = d.undo_pending ? `<div class="undo-wait">A stopped request is waiting to be undone. CapCut saves over the project when it closes, so close CapCut fully first. <button class="btn small primary" data-act="undo">Undo now</button></div>` : "";
-  return `<div class="queue"><h3>Requests <span class="hint">Claude does one at a time, in order</span></h3>${wait}${rows}</div>`;
+  const more = hidden ? `<button class="q-more" data-qall>Show ${plural(hidden, "earlier request")}</button>`
+    : qShowAll && past.length > 3 ? `<button class="q-more" data-qall>Show only the last 3</button>` : "";
+  return { live, html: `<div class="queue">${wait}${more}${rows}</div>` };
 }
+let qShowAll = false;
+const qOpen = new Set();
+document.addEventListener("click", e => {
+  const all = e.target.closest && e.target.closest("[data-qall]");
+  const row = e.target.closest && e.target.closest("[data-qopen]");
+  if (all) { qShowAll = !qShowAll; render(); }
+  else if (row) { const id = row.dataset.qopen; qOpen.has(id) ? qOpen.delete(id) : qOpen.add(id); render(); }
+});
 
 function animPanel(M) {
   if (!M || !M.clips || !M.clips.length) return "";
@@ -793,14 +867,30 @@ function learnPanel(L) {
       <div class="lp-btns"><button class="btn small primary" data-lp-apply ${pick.size ? "" : "disabled"}>Apply</button><button class="btn small" data-lp-skip>Skip</button></div>
     </div>`;
   };
+  const ready = open.filter(it => pickOf(it).size).length;
   return `<div class="learn">
     <h3>What I learned from your changes</h3>
-    <div class="hint">${open.length ? `Pick where each change goes. ${L.recipe ? "Ticked: this recipe (" + esc(whereName(L.recipe, rs)) + ")." : ""} “Every video” changes the shared style every recipe starts from.` : "All changes placed."}</div>
+    ${open.length ? `<div class="lp-warn"><b>${plural(open.length, "change")} not saved yet.</b> Claude only finds the changes; nothing goes into your style until you press Apply. The ticks are where it will go${L.recipe ? ` (suggested: ${esc(whereName(L.recipe, rs))})` : ""}. “Every video” changes the shared style every recipe starts from.
+      <div class="lp-btns" style="margin-top:8px"><button class="btn small primary" data-lp-all ${ready ? "" : "disabled"}>Apply all ${ready} as ticked</button><button class="btn small" data-lp-skipall>Skip all</button></div></div>`
+      : `<div class="hint">All changes placed: they are in your style.</div>`}
     ${open.map(row).join("")}
     ${done.length ? `<div class="lp-done">${done.map(it => `<div>✓ ${esc(it.label)} → ${it.applied_to === "skipped" ? "skipped" : it.applied_to.map(t => esc(whereName(t, rs))).join(", ")}</div>`).join("")}</div>` : ""}
   </div>`;
 }
 function bindLearn() {
+  const many = async skip => {
+    const items = jobData.learn.items.filter(x => !x.done && (skip || pickOf(x).size));
+    if (skip && !confirm(`Skip all ${items.length} changes? None of them goes into your style.`)) return;
+    for (const it of items) {
+      const p = pickOf(it);
+      try { await api(`/api/job/${encodeURIComponent(jobData.job.id)}/learn`, { n: it.n, targets: skip ? [] : p.has("all") ? ["all"] : [...p] }); }
+      catch (e) { alert(e.message); break; }
+    }
+    jobLast = ""; loadJob(jobData.job.id);
+  };
+  const a = document.querySelector("[data-lp-all]"), s = document.querySelector("[data-lp-skipall]");
+  if (a) a.onclick = () => { a.disabled = true; a.textContent = "Applying…"; many(false); };
+  if (s) s.onclick = () => many(true);
   document.querySelectorAll(".lp-item").forEach(el => {
     const n = +el.dataset.n, it = jobData.learn.items.find(x => x.n === n), pick = pickOf(it);
     el.querySelectorAll("[data-lp]").forEach(c => c.onchange = () => {
@@ -826,9 +916,43 @@ function taskLine(t, what) {
 function voPanel(V) {
   if (!V || (!V.script && !V.task)) return "";
   return `<div class="vo"><h3>Voiceover script</h3>${taskLine(V.task, "the voiceover script")}
-    ${V.script ? `<details ${V.inserted ? "" : "open"}><summary>${V.inserted ? "Inserted on the timeline · show the script" : "Record these lines, add the takes to the AI edit's media in CapCut, then Insert voiceover"}</summary><div class="script">${md(V.script)}</div></details>` : ""}
+    ${V.script ? `<details ${V.inserted ? "" : "open"}><summary>${V.inserted ? "Inserted on the timeline · show the script" : "Record these lines, add the takes to the AI edit's media in CapCut, then Insert voiceover"}</summary><div class="script">${voCopy(md(V.script))}</div></details>` : ""}
   </div>`;
 }
+/* A Copy button on every line to record (the "Say" column, not the "(keep: ...)" rows where the footage talks),
+   and one above each such table for all its lines at once */
+const COPY_ICON = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>`;
+const CHECK_ICON = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>`;
+function voCopy(html) {
+  const t = document.createElement("template");
+  t.innerHTML = html;
+  t.content.querySelectorAll("table.mdt").forEach(tb => {
+    const col = [...tb.rows[0].cells].findIndex(c => /^say\b/i.test(c.textContent.trim()));
+    if (col < 0) return;
+    const lines = [];
+    [...tb.rows].slice(1).forEach(r => {
+      const c = r.cells[col], text = c ? c.textContent.trim() : "";
+      if (!text || /^\(keep\b/i.test(text)) return;
+      lines.push(text);
+      c.classList.add("vline");
+      c.insertAdjacentHTML("beforeend", `<button class="vcopy" data-vocopy="${esc(text)}" title="Copy this line" aria-label="Copy this line">${COPY_ICON}</button>`);
+    });
+    if (lines.length > 1)
+      tb.insertAdjacentHTML("beforebegin", `<div class="vall"><button class="btn small vcopyall" data-vocopy="${esc(lines.join("\n\n"))}" title="Every line to record, one paragraph each">${COPY_ICON}<span>Copy all ${lines.length} lines</span></button></div>`);
+  });
+  return t.innerHTML;
+}
+document.addEventListener("click", async e => {
+  const b = e.target.closest && e.target.closest("[data-vocopy]");
+  if (!b) return;
+  e.preventDefault();
+  const was = b.innerHTML, label = b.querySelector("span");
+  try {
+    await navigator.clipboard.writeText(b.dataset.vocopy);
+    b.innerHTML = CHECK_ICON + (label ? "<span>Copied</span>" : ""); b.classList.add("done");
+  } catch (err) { b.title = "Could not copy: " + err.message; }
+  setTimeout(() => { b.innerHTML = was; b.classList.remove("done"); }, 1200);
+});
 
 /* Post: saved cards, each with a copy button and its own Write again */
 let hookIdx = 0;
@@ -882,6 +1006,40 @@ function bindPost() {
   });
 }
 
+/* Save as new recipe: this edit's recipe, its choices and every hand change Learn found, under a new name */
+let saveR = { job: null, open: false, name: "", err: "", busy: false, made: null };
+function saveRecipeUI(j) {
+  if (saveR.job !== j.id) saveR = { job: j.id, open: false, name: `${j.project} style`, err: "", busy: false, made: null };
+  const learned = (jobData.learn.items || []).length;
+  if (saveR.made) return `<span class="hint">Saved as the recipe <b>${esc(saveR.made)}</b>. It is on the Recipes page and in every project's recipe list.</span> <button class="btn small" data-sr="again">Save another</button>`;
+  if (!saveR.open) return `<button class="btn small" data-sr="open" ${j.done_once ? "" : "disabled"} title="A new recipe with this edit's settings, its look and your hand changes, for your next videos">Save as new recipe…</button>`;
+  return `<div class="sr-form">
+    <input id="srname" value="${esc(saveR.name)}" placeholder="Recipe name" maxlength="60">
+    <button class="btn small primary" data-sr="save" ${saveR.busy ? "disabled" : ""}>${saveR.busy ? "Saving…" : "Save recipe"}</button>
+    <button class="btn small" data-sr="cancel">Cancel</button>
+    <div class="hint sr-what">It gets this edit's settings (shape, footage, voiceover, what to add, animation style), the look of its recipe${learned ? `, and the ${plural(learned, "change")} Learn found in your retouch (not the ones you skipped)` : `. Run Learn from my changes first to put your hand changes in it too`}.</div>
+    ${saveR.err ? `<div class="err">${esc(saveR.err)}</div>` : ""}
+  </div>`;
+}
+document.addEventListener("click", async e => {
+  const b = e.target.closest && e.target.closest("[data-sr]");
+  if (!b || !jobData) return;
+  const act = b.dataset.sr, inp = $("#srname");
+  if (inp) saveR.name = inp.value;
+  if (act === "open" || act === "again") Object.assign(saveR, { open: true, made: null, err: "" });
+  if (act === "cancel") Object.assign(saveR, { open: false, err: "" });
+  if (act === "save") {
+    saveR.busy = true; saveR.err = ""; render();
+    try { const r = await api(`/api/job/${encodeURIComponent(jobData.job.id)}/recipe`, { name: saveR.name });
+          Object.assign(saveR, { made: r.recipe.name, open: false }); jobLast = ""; loadJob(jobData.job.id); }
+    catch (err) { saveR.err = err.message; }
+    saveR.busy = false;
+  }
+  render();
+  if (act === "open" || act === "again") { const n = $("#srname"); if (n) { n.focus(); n.select(); } }
+});
+document.addEventListener("input", e => { if (e.target.id === "srname") saveR.name = e.target.value; });
+
 function voButtons(j, d) {
   const V = d.voiceover, busy = d.post.busy;
   if (V.order !== "after") {
@@ -900,51 +1058,98 @@ function jobPage(id) {
     return `<li><span class="ic ${s.done || j.state === "done" ? "ok" : now ? "now" : ""}">${s.done || j.state === "done" ? "✓" : ""}</span><span>${esc(s.text)}</span></li>`;
   }).join("")}</ul>` : `<p class="empty">Claude posts its steps here as it works.</p>`;
   const retouchDone = stages.retouch === "done";
+  // two kinds of buttons: work Claude does for you, and marks you set to track where the video is
+  const posted = stages.post === "done", jobDone = j.state === "done";
+  const chip = (act, on, label, title, dis) => `<button class="pchip ${on ? "on" : ""}" data-act="${act}" ${dis ? "disabled" : ""} title="${esc(title)}"><span class="pbox">${on ? "✓" : ""}</span>${label}</button>`;
   const next = `<div class="nextrow">
-    <button class="btn small" data-act="retouched" ${j.done_once && !retouchDone ? "" : "disabled"} title="${retouchDone ? "Done" : "When you have finished fixing things by hand in CapCut"}">${retouchDone ? "Retouching done ✓" : "I'm done retouching"}</button>
-    <button class="btn small" data-act="learn" ${j.done_once && !jobData.running ? "" : "disabled"} title="Claude reads what you changed by hand in the AI edit; you pick where each change goes">${stages.learn === "done" ? "Learn again" : "Learn from my changes"}</button>
-    ${voButtons(j, jobData)}
-    <button class="btn small" data-act="post" ${j.done_once && !jobData.post.busy ? "" : "disabled"} title="Optional. Sonnet writes the hooks, YouTube title and description, TikTok and Facebook captions">${Object.keys(jobData.post.cards || {}).length ? "Write captions again" : "Write captions & titles"}</button>
-    <button class="btn small ${stages.post === "done" ? "" : "primary"}" data-act="posted" title="${stages.post === "done" ? "Click if it is not posted after all" : "When the video is up, with or without captions written here"}">${stages.post === "done" ? "Posted ✓ (undo)" : "Mark as posted"}</button>
-    <button class="btn small" data-act="done" ${j.state === "done" ? "disabled" : ""}>Mark as done</button>
+    <div class="nr-k">Ask Claude</div>
+    <div class="nr-btns">
+      <button class="btn small" data-act="learn" ${j.done_once && !jobData.running ? "" : "disabled"} title="Claude reads what you changed by hand in the AI edit; you pick where each change goes">${stages.learn === "done" ? "Learn again" : "Learn from my changes"}</button>
+      ${voButtons(j, jobData)}
+      <button class="btn small" data-act="post" ${j.done_once && !jobData.post.busy ? "" : "disabled"} title="Optional. Sonnet writes the hooks, YouTube title and description, TikTok and Facebook captions">${Object.keys(jobData.post.cards || {}).length ? "Write captions again" : "Write captions & titles"}</button>
+    </div>
+    <div class="nr-k">Mark progress</div>
+    <div class="nr-btns">
+      ${chip("retouched", retouchDone, "Retouched", retouchDone ? "You finished retouching in CapCut" : "Tick when you have finished fixing things by hand in CapCut", !j.done_once || retouchDone)}
+      ${chip("posted", posted, "Posted", posted ? "Posted. Click if it is not posted after all" : "Tick when the video is up, with or without captions written here", false)}
+      ${chip("done", jobDone, "Job done", jobDone ? "This job is done" : "Tick to close this job: Claude stops waiting on it", jobDone)}
+    </div>
+    <div class="nr-k">Reuse</div>
+    <div class="nr-btns">${saveRecipeUI(j)}</div>
   </div>`;
   const imgs = m => (m.images || []).length ? `<div class="imgs">${m.images.map(n => { const u = `/chatimg/${encodeURIComponent(j.id)}/${encodeURIComponent(n)}`; return `<a href="${u}" target="_blank"><img src="${u}" alt="Attached image"></a>`; }).join("")}</div>` : "";
   const msgs = feed.length ? feed.map(m => `<div class="msg ${esc(m.kind)}">${imgs(m)}${m.kind === "claude" ? md(m.text) : m.text ? `<div class="mt">${esc(m.text)}</div>` : ""}</div>`).join("")
     : `<p class="empty">What Claude does and says shows here.</p>`;
-  const scriptCol = script.length ? `<div class="col"><div class="hd"><h3>Script</h3><div class="hint">Struck through: cut. Tags: what goes on the line.</div></div>
-    <div class="bd">${script.map(s => `<div class="sline ${esc(s.status === "cut" ? "cut" : s.status === "partly" ? "partly" : "")}">
+  const scriptCol = script.length ? `<div class="col">${cardHead("Script", "Struck through: cut. Tags: what goes on the line.")}
+    <div class="bd" id="scriptbd">${script.map(s => `<div class="sline ${esc(s.status === "cut" ? "cut" : s.status === "partly" ? "partly" : "")}">
       <div class="t">${esc(s.text)}</div>
       <div class="badges">${s.status === "cut" ? `<span class="badge cut">cut</span>` : s.status === "partly" ? `<span class="badge cut">partly cut</span>` : s.status === "not said" ? `<span class="badge">not in the take</span>` : ""}${s.popup ? `<span class="badge pop" title="${esc(s.popup)}">pop-up: ${esc(s.popup.slice(0, 28))}</span>` : ""}${s.broll ? `<span class="badge roll">b-roll</span>` : ""}</div>
     </div>`).join("")}</div></div>` : "";
   return `<div class="crumbs"><a href="#projects">Projects</a> › ${esc(j.project)}</div>
   <div class="job ${script.length ? "" : "noscript"}">
-    <div class="col">
-      <div class="hd">${jobStatus(j, jobData.ai_edit)}<div style="margin-top:10px">${waitAction(j)}</div></div>
-      <div class="bd">${queuePanel(jobData)}${steps}${animPanel(jobData.motion)}${learnPanel(jobData.learn)}${voPanel(jobData.voiceover)}${postPanel(jobData.post)}</div>
-      ${next}
+    <div class="stack">
+    <div class="col topcard">
+      ${(s => cardHead("Progress", s.line + (waitAction(j) ? `<div class="wa">${waitAction(j)}</div>` : ""), s.pill))(jobStatus(j, jobData.ai_edit))}
+      <div class="bd" id="stepsbd">${steps}</div>
     </div>
+    ${(r => r ? `<div class="col">${cardHead("Results", "What Claude made for this edit, and what waits on you")}<div class="bd" id="leftbd">${r}</div>${next}</div>` : `<div class="col nores">${next}</div>`)(animPanel(jobData.motion) + learnPanel(jobData.learn) + voPanel(jobData.voiceover) + postPanel(jobData.post))}
+    </div>
+    <div class="gutter" data-gutter="left" title="Drag to resize · double-click to reset"></div>
+    <div class="stack">
+    ${(q => q ? `<div class="col topcard">${cardHead("Requests", "Your messages. Claude does them one at a time, in order.", q.live ? pill("work", `${q.live} to do`) : pill("", "All done"))}<div class="qpane" id="queuebox">${q.html}</div></div>` : "")(queuePanel(jobData))}
     <div class="col">
-      <div class="hd"><h3>Chat with Claude</h3><div class="hint">${jobData.running ? "Claude is on it. A new message waits its turn on the left." : "Type a change or a question: Claude picks it up."}</div></div>
+      ${cardHead("Chat with Claude", jobData.running ? "Claude is on it. A new message waits its turn in Requests above." : "Type a change or a question: Claude picks it up.", jobData.running ? pill("work", "Working") : "")}
       <div class="bd" id="feedbox"><div class="feed">${msgs}</div></div>
       <div class="chatwrap" id="chatwrap">${chatImages.length ? `<div class="pend">${chatImages.map((u, k) => `<div class="pi"><img src="${u}" alt="Image to send"><button data-unpend="${k}" title="Remove">×</button></div>`).join("")}</div>` : ""}
         <div class="chatbox"><button class="btn attach" id="attach" title="Add photos or screenshots (you can also paste or drop them)">📎</button><input type="file" id="attachfile" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden><textarea id="chat" rows="1" placeholder="Message Claude (Enter sends, Shift+Enter for a new line, paste or drop images)">${esc(chatDraft)}</textarea><button class="btn primary" id="send">Send</button></div></div>
     </div>
-    ${scriptCol}
+    </div>
+    ${scriptCol ? `<div class="gutter" data-gutter="right" title="Drag to resize · double-click to reset"></div>${scriptCol}` : ""}
   </div>`;
 }
+
+/* The job page's columns: drag a gutter to give the left panel or the script more room and the chat less (or the
+   other way). Widths live on <html> as CSS variables, so the page's re-renders keep them, and in localStorage. */
+const JOB_W = { left: [300, 220], right: [320, 220] };   // default, smallest
+function setJobWidth(side, px) {
+  const root = document.documentElement;
+  if (px == null) { root.style.removeProperty(`--job-${side}`); localStorage.removeItem(`job-${side}`); return; }
+  root.style.setProperty(`--job-${side}`, Math.round(px) + "px");
+  localStorage.setItem(`job-${side}`, Math.round(px));
+}
+for (const side of Object.keys(JOB_W)) { const v = +localStorage.getItem(`job-${side}`); if (v) setJobWidth(side, v); }
+let jobDrag = null;
+document.addEventListener("pointerdown", e => {
+  const g = e.target.closest && e.target.closest("[data-gutter]");
+  if (!g || e.button !== 0) return;
+  e.preventDefault();
+  const job = g.closest(".job"), side = g.dataset.gutter;
+  const col = side === "left" ? g.previousElementSibling : g.nextElementSibling;
+  jobDrag = { side, x: e.clientX, w: col.getBoundingClientRect().width, total: job.getBoundingClientRect().width,
+              other: side === "left" ? (job.querySelector('[data-gutter="right"]') ? job.lastElementChild.getBoundingClientRect().width : 0)
+                                     : job.firstElementChild.getBoundingClientRect().width };
+  document.body.classList.add("resizing");
+});
+document.addEventListener("pointermove", e => {
+  if (!jobDrag) return;
+  const d = jobDrag, dx = e.clientX - d.x;
+  const max = d.total - d.other - 280 - 40;   // the chat keeps at least 280 px
+  setJobWidth(d.side, Math.max(JOB_W[d.side][1], Math.min(max, d.w + (d.side === "left" ? dx : -dx))));
+});
+document.addEventListener("pointerup", () => { if (jobDrag) { jobDrag = null; document.body.classList.remove("resizing"); } });
+document.addEventListener("dblclick", e => {
+  const g = e.target.closest && e.target.closest("[data-gutter]");
+  if (g) setJobWidth(g.dataset.gutter, null);
+});
 
 async function loadJob(id) {
   let text;
   try { text = await (await fetch("/api/job/" + encodeURIComponent(id))).text(); } catch (e) { return; }
   if (text === jobLast) return;
-  const fb = $("#feedbox");
-  const atBottom = !fb || fb.scrollHeight - fb.scrollTop - fb.clientHeight < 40;
   jobLast = text;
   try { jobData = JSON.parse(text); } catch (e) { return; }
   if (jobData.error) { $("#app").innerHTML = `<p class="empty">${esc(jobData.error)}</p>`; return; }
-  render();
-  const nb = $("#feedbox");
-  if (nb && atBottom) nb.scrollTop = nb.scrollHeight;
+  render();   // render keeps every panel's scroll
 }
 
 async function sendChat(text, withImages) {
@@ -1103,6 +1308,7 @@ function settingsPage() {
 
 function route() { return (location.hash || "#projects").slice(1); }
 
+const JOB_SCROLLS = [["#feedbox", true], ["#stepsbd", true], ["#leftbd", true],["#queuebox", true], ["#scriptbd", false]];   // [panel, sticks to its end]
 function render() {
   const r = route();
   const page = r.startsWith("job/") ? "job" : r;
@@ -1111,10 +1317,18 @@ function render() {
   app.classList.toggle("wide", page === "job");
   if (page === "job") {
     const id = decodeURIComponent(r.slice(4));
-    const keep = document.activeElement && document.activeElement.id === "chat";
+    const ae = document.activeElement, keepId = ae && ["chat", "srname"].includes(ae.id) ? ae.id : null;
+    const caret = keepId ? [ae.selectionStart, ae.selectionEnd] : null;
+    const scrolls = JOB_SCROLLS.map(([sel]) => { const e = $(sel); return e && { top: e.scrollTop, bottom: e.scrollHeight - e.scrollTop - e.clientHeight < 40 }; });
     app.innerHTML = jobPage(id);
     bindJob();
-    if (keep) { const c = $("#chat"); c.focus(); c.setSelectionRange(c.value.length, c.value.length); }
+    // the page is redrawn on every update: keep each panel where it was; one at its end (or new) stays at its end
+    JOB_SCROLLS.forEach(([sel, stick], k) => {
+      const e = $(sel), was = scrolls[k];
+      if (!e) return;
+      e.scrollTop = stick && (!was || was.bottom) ? e.scrollHeight : was ? was.top : 0;
+    });
+    if (keepId) { const c = $("#" + keepId); if (c) { c.focus(); c.setSelectionRange(...caret); } }
     return;
   }
   if (!data) { app.innerHTML = `<p class="empty">Loading your CapCut projects…</p>`; return; }

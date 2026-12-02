@@ -445,11 +445,41 @@ def voiceover_view(j):
             "task": tasks.state(j, "voiceover"), "inserted": (Path(j["edit"]) / "capcut.before-vo.json").exists()}
 
 
+CARD_KEYS = {"hooks": ("hooks", "pick"), "youtube": ("youtube",), "tiktok": ("tiktok",), "facebook": ("facebook",)}
+
+
 def post_view(j):
-    """The saved post cards and the side runs writing them (all, one card, the fact check)."""
-    c = post.load(Path(j["edit"]) / "post" / "cards.json", {}) or {}
+    """The saved post cards and the side runs writing them (all, one card, the fact check). previous: the cards
+    a rewrite replaced, which Previous version can put back."""
+    d = Path(j["edit"]) / "post"
+    c = post.load(d / "cards.json", {}) or {}
+    prev = post.load(d / "cards.prev.json", {}) or {}
     runs = {k: tasks.state(j, k) for k in ("post", "card", "facts")}
-    return {"cards": c, "tasks": {k: v for k, v in runs.items() if v}, "busy": tasks.busy(j)}
+    return {"cards": c, "tasks": {k: v for k, v in runs.items() if v}, "busy": tasks.busy(j),
+            "previous": [k for k in CARD_KEYS if prev.get(k) and prev.get(k) != c.get(k)]}
+
+
+def keep_previous(j):
+    """Before a rewrite: the cards as they are now, so the user can put any of them back (they may have pasted it)."""
+    d = Path(j["edit"]) / "post"
+    if (d / "cards.json").exists() and not tasks.busy(j):
+        shutil.copyfile(d / "cards.json", d / "cards.prev.json")
+
+
+def post_restore(job_id, card):
+    """Previous version: swap one card with the version the last rewrite replaced (again swaps it back)."""
+    j = jobs.get(job_id)
+    if card not in CARD_KEYS:
+        raise ValueError("Unknown card")
+    d = Path(j["edit"]) / "post"
+    c, prev = post.load(d / "cards.json", {}) or {}, post.load(d / "cards.prev.json", {}) or {}
+    if not prev.get(card):
+        raise ValueError("No earlier version of this card")
+    for k in CARD_KEYS[card]:
+        c[k], prev[k] = prev.get(k), c.get(k)
+    post.save(d / "cards.json", {k: v for k, v in c.items() if v is not None})
+    post.save(d / "cards.prev.json", {k: v for k, v in prev.items() if v is not None})
+    return post_view(j)
 
 
 INSERT_ASK = ("I recorded my voiceover takes and added them to the media panel of the AI-edit copy. Use the "
@@ -481,11 +511,15 @@ def post_start(job_id, body):
     j = jobs.get(job_id)
     if not j.get("done_once"):
         raise ValueError("The edit is not in CapCut yet")
+    if body.get("restore"):
+        return post_restore(job_id, body["restore"])
     card = body.get("card")
     if card:
         if card not in tasks.CARD_NAMES:
             raise ValueError("Unknown card")
+        keep_previous(j)
         return tasks.spawn(job_id, "card", card)
+    keep_previous(j)
     jobs.set_project(j["project"], stages={"post": "doing"}, needs_you=None)
     return tasks.spawn(job_id, "post")
 
@@ -1067,6 +1101,13 @@ def demo():
         assert pv["cards"]["posted"] and state("Talk")["stages"]["post"] == "done" and not pv["busy"]
         pv = posted(jt["id"], undo=True)
         assert "posted" not in pv["cards"] and state("Talk")["stages"]["post"] == "doing"
+        # Write again keeps the card it replaces; Previous version swaps it back, and again swaps forward
+        assert post_start(jt["id"], {"card": "tiktok"})["state"] == "running"
+        tasks._set(jt, "card", state="done")
+        post.merge_cards(jt["edit"], {"tiktok": "Bago #talk"})
+        assert job_view(jt["id"])["post"]["previous"] == ["tiktok"]
+        assert post_start(jt["id"], {"restore": "tiktok"})["cards"]["tiktok"] == "Una #talk"
+        assert post_start(jt["id"], {"restore": "tiktok"})["cards"]["tiktok"] == "Bago #talk"
         # The queue: Cancel a waiting message; Stop the one Claude is on (no runner here: undone right away)
         ed = Path(jt["edit"])
         while (n := chatfeed.take_next(ed)):   # the demo's earlier messages: done

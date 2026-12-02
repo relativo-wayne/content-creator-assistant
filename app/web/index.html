@@ -263,7 +263,13 @@
   .nextrow { display: flex; flex-direction: column; gap: 8px; padding: 10px 16px 12px; border-top: 1px solid var(--line); background: var(--head); flex: none; }
   .nr-g { display: flex; flex-direction: column; gap: 4px; }
   .nr-k { font-size: var(--fs-label); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); white-space: nowrap; line-height: 1.3; }
-  .nr-btns { display: flex; flex-wrap: wrap; gap: 6px; }
+  .nr-btns { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .nr-more { position: relative; }
+  .nr-more > summary { list-style: none; }
+  .nr-more > summary::-webkit-details-marker { display: none; }
+  .nr-menu { position: absolute; bottom: calc(100% + 4px); left: 0; z-index: 5; display: flex; flex-direction: column; gap: 4px; padding: 6px;
+             background: var(--panel); border: 1px solid var(--edge); border-radius: 8px; box-shadow: var(--shadow); white-space: nowrap; }
+  .nr-menu .btn { text-align: left; }
   .steps-more { background: none; border: 0; padding: 0; color: var(--accent); font-size: var(--fs-xs); cursor: pointer; }
   .steps-more:hover { text-decoration: underline; }
   .pchip { display: inline-flex; align-items: center; gap: 6px; font: inherit; font-size: var(--fs-xs); padding: 4px 10px 4px 6px; border-radius: 999px;
@@ -956,6 +962,16 @@ function queuePanel(d) {
   const failed = q.filter(isOpenFail).length;
   return { live, failed, html: `<div class="queue">${errLine("queue")}${wait}${more}${rows}</div>` };
 }
+let nrMoreOpen = false;   // the Run again menu, kept open across the page's refreshes
+document.addEventListener("toggle", e => { if (e.target.classList && e.target.classList.contains("nr-more")) nrMoreOpen = e.target.open; }, true);
+document.addEventListener("click", e => {   // the menu closes on a click outside its own button, a pick included
+  if (!nrMoreOpen || (e.target.closest && e.target.closest(".nr-more > summary"))) return;
+  nrMoreOpen = false; document.querySelectorAll(".nr-more[open]").forEach(d => d.open = false);
+});
+document.addEventListener("keydown", e => {
+  if (e.key !== "Escape" || !nrMoreOpen) return;
+  nrMoreOpen = false; const d = document.querySelector(".nr-more[open]"); if (d) { d.open = false; d.querySelector("summary").focus(); }
+});
 const toolOpen = new Set();   // folded runs of tool lines the user opened, by the index of their first line
 let qShowAll = false, stepsOpen = null;   // stepsOpen: the job whose finished steps are unfolded
 const qOpen = new Set();
@@ -1176,7 +1192,11 @@ document.addEventListener("click", async e => {
 let hookIdx = 0;
 const copyBuf = [];
 function copyBtn(text) { copyBuf.push(text || ""); return `<button class="btn small copy" data-copy="${copyBuf.length - 1}">Copy</button>`; }
-function againBtn(card, busy) { return `<button class="btn small copy" data-again="${card}" ${busy ? "disabled" : ""}>Write again</button>`; }
+function againBtn(card, busy) {
+  const prev = (jobData.post.previous || []).includes(card)
+    ? `<button class="btn small copy" data-restore="${card}" ${busy ? "disabled" : ""} title="Swap this card with the version the last rewrite replaced. Click again to swap back.">Previous version</button>` : "";
+  return prev + `<button class="btn small copy" data-again="${card}" ${busy ? "disabled" : ""} title="Write this card again. The current version is kept: Previous version puts it back.">Write again</button>`;
+}
 const TASK_WHAT = (k, t) => k === "card" ? `the ${t.card} card` : k === "facts" ? "the fact check" : "the post cards";
 const pcOpen = new Set();   // post texts the user unfolded, by card and field
 function foldTxt(key, text) {   // two lines and "Show all" when the text is long; the Copy button always copies it all
@@ -1224,6 +1244,10 @@ function bindPost() {
     catch (e) { b.textContent = "Couldn't copy"; }
   });
   document.querySelectorAll("[data-hook]").forEach(b => b.onclick = () => { hookIdx += +b.dataset.hook; render(); });
+  document.querySelectorAll("[data-restore]").forEach(b => b.onclick = async () => {
+    try { await api(`/api/job/${encodeURIComponent(jobData.job.id)}/post`, { restore: b.dataset.restore }); clearErr("post"); } catch (e) { failJob("post", e); }
+    jobLast = ""; loadJob(jobData.job.id);
+  });
   document.querySelectorAll("[data-again]").forEach(b => b.onclick = async () => {
     try { await api(`/api/job/${encodeURIComponent(jobData.job.id)}/post`, { card: b.dataset.again }); clearErr("post"); } catch (e) { failJob("post", e); }
     jobLast = ""; loadJob(jobData.job.id);
@@ -1320,7 +1344,19 @@ function jobPage(id) {
       ${saveRecipeUI(j)}
     </div>
   </div>`;
-  const next = primary ? nextRow.replace(`<button class="btn small" data-act="${primary}"`, `<button class="btn small primary" data-act="${primary}"`) : nextRow;
+  // the row shows what has not run yet and the next stage's action; a second run ("… again") folds under Run again
+  const asked = (nextRow.match(/<button class="btn small" data-act="[\s\S]*?<\/button>/g) || [])
+    .map(b => primary && b.includes(`data-act="${primary}"`) ? b.replace('class="btn small"', 'class="btn small primary"') : b);
+  const firsts = asked.filter(b => !/again<\/button>$/.test(b)), reruns = asked.filter(b => /again<\/button>$/.test(b));
+  const primaryRerun = reruns.find(b => b.includes("btn small primary"));   // the next stage's action stays in view, even as a rerun
+  const rerunsFolded = reruns.filter(b => b !== primaryRerun);
+  const next = `<div class="nextrow">${errLine("act")}
+    <div class="nr-btns" role="group" aria-label="Ask Claude">
+      ${primaryRerun || ""}${firsts.join("")}
+      ${rerunsFolded.length ? `<details class="nr-more" ${nrMoreOpen ? "open" : ""}><summary class="btn small" aria-label="Run again: ${rerunsFolded.length} more">Run again ▾</summary><div class="nr-menu">${rerunsFolded.join("")}</div></details>` : ""}
+      ${saveRecipeUI(j)}
+    </div>
+  </div>`;
   const imgs = m => (m.images || []).length ? `<div class="imgs">${m.images.map(n => { const u = `/chatimg/${encodeURIComponent(j.id)}/${encodeURIComponent(n)}`; return `<a href="${u}" target="_blank"><img src="${u}" alt="Attached image"></a>`; }).join("")}</div>` : "";
   const one = m => `<div class="msg ${esc(m.kind)}">${imgs(m)}${m.kind === "claude" ? md(m.text) : m.text ? `<div class="mt">${esc(m.kind === "tool" ? toolText(m.text) : m.text)}</div>` : ""}</div>`;
   // two or more tool lines in a row fold into one line: what Claude says stays visible, what it ran is a click away

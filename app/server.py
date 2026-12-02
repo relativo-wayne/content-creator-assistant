@@ -181,6 +181,10 @@ def project_list():
     lj = latest_jobs()
     for name, g in groups().items():
         dirs = ([g["original"]] if g["original"] else []) + g["copies"]
+        try:
+            entries = capcut.media_entries(dirs[0]) if (dirs[0] / "draft_meta_info.json").exists() else []
+        except (OSError, ValueError):
+            entries = []
         changed = max(os.path.getmtime(x / "draft_content.json") for x in dirs)
         st = state(name)
         stages = {s: "todo" for s in STAGES}
@@ -193,7 +197,9 @@ def project_list():
             "changed": changed,
             "ai_edit": g["copies"][0].name if g["copies"] else None,
             "original_missing": g["original"] is None,
-            "media": len(capcut.media_entries(dirs[0])) if (dirs[0] / "draft_meta_info.json").exists() else 0,
+            "media": len(entries),
+            "offline": sum(not os.path.exists(m["file_Path"]) for m in entries),   # moved or deleted since import
+            "usable": sum(m.get("metetype") in ("video", "photo") and os.path.exists(m["file_Path"]) for m in entries),
             "bare": bool(g["original"]) and not has_timeline(g["original"]),   # only media imported, empty timeline
             "recipe": st.get("recipe"),
             "stages": stages,
@@ -250,6 +256,7 @@ def detect(name):
     except (OSError, ValueError):
         media = []
     vids = [m for m in media if m.get("metetype") == "video" and os.path.exists(m["file_Path"])]
+    offline = sum(not os.path.exists(m["file_Path"]) for m in media)
     pics = [m for m in media if m.get("metetype") == "photo"]
     shots = sum("screenshot" in Path(m["file_Path"]).name.lower() for m in pics)
     rec = has_recording(d)
@@ -277,7 +284,7 @@ def detect(name):
         tall = h > w if w and h else None
     guess = ("talking-head" if single else ("vo-vlog-tall" if rec or tall else "vo-vlog-wide")) if vids else "free-form"
     return {"line": ", ".join(parts), "guess": guess, "take": take["file_Path"] if single else None,
-            "tall": tall, "recorded": rec, "videos": len(vids), "photos": len(pics)}
+            "tall": tall, "recorded": rec, "videos": len(vids), "photos": len(pics), "offline": offline}
 
 
 def project_info(name):
@@ -976,6 +983,7 @@ def demo():
         assert rows["Trip"]["ai_edit"] and rows["Trip"]["stages"]["edit"] == "done" and rows["Trip"]["edited"]
         assert not rows["Talk"]["edited"] and rows["Talk"]["stages"]["edit"] == "todo"
         assert rows["Gone"]["original_missing"] and rows["Talk"]["bare"] and not rows["Gone"]["bare"]
+        assert rows["Talk"]["media"] == 2 and rows["Talk"]["offline"] == 1 and rows["Talk"]["usable"] == 1   # the screenshot is not on disk
         assert thumb_path("Trip").read_bytes().startswith(b"jpg-Trip - AI edit")   # blank original: the copy's cover
         dt = detect("Talk")
         assert dt["line"] == "82 s take, 1 screenshot, no voiceover" and dt["guess"] == "talking-head", dt

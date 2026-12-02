@@ -387,6 +387,7 @@ def job_view(job_id):
     except Exception:   # a half-written edit folder never breaks the page
         smap = []
     g = groups().get(j["project"]) or {}
+    j = {**j, "needs_kind": (j.get("needs_kind") or jobs.needs_kind(j.get("needs"))) if j["state"] == "waiting" else None}
     return {"job": j, "feed": feed, "script": smap, "running": runner.alive(j),
             "ai_edit": g["copies"][0].name if g.get("copies") else None,
             "stages": {**{s: "todo" for s in STAGES}, **(state(j["project"]).get("stages") or {})},
@@ -650,9 +651,13 @@ def chat(job_id, text, images=(), show=None):
     return jobs.get(job_id)
 
 
-def retouched(name):
-    """I'm done retouching: the Retouch stage is done. Learn is optional (the user's call), so nothing waits on it."""
-    jobs.set_project(name, stages={"retouch": "done", "edit": "done"}, needs_you=None)
+def retouched(name, undo=False):
+    """I'm done retouching: the Retouch stage is done. Learn is optional (the user's call), so nothing waits on it.
+    undo: ticked by mistake, Retouch is back to the user's turn."""
+    if undo:
+        jobs.set_project(name, stages={"retouch": "doing"})
+    else:
+        jobs.set_project(name, stages={"retouch": "done", "edit": "done"}, needs_you=None)
     return state(name)
 
 
@@ -891,7 +896,7 @@ class Handler(BaseHTTPRequestHandler):
                                 "posted": lambda: posted(jid, bool(body.get("undo")))}[act]())
             m = re.match(r"^/api/project/(.+)/retouched$", path)
             if m:
-                return self.js(retouched(m.group(1)))
+                return self.js(retouched(m.group(1), bool(body.get("undo"))))
         except ValueError as e:
             return self.js({"error": str(e)}, 400)
         except SystemExit as e:
@@ -959,6 +964,9 @@ def demo():
         ov = overview()
         assert not ov["needs_you"], "Learn is optional: nothing needs the user"
         assert next(r for r in ov["projects"] if r["name"] == "Talk")["stages"]["retouch"] == "done"
+        retouched("Talk", undo=True)   # ticked by mistake: back to the user's turn, and ticked again
+        assert next(r for r in overview()["projects"] if r["name"] == "Talk")["stages"]["retouch"] == "doing"
+        retouched("Talk")
         try:
             start_job({"project": "Gone"})
             raise AssertionError("a job on a project with no original")
@@ -1083,6 +1091,7 @@ def demo():
         runner.stopped(jt["id"], m3, capcut_open=True)
         v = job_view(jt["id"])
         assert v["undo_pending"] and v["job"]["needs"].startswith("Close CapCut") and (ed / "capcut.json").read_text() == '{"pops": 20}'
+        assert v["job"]["needs_kind"] == "undo", "the page shows Undo now, not CapCut is closed"
         chatfeed.say_user(ed, "meanwhile this waits")
         assert chat(jt["id"], "and this") and chatfeed.working(ed) is None, "nothing starts before the undo"
         v = undo_now(jt["id"])

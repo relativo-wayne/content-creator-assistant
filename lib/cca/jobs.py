@@ -12,7 +12,7 @@
 A job lives in the app's data folder (~/.content-creator-assistant, CCA_HOME overrides it):
 
     jobs/<id>.json      {"id", "project", "edit", "recipe", "choices", "script", "notes", "state", "steps",
-                         "session", "created", "updated", "done_once", "needs"}
+                         "session", "created", "updated", "done_once", "needs", "needs_kind"}
     edits/<slug>/       the edit folder (decisions.json, words.json, capcut.json, ...); job/ holds the page's feed
 
 state: "queued" (made, no Claude yet), "working" (Claude on it), "waiting" (Claude needs the user: "needs" says
@@ -163,9 +163,24 @@ def step(job_id, text):
     return save(j)
 
 
-def wait(job_id, needs):
+NEEDS_KINDS = ("undo", "close_capcut", "approve", "learned", "stopped", "reply")
+
+
+def needs_kind(needs):
+    """What a waiting job needs, from its words: the page shows the button for it. Undo comes first: its words
+    also say "Close CapCut", but the button it needs is Undo now."""
+    n = (needs or "").lower()
+    for kind, words in (("undo", "undo"), ("close_capcut", "close capcut"), ("approve", "approve"),
+                        ("learned", "learned"), ("stopped", "stopped")):
+        if words in n:
+            return kind
+    return "reply"
+
+
+def wait(job_id, needs, kind=None):
     j = get(job_id)
     j["state"], j["needs"] = "waiting", (needs or "Reply to Claude").strip()[:120]
+    j["needs_kind"] = kind if kind in NEEDS_KINDS else needs_kind(j["needs"])
     set_project(j["project"], needs_you=j["needs"])
     return save(j)
 

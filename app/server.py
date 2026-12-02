@@ -520,7 +520,8 @@ def learn_view(j):
             "recipes": [{"id": r["id"], "name": r["name"]} for r in recipes.all_recipes()],
             "items": [{**x, "label": recipes.label_of(x["key"], x.get("field"), x.get("old"), x.get("new"))}
                       if x.get("kind") == "style" else x for x in p["items"]],
-            "open": sum(1 for x in p["items"] if not x.get("done"))}
+            "open": sum(1 for x in p["items"] if not x.get("done")),
+            "checked": jobs.project_state(j["project"]).get("learn_checked")}   # {"at", "found"}: the last Learn run
 
 
 LEARN_ASK = ("I retouched the AI edit in CapCut. Learn from my changes: run capcut.py learn on the AI-edit copy "
@@ -567,8 +568,10 @@ def learn_start(job_id):
             chatfeed.feed(j["edit"], "claude", f"I compared **{copy}** with what I wrote and found nothing you "
                           "changed by hand, so there is nothing to learn: no rules proposed, and nothing saved to "
                           "your style or taste.")
-            jobs.set_project(j["project"], stages={"learn": "done"}, needs_you=None)
+            jobs.set_project(j["project"], stages={"learn": "done"}, needs_you=None,
+                             learn_checked={"at": round(time.time(), 2), "found": 0})
             return jobs.get(job_id)
+        jobs.set_project(j["project"], learn_checked={"at": round(time.time(), 2), "found": len(items) or None})
         if os.environ.get("CCA_NO_RUNNER") != "1":
             runner.fresh(job_id, "learn")
         return chat(job_id, LEARN_FOUND.format(copy=copy, edit=ed, out=out[-3000:], job=job_id), show="Learn my changes")
@@ -1029,6 +1032,7 @@ def demo():
             learn_start(jt["id"])
             last = chatfeed.read_feed(jt["edit"], 400)[n_feed:]
             assert state("Talk")["stages"]["learn"] == "done" and "nothing to learn" in last[-1]["text"], last
+            assert learn_view(jobs.get(jt["id"]))["checked"]["found"] == 0, "the page can say: checked, nothing new"
             assert not any(x["kind"] == "user" for x in last), "no message to Claude"
             run_learn = lambda j: (0, "removed pop-up 'TIP' at 12.0s", "Talk - AI edit")
             learn_start(jt["id"])

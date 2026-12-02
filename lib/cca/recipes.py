@@ -30,6 +30,7 @@ taken out of every recipe's overrides so all of them really get it), chosen reci
 import copy
 import json
 import os
+import re
 import shutil
 import sys
 import time
@@ -50,11 +51,13 @@ DEFAULTS = [
 ATOMIC = ("font", "cta_sound", "music", "music_tall", "music_wide")   # change as one value, never field by field
 SKIP_KEYS = ("learned_from",)
 ROLE_NAMES = {"headline": "Headline", "popup": "Pop-up", "label": "Price label", "cta": "CTA", "captions": "Captions",
-              "motion": "Animation", "volumes": "Volume", "fit": "Text fit"}
-FIELD_NAMES = {"y": "height on screen", "scale": "size", "size": "font size", "color": "colour", "outline": "outline",
+              "motion": "Animation", "volumes": "Volume of", "fit": "Text fit", "card_hold": "Cards stay up",
+              "overlay_sound": "Pop-up sound", "cta_sound": "CTA sound"}
+FIELD_NAMES = {"y": "height on screen", "scale": "scale", "size": "font size", "color": "colour", "outline": "outline",
                "outline_width": "outline thickness", "bold": "bold", "italic": "italic", "box": "box behind the text",
-               "lowercase": "lowercase", "punctuation": "punctuation", "gaps": "only where no card is up",
-               "main_under_voiceover": "footage under a voiceover", "voiceover": "voiceover", "sfx": "sound effects"}
+               "lowercase": "lowercase", "punctuation": "punctuation", "gaps": "while a card is up",
+               "main_under_voiceover": "footage under a voiceover", "voiceover": "voiceover", "sfx": "sound effects",
+               "x": "left-right place", "volume": "volume"}
 
 
 def home():
@@ -80,25 +83,108 @@ def _write(p, data):
     os.replace(tmp, p)
 
 
-def _log(path, change, learned_from=None):
+def _log(path, change, learned_from=None, undo=None):
     path.parent.mkdir(parents=True, exist_ok=True)
     row = {"at": time.strftime("%Y-%m-%d %H:%M"), "change": change}
     if learned_from:
         row["from"] = learned_from
+    if undo:
+        row["undo"] = undo   # how Revert puts it back (a recipe's own look or rule)
     with open(path, "a", encoding="utf-8") as f:
         f.write(json.dumps(row, ensure_ascii=False) + "\n")
 
 
-def log(rid, change, learned_from=None):
-    _log(folder() / f"{rid}.log.jsonl" if rid != "all" else home() / "shared.log.jsonl", change, learned_from)
+def log(rid, change, learned_from=None, undo=None):
+    _log(_log_path(rid), change, learned_from, undo)
+
+
+def _log_path(rid):
+    return folder() / f"{rid}.log.jsonl" if rid != "all" else home() / "shared.log.jsonl"
+
+
+def _rows(rid):
+    try:
+        return [json.loads(x) for x in _log_path(rid).read_text(encoding="utf-8").splitlines() if x.strip()]
+    except (OSError, ValueError):
+        return []
+
+
+def _same(a, b):
+    """Two undo records touch the same thing: one look (key and field) or one rule."""
+    if not a or not b:
+        return False
+    if a["kind"] == "style" and b["kind"] == "style":
+        return a["key"] == b["key"] and (a["field"] is None or b["field"] is None or a["field"] == b["field"])
+    return a["kind"] != "style" and b["kind"] != "style" and a.get("rule") == b.get("rule")
+
+
+def _newer(rows, i):
+    """A later change, not reverted, to what change i changed: reverting i would throw that one away."""
+    u = rows[i].get("undo")
+    return any(_same(u, r.get("undo")) and not r.get("reverted") for r in rows[i + 1:])
 
 
 def history(rid, n=50):
-    p = folder() / f"{rid}.log.jsonl" if rid != "all" else home() / "shared.log.jsonl"
-    try:
-        return [json.loads(x) for x in p.read_text(encoding="utf-8").splitlines()[-n:]]
-    except (OSError, ValueError):
-        return []
+    """The last n changes, each with i (its place in the log, for Revert), in plain words. why: what stops a Revert
+    ("old": logged before Revert existed, "newer": a later change to the same look or rule, "" when it can)."""
+    rows = _rows(rid)
+    out = []
+    for i, r in list(enumerate(rows))[-n:]:
+        why = "" if r.get("reverted") else "old" if not r.get("undo") else "newer" if _newer(rows, i) else ""
+        out.append({**{k: v for k, v in r.items() if k != "undo"}, "i": i, "change": plain(r["change"]),
+                    "can_revert": bool(r.get("undo")) and not r.get("reverted") and not why,
+                    "why": why if r.get("undo") or _style_line(r["change"]) else ""})
+    return out
+
+
+def _style_line(text):
+    """A log line that changed a look or a rule: not a setting (Save's Undo covers those), a start, or a revert."""
+    return not re.match(r"^(renamed |description changed|\w+ set to |started from|made from|reverted|now follows)", text)
+
+
+def _nice(v):
+    """A file-style name ("capcut-pop", "travel-poster") as words: "CapCut pop", "Travel poster"."""
+    if isinstance(v, str) and re.fullmatch(r"[a-z0-9]+(?:[-_][a-z0-9]+)+", v):
+        return re.sub(r"^Capcut\b", "CapCut", re.sub(r"[-_]", " ", v).capitalize())
+    return v
+
+
+def _pct(v):
+    """CapCut's place on screen (-1 to 1, 0 the middle) as a percent from the bottom or the left."""
+    return f"{round((float(v) + 1) / 2 * 100)}%"
+
+
+def plain(text):
+    """An older log line in today's words, the same words the look uses: "a -> b" reads "b (was a)", heights read as
+    percents from the bottom, sizes as percents, Card hold as Cards stay up in seconds, volumes as percents."""
+    m = re.match(r"^(.*?): (\S+) -> (\S+)$", text)
+    if m:
+        text = f"{m.group(1)}: {m.group(3)} (was {m.group(2)})"
+    text = text.replace("house style", "shared style")
+    num = r"(-?\d*\.?\d+)"
+    sec = lambda v: f"{round(float(v), 2):g} s"
+    m = re.match(rf"^Card hold: {num}(?: \(was {num}\))?$", text)
+    if m:
+        text = f"Cards stay up: {sec(m.group(1))}" + (f" (was {sec(m.group(2))})" if m.group(2) else "")
+    loud = lambda v: "muted" if float(v) == 0 else f"{round(float(v) * 100)}%"
+    m = re.match(rf"^Volume (?!of )(.*?): {num}(?: \(was {num}\))?$", text)
+    if m:
+        text = f"Volume of {m.group(1)}: {loud(m.group(2))}" + (f" (was {loud(m.group(3))})" if m.group(3) else "")
+    gap = lambda v: "hidden" if v == "on" else "shown"
+    m = re.match(r"^(.*?) (?:only where no card is up|hidden while a card is up): (on|off)(?: \(was (on|off)\))?$", text)
+    if m:
+        text = f"{m.group(1)} while a card is up: {gap(m.group(2))}" + (f" (was {gap(m.group(3))})" if m.group(3) else "")
+    m = re.match(r"^(.*?): ([a-z0-9]+(?:-[a-z0-9]+)+)$", text)
+    if m:
+        text = f"{m.group(1)}: {_nice(m.group(2))}"
+    m = re.match(rf"^(.*?(?:height on screen|left-right place)): {num}(, higher|, lower)? \(was {num}\)$", text)
+    if m:
+        side = "from the bottom" if "height" in m.group(1) else "from the left"
+        text = f"{m.group(1)}: {_pct(m.group(2))} {side}{m.group(3) or ''} (was {_pct(m.group(4))})"
+    m = re.match(rf"^(.*?(?<!font) size): {num} \(was {num}\)$", text)
+    if m and float(m.group(2)) <= 4 and float(m.group(3)) <= 4:
+        text = f"{m.group(1)}: {round(float(m.group(2)) * 100)}% (was {round(float(m.group(3)) * 100)}%)"
+    return re.sub(r"(?<!font) size: (\d+%)", r" scale: \1", text)
 
 
 # ---------------------------------------------------------------- style layers
@@ -216,9 +302,12 @@ def set_value(target, key, field, value, learned_from=None, label=None):
     r = get(target)
     if not r:
         raise SystemExit(f"ERROR: no recipe '{target}'")
-    put(r.setdefault("overrides", {}))
+    o = r.setdefault("overrides", {})
+    had = key in o if field is None else field in (o.get(key) or {})
+    old = (o.get(key) if field is None else (o.get(key) or {}).get(field)) if had else None
+    put(o)
     _write(folder() / f"{target}.json", r)
-    log(target, what, learned_from)
+    log(target, what, learned_from, undo={"kind": "style", "key": key, "field": field, "had": had, "old": copy.deepcopy(old)})
 
 
 # ---------------------------------------------------------------- taste layers
@@ -241,22 +330,288 @@ def add_rule(target, rule, learned_from=None):
         text = text.rstrip() + "\n\n## Learned\n"
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(text.rstrip() + f"\n- {rule.strip()}\n", encoding="utf-8")
-    log(target, f"rule: {rule.strip()}", learned_from)
+    log(target, f"rule: {rule.strip()}", learned_from, undo={"kind": "rule_drop", "rule": rule.strip()} if target != "all" else None)
+
+
+# ---------------------------------------------------------------- managing recipes (the Recipes page)
+
+BUILT_IN = {r["id"] for r in DEFAULTS}
+EDITABLE = ("aspect", "media", "voiceover", "add")
+
+
+def name_taken(name, but=None):
+    return any(r["name"].strip().lower() == name.strip().lower() and r["id"] != but for r in all_recipes())
+
+
+def detail(rid):
+    """Everything the Recipes page shows for one recipe: its settings, its look (where it differs from the shared
+    style, in words), its own rules, its history, and where it came from."""
+    r = get(rid)
+    if not r:
+        raise ValueError(f"No recipe '{rid}'")
+    looks = []   # each with group (what it styles) and item (the look without the group's name), for the page
+    for k, v in sorted((r.get("overrides") or {}).items()):
+        if isinstance(v, dict) and k not in ATOMIC:
+            g = label_of(k, None, None, None).rsplit(":", 1)[0]
+            for f, x in sorted(v.items()):
+                lab = label_of(k, f, None, x)
+                item = lab[len(g):].strip()
+                looks.append({"label": lab, "key": k, "field": f, "group": "Volume" if g == "Volume of" else g,
+                              "item": item[:1].upper() + item[1:]})
+        else:
+            lab = label_of(k, None, None, v)
+            looks.append({"label": lab, "key": k, "field": None, "group": "Timing, music and sounds", "item": lab})
+    looks.sort(key=lambda x: x["group"] == "Timing, music and sounds")
+    tp = folder() / f"{rid}.taste.md"
+    rules = [ln[2:].strip() for ln in (tp.read_text(encoding="utf-8").splitlines() if tp.exists() else []) if ln.startswith("- ")]
+    kind = "built-in" if rid in BUILT_IN else "creator" if r.get("creator") else "edit" if r.get("made_from") else "custom"
+    return {**{k: r.get(k) for k in ("id", "name", "description", "aspect", "media", "voiceover", "add", "motion_style",
+                                     "creator", "made_from")},
+            "kind": kind, "looks": looks, "rules": rules, "history": history(rid, 30)[::-1],
+            "motion_style": _nice(r.get("motion_style"))}
+
+
+def _drop_override(r, key, field):
+    o = r.setdefault("overrides", {})
+    if field is None:
+        o.pop(key, None)
+    else:
+        (o.get(key) or {}).pop(field, None)
+        if key in o and not o[key]:
+            o.pop(key)
+
+
+def _put_override(r, key, field, value):
+    o = r.setdefault("overrides", {})
+    if field is None:
+        o[key] = copy.deepcopy(value)
+    else:
+        o.setdefault(key, {})[field] = copy.deepcopy(value)
+
+
+def _rule_lines(rid, rule, add):
+    p = folder() / f"{rid}.taste.md"
+    lines = p.read_text(encoding="utf-8").splitlines() if p.exists() else [f"# {get(rid)['name']}: its own rules"]
+    if add:
+        if f"- {rule}" not in lines:
+            if "## Learned" not in lines:
+                lines += ["", "## Learned"]
+            lines.append(f"- {rule}")
+    else:
+        lines = [x for x in lines if x.strip() != f"- {rule}"]
+    p.write_text("\n".join(lines).rstrip() + "\n", encoding="utf-8")
+
+
+def remove_look(rid, key, field=None):
+    """Take one of the recipe's own looks out: that part follows the shared style again. Revert puts it back."""
+    r = get(rid)
+    if not r:
+        raise ValueError(f"No recipe '{rid}'")
+    o = r.get("overrides") or {}
+    if field is None and key not in o or field is not None and field not in (o.get(key) or {}):
+        raise ValueError("That look is not in this recipe any more")
+    old = o[key] if field is None else o[key][field]
+    _drop_override(r, key, field)
+    _write(folder() / f"{rid}.json", r)
+    log(rid, f"removed its own {label_of(key, field, None, old)}: it follows the shared style",
+        undo={"kind": "style", "key": key, "field": field, "had": True, "old": copy.deepcopy(old)})
+    return detail(rid)
+
+
+def remove_rule(rid, rule):
+    if not get(rid):
+        raise ValueError(f"No recipe '{rid}'")
+    _rule_lines(rid, rule.strip(), add=False)
+    log(rid, f"removed the rule: {rule.strip()}", undo={"kind": "rule_add", "rule": rule.strip()})
+    return detail(rid)
+
+
+def revert(rid, i):
+    """Put back what change i (its place in the log) changed: a look, a rule added or a rule removed. The row is
+    marked reverted and the revert is logged (it can't itself be reverted: change it again instead)."""
+    r = get(rid)
+    rows = _rows(rid)
+    if not r or not 0 <= int(i) < len(rows):
+        raise ValueError("No such change")
+    row = rows[int(i)]
+    u = row.get("undo")
+    if not u or row.get("reverted"):
+        raise ValueError("That change can't be reverted here")
+    if _newer(rows, int(i)):
+        raise ValueError("A newer change to the same look or rule came after it: revert that one first")
+    if u["kind"] == "style":
+        if u["had"]:
+            _put_override(r, u["key"], u["field"], u["old"])
+        else:
+            _drop_override(r, u["key"], u["field"])
+        _write(folder() / f"{rid}.json", r)
+    elif u["kind"] == "rule_drop":
+        _rule_lines(rid, u["rule"], add=False)
+    elif u["kind"] == "rule_add":
+        _rule_lines(rid, u["rule"], add=True)
+    row["reverted"] = time.strftime("%Y-%m-%d %H:%M")
+    _log_path(rid).write_text("".join(json.dumps(x, ensure_ascii=False) + "\n" for x in rows), encoding="utf-8")
+    log(rid, f"reverted: {plain(row['change'])}")
+    return detail(rid)
+
+
+def update(rid, fields):
+    """Rename, describe, or change the settings a new edit of this recipe starts with. The id never changes (projects
+    and jobs point at it)."""
+    r = get(rid)
+    if not r:
+        raise ValueError(f"No recipe '{rid}'")
+    said = []
+    if "name" in fields:
+        name = str(fields["name"] or "").strip()[:60]
+        if not name:
+            raise ValueError("A recipe needs a name")
+        if name_taken(name, rid):
+            raise ValueError(f"Another recipe is already called {name}")
+        if name != r["name"]:
+            said.append(f"renamed from {r['name']} to {name}")
+            r["name"] = name
+    if "description" in fields:
+        d = str(fields["description"] or "").strip()[:400]
+        if d != (r.get("description") or ""):
+            r["description"] = d
+            said.append("description changed")
+    for k in EDITABLE:
+        if k in fields and fields[k] != r.get(k):
+            if k == "add" and not isinstance(fields[k], list):
+                continue
+            r[k] = fields[k]
+            said.append(f"{k} set to {', '.join(fields[k]) if isinstance(fields[k], list) else fields[k]}")
+    if said:
+        _write(folder() / f"{rid}.json", r)
+        log(rid, "; ".join(said))
+    return detail(rid)
+
+
+def duplicate(rid, name):
+    """A copy under a new name: settings, look and rules, with its own history from here."""
+    r = get(rid)
+    name = (name or "").strip()[:60]
+    if not r:
+        raise ValueError(f"No recipe '{rid}'")
+    if not name or name_taken(name):
+        raise ValueError("Give the copy a name no other recipe has")
+    nid = re.sub(r"[^\w-]+", "-", name.lower()).strip("-") or "recipe"
+    while get(nid):
+        nid += "-2"
+    c = {**copy.deepcopy(r), "id": nid, "name": name, "made_from": {"recipe": rid}}
+    c.pop("creator", None)
+    _write(folder() / f"{nid}.json", c)
+    tp = folder() / f"{rid}.taste.md"
+    if tp.exists():
+        body = tp.read_text(encoding="utf-8").split("\n", 1)[-1]
+        (folder() / f"{nid}.taste.md").write_text(f"# {name}: its own rules\n{body}", encoding="utf-8")
+    log(nid, f"copied from {r['name']}")
+    return detail(nid)
+
+
+def delete(rid, confirm):
+    """Delete a recipe the user made. `confirm` must be its name, typed. Built-in recipes stay (they come back on their
+    own). Nothing is lost for good: its files move to recipes/deleted/<id>-<time>/."""
+    r = get(rid)
+    if not r:
+        raise ValueError(f"No recipe '{rid}'")
+    if rid in BUILT_IN:
+        raise ValueError("Built-in recipes cannot be deleted. Rename it, or change its settings, instead.")
+    if (confirm or "").strip() != r["name"]:
+        raise ValueError(f"Type the recipe's name exactly ({r['name']}) to delete it")
+    to = folder() / "deleted" / f"{rid}-{time.strftime('%Y%m%d-%H%M%S')}"
+    to.mkdir(parents=True, exist_ok=True)
+    for p in folder().glob(f"{rid}.*"):
+        if p.name in (f"{rid}.json", f"{rid}.taste.md", f"{rid}.log.jsonl"):
+            shutil.move(str(p), to / p.name)
+    _log(to / f"{rid}.log.jsonl", "deleted from the Recipes page")
+    return {"deleted": rid, "kept_in": str(to)}
+
+
+def from_edit(edit, name, base=None, settings=None, learned_from=None):
+    """A new recipe made from one edit: the recipe it was edited with (its overrides and its own rules), then this
+    edit's choices (aspect, media, voiceover, what to add, animation style), then everything the user changed by hand
+    in it (every style change and rule in learn.json, applied or still open, except the ones they skipped). The
+    shared style and taste stay as they are. Returns the new recipe."""
+    name = (name or "").strip()
+    if not name:
+        raise ValueError("Give the recipe a name")
+    rid = re.sub(r"[^\w-]+", "-", name.lower()).strip("-") or "recipe"
+    if get(rid) or name_taken(name):
+        raise ValueError(f"A recipe called {name} already exists: pick another name")
+    b = get(base) or {}
+    r = {"id": rid, "name": name, "aspect": b.get("aspect", "9:16"), "media": b.get("media", "take"),
+         "voiceover": b.get("voiceover", "none"), "add": list(b.get("add") or ["cut"]), "add_version": 2,
+         "overrides": copy.deepcopy(b.get("overrides") or {}), "made_from": {"edit": learned_from, "recipe": base}}
+    if b.get("motion_style"):
+        r["motion_style"] = b["motion_style"]
+    for k in ("aspect", "media", "voiceover", "add", "motion_style"):
+        if (settings or {}).get(k) not in (None, ""):
+            r[k] = copy.deepcopy(settings[k])
+    items = [x for x in proposals(edit)["items"] if x.get("applied_to") != "skipped"]
+    looks, rules = 0, []
+    for it in items:
+        if it["kind"] == "style":
+            if it["field"] is None:
+                r["overrides"][it["key"]] = copy.deepcopy(it["new"])
+            else:
+                r["overrides"].setdefault(it["key"], {})[it["field"]] = copy.deepcopy(it["new"])
+            looks += 1
+        elif it.get("rule"):
+            rules.append(it["rule"])
+    r["overrides"] = diff(shared_style(), merge(shared_style(), r["overrides"]))   # only where it really differs
+    _write(folder() / f"{rid}.json", r)
+    own = folder() / f"{base}.taste.md" if base else None
+    text = own.read_text(encoding="utf-8").split("\n", 1)[-1] if own and own.exists() else ""
+    text = f"# {name}: its own rules\n" + (text.strip() + "\n" if text.strip() else "")
+    if rules:
+        text += ("" if "## Learned" in text else "\n## Learned\n") + "".join(f"- {x}\n" for x in rules if f"- {x}\n" not in text)
+    (folder() / f"{rid}.taste.md").write_text(text, encoding="utf-8")
+    log(rid, f"made from the edit {learned_from or edit}" + (f", starting from {b.get('name', base)}" if b else "")
+        + f": {looks} look change{'s' * (looks != 1)} and {len(rules)} rule{'s' * (len(rules) != 1)} from the hand edits")
+    return {**r, "looks": looks, "rules": len(rules)}
 
 
 # ---------------------------------------------------------------- proposals (learn.json in the edit folder)
 
 def label_of(key, field, old, new):
+    """A style change in words, the new value first: "Cards stay up: 4 s (was 1.53 s)",
+    "Captions (16:9) height on screen: 0.48, higher (was -0.65)". old None: the value alone (a recipe's look)."""
     base = key
     shape = ""
     for suf, name in (("_tall", " (9:16)"), ("_wide", " (16:9)")):
         if key.endswith(suf):
             base, shape = key[: -len(suf)], name
     role = ROLE_NAMES.get(base, base.replace("_", " ").capitalize())
-    show = lambda v: "not set" if v is None else "off" if v is False else ("on" if v is True else (v.get("title") or v.get("name") or "set") if isinstance(v, dict) else v)
-    if field is None:
-        return f"{role}{shape}: {show(old)} -> {show(new)}"
-    return f"{role}{shape} {FIELD_NAMES.get(field, field)}: {show(old)} -> {show(new)}"
+    loud = base == "volumes" or field == "volume"   # a volume reads as a percent, 0 as muted
+    def show(v):
+        if v is None:
+            return "not set"
+        if isinstance(v, bool):
+            if field == "gaps":
+                return "hidden" if v else "shown"
+            return "on" if v else "off"
+        if isinstance(v, str):
+            return _nice(v)
+        if isinstance(v, dict):
+            return v.get("title") or v.get("name") or "set"
+        if isinstance(v, (int, float)):
+            if loud:
+                return "muted" if v == 0 else f"{round(v * 100)}%"
+            if field == "scale":
+                return f"{round(v * 100)}%"
+            if field in ("y", "x"):
+                return _pct(v)
+            n = f"{round(v, 2):g}"
+            return f"{n} s" if base == "card_hold" else n
+        return str(v)
+    what = f"{role}{shape}" if field is None else f"{role}{shape} {FIELD_NAMES.get(field, field)}"
+    now = show(new) + (" from the bottom" if field == "y" and isinstance(new, (int, float)) else
+                       " from the left" if field == "x" and isinstance(new, (int, float)) else "")
+    if field == "y" and isinstance(old, (int, float)) and isinstance(new, (int, float)) and old != new:
+        now += ", higher" if new > old else ", lower"   # CapCut's y: up is positive
+    return f"{what}: {now}" + (f" (was {show(old)})" if old is not None else "")
 
 
 def _proposals_path(edit):
@@ -312,12 +667,84 @@ def decide(edit, n, targets):
     if not it or it.get("done"):
         raise ValueError("That change was already decided")
     targets = ["all"] if "all" in targets else [t for t in targets if get(t)]
+    undo = []   # how undecide takes it back out: a recipe's log row (Revert), or what the shared layer had
     for t in targets:
+        if t == "all" and it["kind"] == "style":
+            k, f = it["key"], it["field"]
+            sh = shared_style()
+            had = k in sh if f is None else f in (sh.get(k) or {})
+            old = (sh.get(k) if f is None else (sh.get(k) or {}).get(f)) if had else None
+            own = {}
+            for rid in ids():
+                o = get(rid).get("overrides") or {}
+                if f is None and k in o or f is not None and f in (o.get(k) or {}):
+                    own[rid] = copy.deepcopy(o[k] if f is None else o[k][f])
+            undo.append({"t": "all", "had": had, "old": copy.deepcopy(old), "own": own})
+        elif t == "all":
+            undo.append({"t": "all"})
+        else:
+            undo.append({"t": t, "i": len(_rows(t))})
         if it["kind"] == "style":
             set_value(t, it["key"], it["field"], it["new"], data.get("from"), it["label"])
         else:
             add_rule(t, it["rule"], data.get("from"))
-    it.update(done=True, applied_to=targets or "skipped", at=time.strftime("%Y-%m-%d %H:%M"))
+    it.update(done=True, applied_to=targets or "skipped", at=time.strftime("%Y-%m-%d %H:%M"), undo=undo)
+    _save_proposals(edit, data)
+    return it
+
+
+def undecide(edit, n):
+    """Take a placed (or skipped) change back: what it changed goes back as it was, and it waits in Learn again.
+    Refused when something changed the same look or rule since (undo that first), or for a change placed before
+    Undo existed."""
+    data = proposals(edit)
+    it = next((x for x in data["items"] if x["n"] == int(n)), None)
+    if not it or not it.get("done"):
+        raise ValueError("That change isn't placed")
+    if "undo" not in it and it.get("applied_to") != "skipped":
+        raise ValueError("That change was placed before Undo existed: change it on the Recipes page instead")
+    k, f = it.get("key"), it.get("field")
+    for u in it.get("undo") or []:   # check every place first, so nothing is half undone
+        if u["t"] != "all":
+            rows = _rows(u["t"])
+            if 0 <= u["i"] < len(rows) and not rows[u["i"]].get("reverted") and _newer(rows, u["i"]):
+                raise ValueError(f"{get(u['t'])['name']} changed it again since: undo that first")
+        elif it["kind"] == "style":
+            sh = shared_style()
+            now = sh.get(k) if f is None else (sh.get(k) or {}).get(f)
+            if now != it["new"]:
+                raise ValueError("Your shared style changed it again since: undo that first")
+    for u in it.get("undo") or []:
+        if u["t"] != "all":
+            rows = _rows(u["t"])
+            if 0 <= u["i"] < len(rows) and rows[u["i"]].get("undo") and not rows[u["i"]].get("reverted"):
+                revert(u["t"], u["i"])
+        elif it["kind"] == "style":
+            sh = shared_style()
+            if f is None:
+                if u["had"]:
+                    sh[k] = u["old"]
+                else:
+                    sh.pop(k, None)
+            elif u["had"]:
+                sh.setdefault(k, {})[f] = u["old"]
+            else:
+                (sh.get(k) or {}).pop(f, None)
+            _write(home() / "capcut-style.json", sh)
+            for rid, v in u["own"].items():
+                r = get(rid)
+                if r:
+                    _put_override(r, k, f, v)
+                    _write(folder() / f"{rid}.json", r)
+            log("all", f"reverted: {it['label']}")
+        else:
+            p = home() / "taste.md"
+            if p.exists():
+                lines = [x for x in p.read_text(encoding="utf-8").splitlines() if x.strip() != f"- {it['rule']}"]
+                p.write_text("\n".join(lines).rstrip() + "\n", encoding="utf-8")
+            log("all", f"reverted: rule: {it['rule']}")
+    for x in ("done", "applied_to", "at", "undo"):
+        it.pop(x, None)
     _save_proposals(edit, data)
     return it
 
@@ -347,7 +774,9 @@ def demo():
         before = style("talking-head")
         after = merge(before, {"popup_tall": {"y": 0.4}, "headline": {"color": "#ffffff"}})
         items = propose_style(ed, "talking-head", "Take - AI edit", before, after)
-        assert sorted(x["label"] for x in items) == ["Headline colour: not set -> #ffffff", "Pop-up (9:16) height on screen: 0.553 -> 0.4"], items
+        assert sorted(x["label"] for x in items) == ["Headline colour: #ffffff", "Pop-up (9:16) height on screen: 70% from the bottom, lower (was 78%)"], items
+        assert label_of("volumes", "main_under_voiceover", 0.0, 1.0) == "Volume of footage under a voiceover: 100% (was muted)"
+        assert label_of("card_hold", None, 1.53, 4.0) == "Cards stay up: 4 s (was 1.53 s)"
         assert style("talking-head")["popup_tall"]["y"] == 0.553, "not saved before the user says so"
         y = next(x for x in items if x["key"] == "popup_tall")
         hl = next(x for x in items if x["key"] == "headline")
@@ -364,6 +793,8 @@ def demo():
         # a rule: skipped, then one for every video
         r1 = propose_rule(ed, "Keep the hook under 3 s")
         decide(ed, r1, [])
+        assert undecide(ed, r1)["n"] == r1 and open_count(ed) == 1   # a skip comes back
+        decide(ed, r1, [])
         r2 = propose_rule(ed, "No emoji anywhere")
         decide(ed, r2, ["all"])
         assert "No emoji anywhere" in (Path(t) / "taste.md").read_text(encoding="utf-8")
@@ -377,6 +808,63 @@ def demo():
         except ValueError:
             pass
         assert any("No emoji" in h["change"] for h in history("all"))
+        # Undo for Apply: every video (shared layer and the recipes it cleared), a recipe, a rule
+        set_value("talking-head", "card_hold", None, 7.0)
+        n3 = max(x["n"] for x in proposals(ed)["items"]) + 1
+        data = proposals(ed); data["items"].append({"n": n3, "kind": "style", "key": "card_hold", "field": None, "new": 2.5,
+                                                    "label": "Cards stay up: 2.5 s"}); _save_proposals(ed, data)
+        decide(ed, n3, ["all"])
+        assert shared_style()["card_hold"] == 2.5 and "card_hold" not in get("talking-head")["overrides"]
+        undecide(ed, n3)
+        assert shared_style()["card_hold"] == 2.0 and get("talking-head")["overrides"]["card_hold"] == 7.0 and open_count(ed) == 1
+        decide(ed, n3, ["vo-vlog-tall"])
+        assert style("vo-vlog-tall")["card_hold"] == 2.5
+        set_value("vo-vlog-tall", "card_hold", None, 9.0)
+        try:
+            undecide(ed, n3)
+            raise AssertionError("undid under a newer change")
+        except ValueError:
+            pass
+        revert("vo-vlog-tall", [h for h in history("vo-vlog-tall") if h["can_revert"]][-1]["i"])   # the 9 s change
+        undecide(ed, n3)
+        assert style("vo-vlog-tall")["card_hold"] == 2.0 and "card_hold" not in get("vo-vlog-tall")["overrides"]
+        undecide(ed, r2)
+        assert "No emoji anywhere" not in (Path(t) / "taste.md").read_text(encoding="utf-8")
+        decide(ed, r2, ["all"]); decide(ed, n3, [])
+        # the Recipes page: a learned look reverts, a look and a rule come out and go back in
+        hy = next(h for h in history("talking-head") if h["can_revert"] and "Pop-up" in h["change"])
+        revert("talking-head", hy["i"])
+        assert style("talking-head")["popup_tall"]["y"] == 0.553 and not next(h for h in history("talking-head") if h["i"] == hy["i"])["can_revert"]
+        set_value("talking-head", "card_hold", None, 3.0)
+        d = remove_look("talking-head", "card_hold")
+        assert style("talking-head")["card_hold"] == 2.0 and not any(x["key"] == "card_hold" for x in d["looks"])
+        revert("talking-head", next(h for h in history("talking-head") if h["can_revert"] and "removed its own" in h["change"])["i"])
+        assert style("talking-head")["card_hold"] == 3.0
+        remove_rule("talking-head", "Headline is a promise")
+        assert "Headline is a promise" not in detail("talking-head")["rules"]
+        revert("talking-head", history("talking-head")[-1]["i"])
+        assert "Headline is a promise" in detail("talking-head")["rules"]
+        assert plain("Card hold: 1.53 -> 2.4") == "Cards stay up: 2.4 s (was 1.53 s)"
+        assert plain("started from the house style and taste rules") == "started from the shared style and taste rules"
+        assert plain("Volume voiceover: 1.17 (was 1.0)") == "Volume of voiceover: 117% (was 100%)"
+        assert plain("Captions (16:9) only where no card is up: off (was on)") == "Captions (16:9) while a card is up: shown (was hidden)"
+        assert plain("animation entrance sound: capcut-pop") == "animation entrance sound: CapCut pop"
+        assert plain("Captions (16:9) size: 58% (was 100%)") == "Captions (16:9) scale: 58% (was 100%)"
+        assert label_of("captions_wide", "gaps", None, False) == "Captions (16:9) while a card is up: shown"
+        # a newer change to the same look blocks reverting the older one
+        set_value("talking-head", "card_hold", None, 4.0)
+        set_value("talking-head", "card_hold", None, 5.0)
+        hs = [h for h in history("talking-head") if "Cards stay up" in h["change"] or "card_hold" in h["change"]]
+        assert hs[-2]["why"] == "newer" and not hs[-2]["can_revert"] and hs[-1]["can_revert"], hs[-2:]
+        try:
+            revert("talking-head", hs[-2]["i"])
+            raise AssertionError("reverted under a newer change")
+        except ValueError:
+            pass
+        d = detail("talking-head")
+        assert all(x["group"] and x["item"] for x in d["looks"])
+        assert plain("Captions (16:9) height on screen: -0.475, higher (was -0.652)") == \
+            "Captions (16:9) height on screen: 26% from the bottom, higher (was 17%)"
     print("recipes demo ok")
     return 0
 

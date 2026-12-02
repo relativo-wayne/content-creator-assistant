@@ -18,10 +18,12 @@ API (JSON): GET /api/overview, /api/project/<name>, /api/job/<id>, /api/settings
 POST /api/jobs (Edit in CapCut), /api/job/<id>/chat, /api/job/<id>/done, /api/job/<id>/learn[/start], /api/project/<name>/retouched,
 /api/job/<id>/voiceover (write the script), /api/job/<id>/insert (put the takes on the timeline),
 /api/creator {"handle", "base", "paths"?, "folder"?, "links"?} (New recipe from @creator),
+/api/job/<id>/queue/<msg>/(cancel|now|stop), /api/job/<id>/undo,
 /api/job/<id>/post {"card"?} (all cards, or Write again on one), /api/job/<id>/facts, /api/job/<id>/posted,
 /api/settings, /api/new (New from clips: make the CapCut project, then the edit job), /api/upload?project=&file=
 (one dropped file, the raw bytes, saved into the clips folder); GET /api/capcut-open, GET /api/motion?text= (the animation styles before there is a project).
 """
+import base64
 import json
 import os
 import re
@@ -51,6 +53,7 @@ import recipes  # noqa: E402
 import jobs  # noqa: E402
 import runner  # noqa: E402
 import tasks  # noqa: E402
+import undo  # noqa: E402
 import post  # noqa: E402
 
 VERSION = "0.1.0"
@@ -64,7 +67,9 @@ def recipe_rows():
     for r in recipes.all_recipes():
         h = recipes.history(r["id"], 1)
         out.append({k: r[k] for k in ("id", "name", "aspect", "media", "voiceover", "add")} |
-                   {"motion_style": r.get("motion_style"), "creator": (r.get("creator") or {}).get("handle")} |
+                   {"motion_style": r.get("motion_style"), "creator": (r.get("creator") or {}).get("handle"),
+                    "description": r.get("description") or "", "built_in": r["id"] in recipes.BUILT_IN,
+                    "from_edit": bool(r.get("made_from"))} |
                    {"last_change": h[-1] if h else None})
     return out
 COPY_RE = re.compile(r"^(.*) - AI edit(?: \d+)?$")
@@ -165,8 +170,19 @@ def groups():
 def latest_jobs():
     out = {}
     for j in jobs.all_jobs():   # newest first: the first one seen per project is its latest
+        if j["project"] not in out and j["state"] == "waiting" and not runner.alive(j):
+            j = learn_settle(j)   # a review whose changes are all placed no longer needs the user
         out.setdefault(j["project"], j)
     return out
+
+
+def settled(stages):
+    """Posted is the end: a step still open before Post (a voiceover a talking head never needed) was skipped, so
+    the bar and the stage line don't say "Next: voiceover" on a posted video. Learn is optional and keeps its state.
+    Only the view changes: Not posted (undo) brings the steps back as they were."""
+    if stages.get("post") != "done":
+        return stages
+    return {s: ("skipped" if s not in ("post", "learn") and v in ("todo", "doing") else v) for s, v in stages.items()}
 
 
 def project_list():
@@ -174,25 +190,33 @@ def project_list():
     lj = latest_jobs()
     for name, g in groups().items():
         dirs = ([g["original"]] if g["original"] else []) + g["copies"]
+        try:
+            entries = capcut.media_entries(dirs[0]) if (dirs[0] / "draft_meta_info.json").exists() else []
+        except (OSError, ValueError):
+            entries = []
         changed = max(os.path.getmtime(x / "draft_content.json") for x in dirs)
         st = state(name)
         stages = {s: "todo" for s in STAGES}
         if g["copies"]:
             stages["edit"] = "done"
-        stages.update(st.get("stages") or {})
+        stages = settled(stages | (st.get("stages") or {}))
         j = lj.get(name)
         rows.append({
             "name": name,
             "changed": changed,
             "ai_edit": g["copies"][0].name if g["copies"] else None,
             "original_missing": g["original"] is None,
-            "media": len(capcut.media_entries(dirs[0])) if (dirs[0] / "draft_meta_info.json").exists() else 0,
+            "media": len(entries),
+            "offline": sum(not os.path.exists(m["file_Path"]) for m in entries),   # moved or deleted since import
+            "usable": sum(m.get("metetype") in ("video", "photo") and os.path.exists(m["file_Path"]) for m in entries),
             "bare": bool(g["original"]) and not has_timeline(g["original"]),   # only media imported, empty timeline
             "recipe": st.get("recipe"),
             "stages": stages,
             "needs_you": (j["needs"] if j and j["state"] == "waiting" else None) or st.get("needs_you"),
             "edited": bool(g["copies"]) or stages["edit"] == "done",
             "job": {"id": j["id"], "state": j["state"]} if j else None,
+            "learn_open": recipes.open_count(j["edit"]) if j else 0,   # Learn changes still to place, as the job page shows
+            "set_aside": bool(st.get("set_aside")),   # the user won't finish it: out of Home's counts, under its own chip
         })
     rows.sort(key=lambda r: r["changed"], reverse=True)
     return rows
@@ -217,7 +241,7 @@ def overview():
                       "job": j["id"] if j else None})
     return {"version": VERSION, "drafts": str(capcut.drafts_root()), "recipes": recipe_rows(), "stages": STAGES,
             "live": live, "needs_you": needs, "projects": ps,
-            "settings": settings() | {"clips_folder": str(clips_folder())}, "creators": creator_runs()}
+            "settings": settings_view(), "creators": creator_runs()}
 
 
 # ---------------------------------------------------------------- the project panel
@@ -241,6 +265,7 @@ def detect(name):
     except (OSError, ValueError):
         media = []
     vids = [m for m in media if m.get("metetype") == "video" and os.path.exists(m["file_Path"])]
+    offline = sum(not os.path.exists(m["file_Path"]) for m in media)
     pics = [m for m in media if m.get("metetype") == "photo"]
     shots = sum("screenshot" in Path(m["file_Path"]).name.lower() for m in pics)
     rec = has_recording(d)
@@ -268,7 +293,7 @@ def detect(name):
         tall = h > w if w and h else None
     guess = ("talking-head" if single else ("vo-vlog-tall" if rec or tall else "vo-vlog-wide")) if vids else "free-form"
     return {"line": ", ".join(parts), "guess": guess, "take": take["file_Path"] if single else None,
-            "tall": tall, "recorded": rec, "videos": len(vids), "photos": len(pics)}
+            "tall": tall, "recorded": rec, "videos": len(vids), "photos": len(pics), "offline": offline}
 
 
 def project_info(name):
@@ -301,11 +326,37 @@ def motion_choices(text=""):
             "locked": None, "effort": None, "suggest": motion.suggest(text) if text else []}
 
 
-def motion_view(j):
-    """Each animation clip of the job's edit: its line, state (building, passed, pop-up instead) and sheet."""
+GATE_WORDS = {"lint": "code errors", "loads": "the page did not load", "words": "off its spoken word",
+              "inside": "runs off the frame", "fills": "leaves the frame empty", "readable": "too small or fast to read",
+              "render": "not rendered", "not blank": "blank frames", "moves": "does not move",
+              "original": "too close to an earlier clip"}   # motion.py's checks, as the page says them
+
+
+_IN_EDIT = {}   # (draft file, clip names) -> (mtime, the names the draft uses): the draft is read once per change
+
+
+def clips_in_edit(copy_dir, names):
+    """Which animation clips the AI edit's timeline uses (by their folder name in the media paths)."""
+    f = Path(copy_dir) / "draft_content.json"
+    try:
+        m = f.stat().st_mtime
+    except OSError:
+        return set()
+    key = (str(f), tuple(names))
+    if key not in _IN_EDIT or _IN_EDIT[key][0] != m:
+        t = f.read_text(encoding="utf-8", errors="ignore")
+        _IN_EDIT[key] = (m, {n for n in names if n in t})
+    return _IN_EDIT[key][1]
+
+
+def motion_view(j, copy_dir=None):
+    """Each animation clip of the job's edit: its line, state (building, passed, pop-up instead), whether the AI
+    edit uses it, and its sheet."""
     ed = Path(j["edit"])
     out = []
-    for d in motion.clip_dirs(ed):
+    dirs = motion.clip_dirs(ed)
+    used = clips_in_edit(copy_dir, [d.name for d in dirs]) if copy_dir else set()
+    for d in dirs:
         beat, g = motion.load(d / "beat.json") or {}, motion.load(d / "gates.json") or {}
         cost = motion.load(d / "cost.json") or {}
         state_ = "passed" if g.get("pass") else ("failed" if g and g.get("round", 0) >= g.get("rounds", 1) else
@@ -313,8 +364,8 @@ def motion_view(j):
         out.append({"id": d.name, "line": beat.get("line", ""), "chosen": beat.get("chosen") or beat.get("idea", ""),
                     "start": beat.get("start"), "state": state_, "round": g.get("round", 0), "rounds": beat.get("rounds"),
                     "sheet": f"/clip/{j['id']}/{d.name}/sheet.png" if g.get("sheet") else None,
-                    "minutes": cost.get("minutes"), "tokens": cost.get("tokens"),
-                    "fails": [k for k, v in (g.get("gates") or {}).items() if not v[0]]})
+                    "minutes": cost.get("minutes"), "tokens": cost.get("tokens"), "in_edit": d.name in used,
+                    "fails": [GATE_WORDS.get(k, k) for k, v in (g.get("gates") or {}).items() if not v[0]]})
     beats = motion.load(ed / "motion" / "beats.json") or {}
     sid = beats.get("style")
     name = motion.load(motion.STYLES / sid / "style.json", {}).get("name", sid) if sid else None
@@ -353,7 +404,11 @@ def start_job(body):
         choices["effort"] = c.get("effort") if c.get("effort") in motion.EFFORTS else motion.DEFAULT_EFFORT
         choices["change_style"] = bool(locked and want != locked)
         jobs.set_project(name, motion_style=want, motion_effort=choices["effort"])
-    j = jobs.create(name, recipe=r["id"], choices=choices, script=body.get("script") or "", notes=body.get("notes") or "")
+    cat = body.get("catalog") or ""
+    if len(cat) > 2_000_000:
+        raise ValueError("The clip catalog is over 2 MB: attach only the rows for this project's clips")
+    j = jobs.create(name, recipe=r["id"], choices=choices, script=body.get("script") or "", notes=body.get("notes") or "",
+                    catalog=cat, catalog_name=Path(str(body.get("catalog_name") or "")).name)
     if os.environ.get("CCA_NO_RUNNER") != "1":
         runner.spawn(j["id"])
     return j
@@ -361,16 +416,63 @@ def start_job(body):
 
 def job_view(job_id):
     j = jobs.get(job_id)
+    if not runner.alive(j):
+        j = learn_settle(j)
     feed = chatfeed.read_feed(j["edit"], 400)
     try:
         smap = cut.script_map(j["edit"])
     except Exception:   # a half-written edit folder never breaks the page
         smap = []
     g = groups().get(j["project"]) or {}
+    j = {**j, "needs_kind": (j.get("needs_kind") or jobs.needs_kind(j.get("needs"))) if j["state"] == "waiting" else None}
     return {"job": j, "feed": feed, "script": smap, "running": runner.alive(j),
             "ai_edit": g["copies"][0].name if g.get("copies") else None,
-            "stages": {**{s: "todo" for s in STAGES}, **(state(j["project"]).get("stages") or {})},
-            "learn": learn_view(j), "motion": motion_view(j), "voiceover": voiceover_view(j), "post": post_view(j)}
+            "stages": settled({**{s: "todo" for s in STAGES}, **(state(j["project"]).get("stages") or {})}),
+            "learn": learn_view(j), "motion": motion_view(j, g["copies"][0] if g.get("copies") else None),
+            "voiceover": voiceover_view(j), "post": post_view(j),
+            "queue": chatfeed.queue(j["edit"]), "undo_pending": undo.pending(j["edit"]),
+            "stopping": (chatfeed.working(j["edit"]) or "") if runner.stop_asked(j, chatfeed.working(j["edit"])) else ""}
+
+
+def queue_act(job_id, mid, act):
+    """The page's queue buttons. cancel: a waiting message never reaches Claude. now: it goes into the task Claude
+    is on. stop: the request Claude is on ends and is undone (the runner does it; with no runner, it is done here)."""
+    j = jobs.get(job_id)
+    ed = j["edit"]
+    if act == "cancel":
+        if not chatfeed.set_state(ed, mid, "cancelled", chatfeed.OPEN):
+            raise ValueError("Claude already has that message")
+        chatfeed.feed(ed, "tool", "Cancelled a message before Claude saw it")
+    elif act == "now":
+        if not chatfeed.set_state(ed, mid, "now", ("waiting",)):
+            raise ValueError("That message is not waiting")
+        if os.environ.get("CCA_NO_RUNNER") != "1":
+            runner.spawn(job_id)
+    elif act == "stop":
+        if chatfeed.working(ed) != mid:
+            raise ValueError("Claude is not on that message")
+        runner.stop_path(j).write_text(json.dumps({"id": mid, "at": time.time()}), encoding="utf-8")
+        if not runner.alive(j):   # nothing to end: undo here
+            runner.stopped(job_id, mid)
+    return job_view(job_id)
+
+
+def undo_now(job_id):
+    """Undo now: the stopped request's undo that waited for CapCut to close. Then the queue carries on."""
+    j = jobs.get(job_id)
+    r = undo.restore(j["edit"])
+    if r.get("capcut_open"):
+        raise ValueError("CapCut is still open. Close it fully, then click Undo now")
+    chatfeed.feed(j["edit"], "claude", runner.undone_text(r))
+    if jobs.get(job_id)["state"] == "waiting":   # it waited for CapCut to close: back to where the job was
+        j = jobs.get(job_id)
+        if j.get("done_once"):
+            jobs.done(job_id)
+        else:
+            jobs.wait(job_id, "Reply to Claude")
+    if chatfeed.waiting(j["edit"]) and os.environ.get("CCA_NO_RUNNER") != "1":
+        runner.spawn(job_id)
+    return job_view(job_id)
 
 
 def voiceover_view(j):
@@ -381,11 +483,41 @@ def voiceover_view(j):
             "task": tasks.state(j, "voiceover"), "inserted": (Path(j["edit"]) / "capcut.before-vo.json").exists()}
 
 
+CARD_KEYS = {"hooks": ("hooks", "pick"), "youtube": ("youtube",), "tiktok": ("tiktok",), "facebook": ("facebook",)}
+
+
 def post_view(j):
-    """The saved post cards and the side runs writing them (all, one card, the fact check)."""
-    c = post.load(Path(j["edit"]) / "post" / "cards.json", {}) or {}
+    """The saved post cards and the side runs writing them (all, one card, the fact check). previous: the cards
+    a rewrite replaced, which Previous version can put back."""
+    d = Path(j["edit"]) / "post"
+    c = post.load(d / "cards.json", {}) or {}
+    prev = post.load(d / "cards.prev.json", {}) or {}
     runs = {k: tasks.state(j, k) for k in ("post", "card", "facts")}
-    return {"cards": c, "tasks": {k: v for k, v in runs.items() if v}, "busy": tasks.busy(j)}
+    return {"cards": c, "tasks": {k: v for k, v in runs.items() if v}, "busy": tasks.busy(j),
+            "previous": [k for k in CARD_KEYS if prev.get(k) and prev.get(k) != c.get(k)]}
+
+
+def keep_previous(j):
+    """Before a rewrite: the cards as they are now, so the user can put any of them back (they may have pasted it)."""
+    d = Path(j["edit"]) / "post"
+    if (d / "cards.json").exists() and not tasks.busy(j):
+        shutil.copyfile(d / "cards.json", d / "cards.prev.json")
+
+
+def post_restore(job_id, card):
+    """Previous version: swap one card with the version the last rewrite replaced (again swaps it back)."""
+    j = jobs.get(job_id)
+    if card not in CARD_KEYS:
+        raise ValueError("Unknown card")
+    d = Path(j["edit"]) / "post"
+    c, prev = post.load(d / "cards.json", {}) or {}, post.load(d / "cards.prev.json", {}) or {}
+    if not prev.get(card):
+        raise ValueError("No earlier version of this card")
+    for k in CARD_KEYS[card]:
+        c[k], prev[k] = prev.get(k), c.get(k)
+    post.save(d / "cards.json", {k: v for k, v in c.items() if v is not None})
+    post.save(d / "cards.prev.json", {k: v for k, v in prev.items() if v is not None})
+    return post_view(j)
 
 
 INSERT_ASK = ("I recorded my voiceover takes and added them to the media panel of the AI-edit copy. Use the "
@@ -417,11 +549,15 @@ def post_start(job_id, body):
     j = jobs.get(job_id)
     if not j.get("done_once"):
         raise ValueError("The edit is not in CapCut yet")
+    if body.get("restore"):
+        return post_restore(job_id, body["restore"])
     card = body.get("card")
     if card:
         if card not in tasks.CARD_NAMES:
             raise ValueError("Unknown card")
+        keep_previous(j)
         return tasks.spawn(job_id, "card", card)
+    keep_previous(j)
     jobs.set_project(j["project"], stages={"post": "doing"}, needs_you=None)
     return tasks.spawn(job_id, "post")
 
@@ -433,16 +569,19 @@ def facts_start(job_id):
     return tasks.spawn(job_id, "facts")
 
 
-def posted(job_id):
-    """Mark as posted: the bar's last stage is done, and the cards become the user's voice for the next post."""
+def posted(job_id, undo=False):
+    """Mark as posted: the bar's last stage is done, with or without captions written here. When there are cards,
+    they are stamped too and become the user's voice for the next post. undo: not posted after all."""
     j = jobs.get(job_id)
     p = Path(j["edit"]) / "post" / "cards.json"
     c = post.load(p, {}) or {}
-    if not c:
-        raise ValueError("Write the post cards first")
-    c["posted"] = round(time.time(), 2)
-    post.save(p, c)
-    jobs.set_project(j["project"], stages={"post": "done"}, needs_you=None)
+    if c:
+        if undo:
+            c.pop("posted", None)
+        else:
+            c["posted"] = round(time.time(), 2)
+        post.save(p, c)
+    jobs.set_project(j["project"], stages={"post": ("doing" if c else "todo") if undo else "done"}, needs_you=None)
     return post_view(j)
 
 
@@ -451,7 +590,10 @@ def learn_view(j):
     p = recipes.proposals(j["edit"])
     return {"recipe": p.get("recipe") or j.get("recipe"), "from": p.get("from"),
             "recipes": [{"id": r["id"], "name": r["name"]} for r in recipes.all_recipes()],
-            "items": p["items"], "open": sum(1 for x in p["items"] if not x.get("done"))}
+            "items": [{**x, "label": recipes.label_of(x["key"], x.get("field"), x.get("old"), x.get("new"))}
+                      if x.get("kind") == "style" else x for x in p["items"]],
+            "open": sum(1 for x in p["items"] if not x.get("done")),
+            "checked": jobs.project_state(j["project"]).get("learn_checked")}   # {"at", "found"}: the last Learn run
 
 
 LEARN_ASK = ("I retouched the AI edit in CapCut. Learn from my changes: run capcut.py learn on the AI-edit copy "
@@ -498,12 +640,23 @@ def learn_start(job_id):
             chatfeed.feed(j["edit"], "claude", f"I compared **{copy}** with what I wrote and found nothing you "
                           "changed by hand, so there is nothing to learn: no rules proposed, and nothing saved to "
                           "your style or taste.")
-            jobs.set_project(j["project"], stages={"learn": "done"}, needs_you=None)
+            jobs.set_project(j["project"], stages={"learn": "done"}, needs_you=None,
+                             learn_checked={"at": round(time.time(), 2), "found": 0})
             return jobs.get(job_id)
+        jobs.set_project(j["project"], learn_checked={"at": round(time.time(), 2), "found": len(items) or None})
         if os.environ.get("CCA_NO_RUNNER") != "1":
             runner.fresh(job_id, "learn")
-        return chat(job_id, LEARN_FOUND.format(copy=copy, edit=ed, out=out[-3000:], job=job_id))
-    return chat(job_id, LEARN_ASK.format(edit=ed, job=job_id))
+        return chat(job_id, LEARN_FOUND.format(copy=copy, edit=ed, out=out[-3000:], job=job_id), show="Learn my changes")
+    return chat(job_id, LEARN_ASK.format(edit=ed, job=job_id), show="Learn my changes")
+
+
+def learn_settle(j):
+    """A job waiting on "Review what I learned" with every change placed: the review is over, so the job is done
+    again (not waiting on the user). Returns the job as it now is."""
+    if j["state"] == "waiting" and "learned" in (j.get("needs") or "").lower() and recipes.open_count(j["edit"]) == 0:
+        jobs.set_project(j["project"], stages={"learn": "done"}, needs_you=None)
+        return jobs.done(j["id"])
+    return j
 
 
 def learn_decide(job_id, body):
@@ -512,23 +665,95 @@ def learn_decide(job_id, body):
     it = recipes.decide(j["edit"], body.get("n"), list(body.get("targets") or []))
     if recipes.open_count(j["edit"]) == 0:
         jobs.set_project(j["project"], stages={"learn": "done"}, needs_you=None)
+        learn_settle(jobs.get(job_id))
     return {"item": it, "learn": learn_view(jobs.get(job_id))}
 
 
-def chat(job_id, text):
+def learn_undecide(job_id, body):
+    """Take a placed or skipped Learn change back: it waits in Learn again."""
     j = jobs.get(job_id)
-    if not chatfeed.say_user(j["edit"], text):
+    it = recipes.undecide(j["edit"], body.get("n"))
+    jobs.set_project(j["project"], stages={"learn": "todo"})
+    return {"item": it, "learn": learn_view(jobs.get(job_id))}
+
+
+def recipe_view(rid):
+    """One recipe for the Recipes page: its detail, and the projects whose last edit used it."""
+    d = recipes.detail(rid)
+    d["projects"] = [p["name"] for p in project_list() if p.get("recipe") == rid]
+    return d
+
+
+def recipe_from_job(job_id, body):
+    """Save this edit as a new recipe (no model): its recipe, its choices and every hand change found by Learn."""
+    j = jobs.get(job_id)
+    c = j.get("choices") or {}
+    cp = Path(j["edit"]) / "copy.txt"
+    made = recipes.from_edit(j["edit"], body.get("name"), base=j.get("recipe"),
+                             settings={k: c.get(k) for k in ("aspect", "media", "voiceover", "add", "motion_style")},
+                             learned_from=cp.read_text(encoding="utf-8").strip() if cp.exists() else j["project"])
+    chatfeed.feed(j["edit"], "tool", f"Saved this edit as the recipe {made['name']} ({made['looks']} look changes, "
+                  f"{made['rules']} rules from your hand edits)")
+    return {"recipe": made, "recipes": recipe_rows()}
+
+
+IMG_TYPES = {"image/png": ".png", "image/jpeg": ".jpg", "image/webp": ".webp", "image/gif": ".gif"}
+
+
+def save_chat_images(j, images):
+    """Pasted or attached images (data: URLs) into <edit>/job/images/: their file names. At most 8, 15 MB each."""
+    if len(images) > 8:
+        raise ValueError("Attach 8 images at most")
+    d = Path(j["edit"]) / "job" / "images"
+    names = []
+    for k, u in enumerate(images):
+        m = re.match(r"^data:(image/[\w+.-]+);base64,(.+)$", str(u), re.S)
+        if not m or m.group(1) not in IMG_TYPES:
+            raise ValueError("Only PNG, JPG, WebP or GIF images")
+        raw = base64.b64decode(m.group(2))
+        if len(raw) > 15 << 20:
+            raise ValueError("An image is over 15 MB")
+        d.mkdir(parents=True, exist_ok=True)
+        n = f"{time.strftime('%Y%m%d-%H%M%S')}-{os.urandom(3).hex()}-{k + 1}{IMG_TYPES[m.group(1)]}"
+        (d / n).write_bytes(raw)
+        names.append(n)
+    return names
+
+
+def chat(job_id, text, images=(), show=None):
+    """A chat message joins the queue. Claude idle: it starts on it now. Claude busy: it waits its turn.
+    show: the short label the page shows for a message the app wrote for the user."""
+    j = jobs.get(job_id)
+    if not chatfeed.say_user(j["edit"], text, save_chat_images(j, list(images or [])), show=show):
         raise ValueError("Type a message first")
+    if runner.alive(j) or undo.pending(j["edit"]):
+        return jobs.get(job_id)
     jobs.reopen(job_id)
     if os.environ.get("CCA_NO_RUNNER") != "1":
         runner.spawn(job_id)
     return jobs.get(job_id)
 
 
-def retouched(name):
-    """I'm done retouching: the Retouch stage is done, and Learn waits for the user."""
-    jobs.set_project(name, stages={"retouch": "done", "edit": "done"}, needs_you="Learn my changes")
+def retouched(name, undo=False):
+    """I'm done retouching: the Retouch stage is done. Learn is optional (the user's call), so nothing waits on it.
+    undo: ticked by mistake, Retouch is back to the user's turn."""
+    if undo:
+        jobs.set_project(name, stages={"retouch": "doing"})
+    else:
+        jobs.set_project(name, stages={"retouch": "done", "edit": "done"}, needs_you=None)
     return state(name)
+
+
+def set_aside(name, undo=False):
+    """Set aside: a project the user won't finish leaves Home's counts and waits under its own chip. undo: back."""
+    jobs.set_project(name, set_aside=not undo)
+    return state(name)
+
+
+def settings_view():
+    """Settings for the page: the clips folder in use, and whether it is the default (none chosen)."""
+    s = settings()
+    return s | {"clips_folder": str(clips_folder()), "clips_default": not s.get("clips_folder")}
 
 
 def save_settings(body):
@@ -536,16 +761,55 @@ def save_settings(body):
     if "broll_folder" in body:
         f = (body.get("broll_folder") or "").strip().strip('"')
         if f and not Path(f).is_dir():
-            raise ValueError(f"No folder at {f}")
+            raise ValueError(f"No folder at {f}. Check the path, or choose it with Browse.")
         s["broll_folder"] = f
     if "clips_folder" in body:
         f = (body.get("clips_folder") or "").strip().strip('"')
         if f and not Path(f).parent.is_dir():
-            raise ValueError(f"No folder at {Path(f).parent}")
+            raise ValueError(f"{Path(f).parent} doesn't exist, so {f} can't be made there. Check the path, or choose it with Browse.")
         s["clips_folder"] = f
     home().mkdir(parents=True, exist_ok=True)
     (home() / "settings.json").write_text(json.dumps(s, indent=1), encoding="utf-8")
-    return s
+    return settings_view()
+
+
+def known_folder(which):
+    """One of the folders Settings shows (and only those: the page can't open any path it likes)."""
+    f = {"drafts": str(capcut.drafts_root()), "broll": settings().get("broll_folder") or "", "clips": str(clips_folder())}.get(which)
+    if not f:
+        raise ValueError("No such folder")
+    return Path(f)
+
+
+def open_folder(which):
+    """Show the folder in File Explorer. The clips folder is made first when it isn't there yet."""
+    f = known_folder(which)
+    if which == "clips":
+        f.mkdir(parents=True, exist_ok=True)
+    if not f.is_dir():
+        raise ValueError(f"No folder at {f}")
+    if os.environ.get("CCA_DEMO"):
+        return {"opened": str(f)}
+    if sys.platform == "win32":
+        os.startfile(str(f))
+    else:
+        subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", str(f)])
+    return {"opened": str(f)}
+
+
+PICK = """import sys, tkinter as tk
+from tkinter import filedialog
+r = tk.Tk(); r.withdraw(); r.attributes("-topmost", True)
+print(filedialog.askdirectory(parent=r, initialdir=sys.argv[1] or None, title=sys.argv[2], mustexist=True) or "")"""
+
+
+def pick_folder(start="", title="Choose a folder"):
+    """The system's folder picker, in front of the browser. "" when cancelled."""
+    if os.environ.get("CCA_DEMO"):
+        return {"path": ""}
+    start = start if start and Path(start).is_dir() else str(Path.home())
+    r = subprocess.run([sys.executable, "-c", PICK, start, title], capture_output=True, text=True, timeout=600)
+    return {"path": str(Path(r.stdout.strip())) if r.stdout.strip() else ""}
 
 
 # ---------------------------------------------------------------- New from clips
@@ -592,6 +856,16 @@ def upload(name, fname, stream, size, handle=None):
     return {"path": str(out)}
 
 
+def folder_catalog(folder):
+    """A clip catalog in a clips folder: clip_catalog.csv, else the one .csv with "catalog" in its name."""
+    if not folder.is_dir():
+        return None
+    if (folder / "clip_catalog.csv").is_file():
+        return folder / "clip_catalog.csv"
+    hits = [p for p in folder.glob("*.csv") if "catalog" in p.name.lower()]
+    return hits[0] if len(hits) == 1 else None
+
+
 def new_from_clips(body):
     """Make the CapCut project from the dropped files (and/or a folder), then start the usual edit job on it."""
     if capcut.capcut_running():
@@ -614,8 +888,13 @@ def new_from_clips(body):
     except SystemExit as e:
         raise ValueError(str(e).replace("ERROR: ", ""))
     c["aspect"] = aspect
+    cat, cat_name = body.get("catalog") or "", body.get("catalog_name") or ""
+    if not cat and body.get("folder"):   # a library folder often has its clip_catalog.csv beside the clips
+        found = folder_catalog(Path(str(body["folder"]).strip().strip('"')))
+        if found:
+            cat, cat_name = found.read_text(encoding="utf-8-sig", errors="replace"), found.name
     j = start_job({"project": made, "recipe": r["id"], "choices": c, "script": body.get("script") or "",
-                   "notes": body.get("notes") or ""})
+                   "notes": body.get("notes") or "", "catalog": cat, "catalog_name": cat_name})
     return {"project": made, "job": j}
 
 
@@ -624,7 +903,7 @@ def new_from_clips(body):
 def creator_runs():
     """Creator runs still going or failed, and the ones that finished in the last hour, for the Recipes page."""
     return [{k: r.get(k) for k in ("id", "handle", "state", "note", "error", "recipe", "base")} | {"videos": len(r.get("files", []))}
-            for r in creator.runs() if r.get("state") != "done" or time.time() - (r.get("ended") or 0) < 3600]
+            for r in creator.runs() if not r.get("dismissed") and (r.get("state") != "done" or time.time() - (r.get("ended") or 0) < 3600)]
 
 
 def creator_start(body):
@@ -660,7 +939,7 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/overview":
                 return self.js(overview())
             if path == "/api/settings":
-                return self.js(settings() | {"clips_folder": str(clips_folder())})
+                return self.js(settings_view())
             if path == "/api/motion":
                 return self.js(motion_choices((parse_qs(urlparse(self.path).query).get("text") or [""])[0][:4000]))
             if path == "/api/capcut-open":
@@ -669,11 +948,21 @@ class Handler(BaseHTTPRequestHandler):
                 return self.js(project_info(path[len("/api/project/"):]))
             if path.startswith("/api/job/"):
                 return self.js(job_view(path[len("/api/job/"):]))
+            m = re.match(r"^/api/recipe/([\w-]+)$", path)
+            if m:
+                return self.js(recipe_view(m.group(1)))
             m = re.match(r"^/clip/([^/]+)/([\w-]+)/sheet\.png$", path)
             if m:   # an animation clip's contact sheet, from the job's own edit folder only
                 f = Path(jobs.get(m.group(1))["edit"]) / "motion" / m.group(2) / "renders" / "sheet.png"
                 if f.exists():
                     return self.send(200, f.read_bytes(), "image/png", "max-age=5")
+                return self.send(404, b"", "text/plain")
+            m = re.match(r"^/chatimg/([^/]+)/([\w-]+\.(png|jpg|webp|gif))$", path)
+            if m:   # an image the user put in the job's chat
+                f = Path(jobs.get(m.group(1))["edit"]) / "job" / "images" / m.group(2)
+                if f.exists():
+                    ct = {"jpg": "image/jpeg"}.get(m.group(3), "image/" + m.group(3))
+                    return self.send(200, f.read_bytes(), ct, "max-age=3600")
                 return self.send(404, b"", "text/plain")
             m = re.match(r"^/motion-style/([\w-]+)/examples/([\w.-]+\.png)$", path)
             if m:   # a style's example still for the picker
@@ -705,25 +994,60 @@ class Handler(BaseHTTPRequestHandler):
                 return self.js(start_job(body))
             if path == "/api/settings":
                 return self.js(save_settings(body))
+            if path == "/api/open-folder":
+                return self.js(open_folder(body.get("which")))
+            if path == "/api/pick-folder":
+                return self.js(pick_folder(body.get("start") or "", body.get("title") or "Choose a folder"))
             if path == "/api/new":
                 return self.js(new_from_clips(body))
             if path == "/api/creator":
                 return self.js(creator_start(body))
+            m = re.match(r"^/api/creator/([\w.@-]+)/dismiss$", path)
+            if m:
+                creator._set(m.group(1), dismissed=True)
+                return self.js({"ok": True})
+            m = re.match(r"^/api/recipe/([\w-]+)(?:/(delete|duplicate|unlook|unrule|revert))?$", path)
+            if m:
+                rid, act = m.groups()
+                if act in ("unlook", "unrule", "revert"):
+                    {"unlook": lambda: recipes.remove_look(rid, body.get("key"), body.get("field")),
+                     "unrule": lambda: recipes.remove_rule(rid, body.get("rule") or ""),
+                     "revert": lambda: recipes.revert(rid, body.get("i", -1))}[act]()
+                    return self.js(recipe_view(rid))
+                if act == "delete":
+                    return self.js(recipes.delete(rid, body.get("confirm")))
+                if act == "duplicate":
+                    return self.js(recipes.duplicate(rid, body.get("name")))
+                recipes.update(rid, body)
+                return self.js(recipe_view(rid))
             m = re.match(r"^/api/job/([^/]+)/(chat|done)$", path)
             if m:
-                return self.js(chat(m.group(1), body.get("text", "")) if m.group(2) == "chat" else jobs.mark_done(m.group(1)))
-            m = re.match(r"^/api/job/([^/]+)/learn(/start)?$", path)
+                return self.js(chat(m.group(1), body.get("text", ""), body.get("images")) if m.group(2) == "chat"
+                               else jobs.mark_done(m.group(1)))
+            m = re.match(r"^/api/job/([^/]+)/queue/([\w-]+)/(cancel|now|stop)$", path)
             if m:
-                return self.js(learn_start(m.group(1)) if m.group(2) else learn_decide(m.group(1), body))
+                return self.js(queue_act(*m.groups()))
+            if re.match(r"^/api/job/[^/]+/undo$", path):
+                return self.js(undo_now(path.split("/")[3]))
+            m = re.match(r"^/api/job/([^/]+)/recipe$", path)
+            if m:
+                return self.js(recipe_from_job(m.group(1), body))
+            m = re.match(r"^/api/job/([^/]+)/learn(/start|/undo)?$", path)
+            if m:
+                return self.js(learn_start(m.group(1)) if m.group(2) == "/start" else
+                               learn_undecide(m.group(1), body) if m.group(2) else learn_decide(m.group(1), body))
             m = re.match(r"^/api/job/([^/]+)/(voiceover|insert|post|facts|posted)$", path)
             if m:
                 jid, act = m.groups()
                 return self.js({"voiceover": lambda: voiceover_start(jid), "insert": lambda: insert_start(jid),
                                 "post": lambda: post_start(jid, body), "facts": lambda: facts_start(jid),
-                                "posted": lambda: posted(jid)}[act]())
+                                "posted": lambda: posted(jid, bool(body.get("undo")))}[act]())
+            m = re.match(r"^/api/project/(.+)/aside$", path)
+            if m:
+                return self.js(set_aside(m.group(1), bool(body.get("undo"))))
             m = re.match(r"^/api/project/(.+)/retouched$", path)
             if m:
-                return self.js(retouched(m.group(1)))
+                return self.js(retouched(m.group(1), bool(body.get("undo"))))
         except ValueError as e:
             return self.js({"error": str(e)}, 400)
         except SystemExit as e:
@@ -756,6 +1080,7 @@ def demo():
         assert rows["Trip"]["ai_edit"] and rows["Trip"]["stages"]["edit"] == "done" and rows["Trip"]["edited"]
         assert not rows["Talk"]["edited"] and rows["Talk"]["stages"]["edit"] == "todo"
         assert rows["Gone"]["original_missing"] and rows["Talk"]["bare"] and not rows["Gone"]["bare"]
+        assert rows["Talk"]["media"] == 2 and rows["Talk"]["offline"] == 1 and rows["Talk"]["usable"] == 1   # the screenshot is not on disk
         assert thumb_path("Trip").read_bytes().startswith(b"jpg-Trip - AI edit")   # blank original: the copy's cover
         dt = detect("Talk")
         assert dt["line"] == "82 s take, 1 screenshot, no voiceover" and dt["guess"] == "talking-head", dt
@@ -789,8 +1114,16 @@ def demo():
         jobs.done(j["id"])
         retouched("Talk")
         ov = overview()
-        assert ov["needs_you"][0]["action"] == "Learn my changes"
+        assert not ov["needs_you"], "Learn is optional: nothing needs the user"
+        assert settled({"edit": "done", "voiceover": "todo", "learn": "todo", "post": "done"}) ==             {"edit": "done", "voiceover": "skipped", "learn": "todo", "post": "done"}, "posted: open steps were skipped"
+        set_aside("Talk")   # won't finish it: out of the counts; Bring back undoes it
+        assert next(r for r in overview()["projects"] if r["name"] == "Talk")["set_aside"]
+        set_aside("Talk", undo=True)
+        assert not next(r for r in overview()["projects"] if r["name"] == "Talk")["set_aside"]
         assert next(r for r in ov["projects"] if r["name"] == "Talk")["stages"]["retouch"] == "done"
+        retouched("Talk", undo=True)   # ticked by mistake: back to the user's turn, and ticked again
+        assert next(r for r in overview()["projects"] if r["name"] == "Talk")["stages"]["retouch"] == "doing"
+        retouched("Talk")
         try:
             start_job({"project": "Gone"})
             raise AssertionError("a job on a project with no original")
@@ -805,8 +1138,10 @@ def demo():
         assert lv["open"] == 2 and lv["items"][0]["suggest"] == ["talking-head"] and len(lv["recipes"]) == 4, lv
         learn_decide(jt["id"], {"n": 1, "targets": ["talking-head", "vo-vlog-tall"]})
         assert recipes.style("vo-vlog-tall")["popup_tall"]["size"] == 12 and "popup_tall" not in recipes.style("vo-vlog-wide")
+        jobs.wait(jt["id"], "Review what I learned")
         r = learn_decide(jt["id"], {"n": 2, "targets": ["all"]})
         assert r["learn"]["open"] == 0 and state("Talk")["stages"]["learn"] == "done"
+        assert jobs.get(jt["id"])["state"] == "done", "every change placed: the job no longer waits on the user"
         assert "No pop-up in the first 2 seconds" in (Path(os.environ["CCA_HOME"]) / "taste.md").read_text(encoding="utf-8")
         try:
             learn_decide(jt["id"], {"n": 2, "targets": []})
@@ -814,6 +1149,33 @@ def demo():
         except ValueError:
             pass
         assert "Review what I learned" in LEARN_ASK.format(edit="x", job="y")
+        # Save as new recipe: the edit's recipe, its choices, and its hand changes (not the skipped ones)
+        recipes.propose_rule(jt["edit"], "Skip me")
+        learn_decide(jt["id"], {"n": 3, "targets": []})
+        made = recipe_from_job(jt["id"], {"name": "Talk style"})["recipe"]
+        assert made["id"] == "talk-style" and made["overrides"]["popup_tall"]["size"] == 12, made
+        own = (Path(os.environ["CCA_HOME"]) / "recipes" / "talk-style.taste.md").read_text(encoding="utf-8")
+        assert "No pop-up in the first 2 seconds" in own and "Skip me" not in own, own
+        try:
+            recipe_from_job(jt["id"], {"name": "Talk style"})
+            raise AssertionError("a name is used once")
+        except ValueError:
+            pass
+        # The Recipes page: detail, rename + describe, copy, delete only with the name typed, never a built-in
+        v = recipe_view("talk-style")
+        assert v["kind"] == "edit" and any("Pop-up (9:16) font size" in x["label"] for x in v["looks"]) and v["rules"], v
+        recipes.update("talk-style", {"name": "Talk 2", "description": "For quick takes", "aspect": "16:9"})
+        assert recipes.get("talk-style")["name"] == "Talk 2" and recipes.get("talk-style")["aspect"] == "16:9"
+        cp = recipes.duplicate("talk-style", "Talk copy")
+        assert cp["rules"] == recipe_view("talk-style")["rules"] and cp["name"] == "Talk copy"
+        for rid, conf in (("talk-style", "Talk style"), ("free-form", "Free-form")):
+            try:
+                recipes.delete(rid, conf)
+                raise AssertionError("wrong name or a built-in: not deleted")
+            except ValueError:
+                pass
+        recipes.delete("talk-style", "Talk 2")
+        assert not recipes.get("talk-style") and any((Path(os.environ["CCA_HOME"]) / "recipes" / "deleted").iterdir())
         # Learn with nothing changed by hand: the script says so and no Claude runs at all
         global run_learn
         real_run_learn = run_learn
@@ -824,10 +1186,14 @@ def demo():
             learn_start(jt["id"])
             last = chatfeed.read_feed(jt["edit"], 400)[n_feed:]
             assert state("Talk")["stages"]["learn"] == "done" and "nothing to learn" in last[-1]["text"], last
+            assert learn_view(jobs.get(jt["id"]))["checked"]["found"] == 0, "the page can say: checked, nothing new"
             assert not any(x["kind"] == "user" for x in last), "no message to Claude"
             run_learn = lambda j: (0, "removed pop-up 'TIP' at 12.0s", "Talk - AI edit")
             learn_start(jt["id"])
-            asked = [x for x in chatfeed.read_feed(jt["edit"], 400) if x["kind"] == "user"][-1]["text"]
+            shown = [x for x in chatfeed.read_feed(jt["edit"], 400) if x["kind"] == "user"][-1]["text"]
+            assert shown == "Learn my changes", shown   # the page shows the label; Claude gets the instructions
+            rows = (Path(jt["edit"]) / "job" / "chat.jsonl").read_text(encoding="utf-8").splitlines()
+            asked = json.loads(rows[-1])["text"]
             assert "Do not run learn again" in asked and "removed pop-up" in asked, asked
         finally:
             run_learn = real_run_learn
@@ -838,11 +1204,10 @@ def demo():
             raise AssertionError("insert with no script")
         except ValueError:
             pass
-        try:
-            posted(jt["id"])
-            raise AssertionError("posted with no cards")
-        except ValueError:
-            pass
+        posted(jt["id"])   # posted with no captions written here
+        assert state("Talk")["stages"]["post"] == "done"
+        posted(jt["id"], undo=True)
+        assert state("Talk")["stages"]["post"] == "todo"
         assert post_start(jt["id"], {})["state"] == "running" and job_view(jt["id"])["post"]["busy"]
         assert state("Talk")["stages"]["post"] == "doing"
         try:
@@ -854,8 +1219,62 @@ def demo():
         post.merge_cards(jt["edit"], {"tiktok": "Una #talk"})
         pv = posted(jt["id"])
         assert pv["cards"]["posted"] and state("Talk")["stages"]["post"] == "done" and not pv["busy"]
+        pv = posted(jt["id"], undo=True)
+        assert "posted" not in pv["cards"] and state("Talk")["stages"]["post"] == "doing"
+        # Write again keeps the card it replaces; Previous version swaps it back, and again swaps forward
+        assert post_start(jt["id"], {"card": "tiktok"})["state"] == "running"
+        tasks._set(jt, "card", state="done")
+        post.merge_cards(jt["edit"], {"tiktok": "Bago #talk"})
+        assert job_view(jt["id"])["post"]["previous"] == ["tiktok"]
+        assert post_start(jt["id"], {"restore": "tiktok"})["cards"]["tiktok"] == "Una #talk"
+        assert post_start(jt["id"], {"restore": "tiktok"})["cards"]["tiktok"] == "Bago #talk"
+        # The queue: Cancel a waiting message; Stop the one Claude is on (no runner here: undone right away)
+        ed = Path(jt["edit"])
+        while (n := chatfeed.take_next(ed)):   # the demo's earlier messages: done
+            chatfeed.finish(ed, n[0])
+        m1, m2 = chatfeed.say_user(ed, "ten pop-ups"), chatfeed.say_user(ed, "then louder")
+        v = queue_act(jt["id"], m2, "cancel")
+        assert {x["id"]: x["state"] for x in v["queue"]}[m2] == "cancelled"
+        try:
+            queue_act(jt["id"], m2, "cancel")
+            raise AssertionError("cancelled twice")
+        except ValueError:
+            pass
+        assert chatfeed.take_next(ed)[0] == m1
+        (ed / "capcut.json").write_text('{"pops": 1}', encoding="utf-8")
+        undo.snapshot(ed, m1, "ten pop-ups")
+        (ed / "capcut.json").write_text('{"pops": 10}', encoding="utf-8")
+        v = queue_act(jt["id"], m1, "stop")
+        assert {x["id"]: x["state"] for x in v["queue"]}[m1] == "stopped" and not v["undo_pending"]
+        assert (ed / "capcut.json").read_text() == '{"pops": 1}', "undone"
+        assert "Stopped and undone" in v["feed"][-1]["text"]
+        (ed / "job" / runner.NOTE).unlink()
+        m3 = chatfeed.say_user(ed, "twenty pop-ups")   # CapCut open at Stop: the undo waits for Undo now
+        assert chatfeed.take_next(ed)[0] == m3
+        undo.snapshot(ed, m3, "twenty pop-ups")
+        (ed / "capcut.json").write_text('{"pops": 20}', encoding="utf-8")
+        runner.stopped(jt["id"], m3, capcut_open=True)
+        v = job_view(jt["id"])
+        assert v["undo_pending"] and v["job"]["needs"].startswith("Close CapCut") and (ed / "capcut.json").read_text() == '{"pops": 20}'
+        assert v["job"]["needs_kind"] == "undo", "the page shows Undo now, not CapCut is closed"
+        chatfeed.say_user(ed, "meanwhile this waits")
+        assert chat(jt["id"], "and this") and chatfeed.working(ed) is None, "nothing starts before the undo"
+        v = undo_now(jt["id"])
+        assert not v["undo_pending"] and (ed / "capcut.json").read_text() == '{"pops": 1}' and v["job"]["state"] == "done"
+        (ed / "job" / runner.NOTE).unlink()
         save_settings({"broll_folder": str(t)})
         assert project_info("Talk")["settings"]["broll_folder"] == str(t) and project_info("Talk")["script"]
+        assert settings_view()["clips_default"] and known_folder("broll") == Path(str(t))
+        try:
+            save_settings({"broll_folder": str(t / "nope")})
+            raise AssertionError("saved a missing folder")
+        except ValueError as e:
+            assert "Browse" in str(e)
+        try:
+            known_folder("C:/Windows")
+            raise AssertionError("opened any path")
+        except ValueError:
+            pass
         # New from clips: two dropped files land in the clips folder, then a CapCut project and its edit job
         if shutil.which("ffmpeg"):
             import io

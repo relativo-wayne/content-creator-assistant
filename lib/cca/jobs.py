@@ -12,7 +12,7 @@
 A job lives in the app's data folder (~/.content-creator-assistant, CCA_HOME overrides it):
 
     jobs/<id>.json      {"id", "project", "edit", "recipe", "choices", "script", "notes", "state", "steps",
-                         "session", "created", "updated", "done_once", "needs"}
+                         "session", "created", "updated", "done_once", "needs", "needs_kind"}
     edits/<slug>/       the edit folder (decisions.json, words.json, capcut.json, ...); job/ holds the page's feed
 
 state: "queued" (made, no Claude yet), "working" (Claude on it), "waiting" (Claude needs the user: "needs" says
@@ -117,9 +117,10 @@ def set_project(project, stages=None, **kw):
 
 # ---------------------------------------------------------------- the job
 
-def create(project, recipe=None, choices=None, script="", notes=""):
+def create(project, recipe=None, choices=None, script="", notes="", catalog="", catalog_name=""):
     """A new job for one project edit. The edit folder is the project's own (kept across jobs, so a second job
-    reuses its transcript); its job/ folder (the page's feed and chat) starts fresh, the old one kept aside."""
+    reuses its transcript); its job/ folder (the page's feed and chat) starts fresh, the old one kept aside.
+    `catalog`: the text of the user's clip catalog (a CSV describing each clip), saved as catalog.csv."""
     now = time.time()
     jid = f"{slug(project)}-{time.strftime('%Y%m%d-%H%M%S', time.localtime(now))}"
     ed = edit_dir(project)
@@ -135,8 +136,13 @@ def create(project, recipe=None, choices=None, script="", notes=""):
     _write(ed / "job" / "job-id.json", {"id": jid})
     if script.strip():
         (ed / "script.md").write_text(script.strip() + "\n", encoding="utf-8")
-    j = {"id": jid, "project": project, "edit": str(ed), "recipe": recipe, "choices": choices or {},
-         "script": bool(script.strip()) or (ed / "script.md").exists(), "notes": notes, "state": "queued",
+    if catalog.strip():
+        (ed / "catalog.csv").write_text(catalog.strip() + "\n", encoding="utf-8")
+    else:   # an earlier job's catalog would describe clips this job may not have
+        (ed / "catalog.csv").unlink(missing_ok=True)
+    j ={"id": jid, "project": project, "edit": str(ed), "recipe": recipe, "choices": choices or {},
+         "script": bool(script.strip()) or (ed / "script.md").exists(), "notes": notes,
+         "catalog": (catalog_name or "catalog.csv") if catalog.strip() else None, "state": "queued",
          "steps": [], "needs": None, "session": str(uuid.uuid4()), "created": round(now, 2), "done_once": False}
     save(j)
     set_project(project, stages={"edit": "doing"}, recipe=recipe, needs_you=None)
@@ -157,9 +163,24 @@ def step(job_id, text):
     return save(j)
 
 
-def wait(job_id, needs):
+NEEDS_KINDS = ("undo", "close_capcut", "approve", "learned", "stopped", "reply")
+
+
+def needs_kind(needs):
+    """What a waiting job needs, from its words: the page shows the button for it. Undo comes first: its words
+    also say "Close CapCut", but the button it needs is Undo now."""
+    n = (needs or "").lower()
+    for kind, words in (("undo", "undo"), ("close_capcut", "close capcut"), ("approve", "approve"),
+                        ("learned", "learned"), ("stopped", "stopped")):
+        if words in n:
+            return kind
+    return "reply"
+
+
+def wait(job_id, needs, kind=None):
     j = get(job_id)
     j["state"], j["needs"] = "waiting", (needs or "Reply to Claude").strip()[:120]
+    j["needs_kind"] = kind if kind in NEEDS_KINDS else needs_kind(j["needs"])
     set_project(j["project"], needs_you=j["needs"])
     return save(j)
 

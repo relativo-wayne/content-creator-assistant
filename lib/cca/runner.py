@@ -8,8 +8,13 @@ answers every chat message the user types on the job page, in the same conversat
 
 One runner per job at a time: job/runner.json in the edit folder holds its pid and a heartbeat. The first run starts
 the conversation under the job's session id; every later run resumes it with the chat messages not yet given to
-Claude. A message typed while Claude works reaches it through the hooks (chatfeed.py); one typed after it stopped
-starts the runner again (the server does that). The session's own output goes to job/claude.log.
+Claude, ONE at a time (chatfeed.py's queue): a message typed while Claude works waits its turn, unless the user
+picked Send now (then the hooks give it to the running task). The session's own output goes to job/claude.log.
+
+Stop: before each chat request the runner snapshots the edit (undo.py). The page's Stop writes job/stop.json with the
+request's id; the runner ends that claude process and everything it started, puts the snapshot back (or, with
+CapCut open, leaves it for the page's Undo now), marks the request stopped, and tells Claude at its next turn that it
+was stopped and undone, so it never carries it on.
 
 Learn and Insert voiceover start a fresh session (fresh()): the edit session holds 100-200k tokens that every step
 of theirs would re-read, and they need only the edit folder's files. Chat after that goes to the fresh session.
@@ -35,6 +40,7 @@ ROOT = HERE.parent.parent                      # the plugin: .claude-plugin/plug
 sys.path.insert(0, str(HERE))
 import chatfeed  # noqa: E402
 import recipes  # noqa: E402
+import undo  # noqa: E402
 import jobs  # noqa: E402
 import claudecmd  # noqa: E402
 
@@ -170,8 +176,41 @@ def _beat(j, stop):
             pass
 
 
-def _run_once(j, prompt, resume):
-    """One claude -p turn. Returns (exit code, the result event or None)."""
+def stop_path(j):
+    return Path(j["edit"]) / "job" / "stop.json"
+
+
+def stop_asked(j, mid):
+    """True when the page asked to stop this request."""
+    try:
+        return bool(mid) and json.loads(stop_path(j).read_text(encoding="utf-8")).get("id") == mid
+    except (OSError, ValueError):
+        return False
+
+
+def kill_tree(pid):
+    """End a process and everything it started (scripts, ffmpeg, subagents)."""
+    try:
+        if os.name == "nt":
+            subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], capture_output=True,
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        else:
+            import signal
+            os.killpg(os.getpgid(pid), signal.SIGKILL)
+    except (OSError, ProcessLookupError):
+        pass
+
+
+def _watch(j, mid, p, done):
+    while not done.wait(0.5):
+        if stop_asked(j, mid):
+            kill_tree(p.pid)
+            return
+
+
+def _run_once(j, prompt, resume, mid=None):
+    """One claude -p turn. Returns (exit code, the result event or None). mid: the chat request it works on, which
+    the page's Stop can end."""
     log = Path(j["edit"]) / "job" / "claude.log"
     result = None
     with open(log, "a", encoding="utf-8") as lf:
@@ -179,11 +218,14 @@ def _run_once(j, prompt, resume):
         try:
             p = subprocess.Popen(command(j, prompt, resume), cwd=j["edit"], stdin=subprocess.DEVNULL,
                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8",
-                                 errors="replace", creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+                                 errors="replace", creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+                                 start_new_session=os.name != "nt")
         except OSError as e:
             lf.write(json.dumps({"runner": "error", "error": str(e)}) + "\n")
             return 127, {"is_error": True, "result": f"Could not start Claude Code: {e}"}
         other = []   # what Claude Code printed that is not an event: its error, when it fails to start
+        done = threading.Event()
+        threading.Thread(target=_watch, args=(j, mid, p, done), daemon=True).start()
         for line in p.stdout:
             lf.write(line)
             lf.flush()
@@ -195,6 +237,7 @@ def _run_once(j, prompt, resume):
             elif not line.startswith("{") and line.strip():
                 other = (other + [line.strip()])[-3:]
         code = p.wait()
+        done.set()
         if code and not result and other:
             result = {"is_error": True, "result": " ".join(other)}
         return code, result
@@ -213,6 +256,58 @@ def post_reply(j, res):
     return True
 
 
+NOTE = "stopped.txt"   # in job/: the stopped request, for Claude's next turn
+
+
+def stopped(job_id, mid, capcut_open=None):
+    """The user stopped request mid: undo what it did, mark it, tell the user, and leave a note for Claude's next
+    turn. The runner calls this once the claude process is gone; the server calls it when no runner is on the job.
+    Returns undo.restore()'s result."""
+    j = jobs.get(job_id)
+    ed = Path(j["edit"])
+    man = undo.manifest(ed) or {}
+    r = undo.restore(ed, capcut_open=capcut_open) if man.get("id") == mid else {"ok": False, "none": True}
+    chatfeed.finish(ed, mid, "stopped")
+    stop_path(j).unlink(missing_ok=True)
+    what = (man.get("text") or "").split("\n  [image")[0].strip()
+    (ed / "job" / NOTE).write_text(what or "(your last request)", encoding="utf-8")
+    j = jobs.get(job_id)
+    if j["steps"] and not j["steps"][-1].get("done"):
+        j["steps"][-1]["text"] += " (stopped)"
+        j["steps"][-1]["done"] = True
+        jobs.save(j)
+    if r.get("capcut_open"):
+        chatfeed.feed(ed, "claude", "**Stopped.** CapCut is open, so I have not put the edit back yet: CapCut saves "
+                      "over the project when it closes. Close CapCut, then click **Undo now**.")
+        jobs.wait(job_id, "Close CapCut, then Undo now")
+    else:
+        chatfeed.feed(ed, "claude", undone_text(r))
+        jobs.settle(job_id)
+    return r
+
+
+def undone_text(r):
+    if r.get("none"):
+        return "**Stopped.** Nothing to undo: it had not changed the edit yet."
+    t = "**Stopped and undone.** The edit and the AI-edit copy in CapCut are back to how they were before it."
+    if r.get("kept"):
+        t += " These big files could not go back: " + ", ".join(r["kept"][:5]) + "."
+    return t
+
+
+def note_for_claude(j):
+    """The note about a stopped request, once, for the prompt of Claude's next turn."""
+    f = Path(j["edit"]) / "job" / NOTE
+    try:
+        what = f.read_text(encoding="utf-8").strip()
+    except OSError:
+        return ""
+    f.unlink(missing_ok=True)
+    return (f"Before this: the user STOPPED your last request (\"{what[:200]}\") while you worked on it, and the app put "
+            "the edit folder and the AI-edit copy back to how they were before it. Do not carry it on or redo it; "
+            "anything you remember doing for it is gone. Only do what this message asks.\n\n")
+
+
 def run(job_id):
     j = jobs.get(job_id)
     if not _claim(j):
@@ -223,39 +318,57 @@ def run(job_id):
     try:
         while True:
             j = jobs.get(job_id)
+            if undo.pending(j["edit"]):   # a stopped request waits for CapCut to close: the queue stays still
+                break
+            mid = None
             if not j.get("started"):
                 if (j.get("mode") or "edit") == "edit":
                     prompt = first_prompt(j)
                 else:
-                    msgs = chatfeed.unread(j["edit"])
+                    nxt = chatfeed.take_next(j["edit"])
+                    mid = nxt[0] if nxt else None
                     jobs.reopen(job_id)
-                    prompt = stage_prompt(j, msgs)
+                    prompt = stage_prompt(j, [nxt[1]] if nxt else [])
                 resume = False
+                j = jobs.get(job_id)
                 j["started"] = True
                 if j["state"] == "queued":
                     j["state"] = "working"
                 jobs.save(j)
             else:
-                msgs = chatfeed.unread(j["edit"])
-                if not msgs:
+                nxt = chatfeed.take_next(j["edit"])
+                if not nxt:
                     break
+                mid = nxt[0]
                 jobs.reopen(job_id)
-                prompt, resume = chatfeed.chat_text(j["edit"], msgs), True
-            code, res = _run_once(j, prompt, resume)
+                prompt, resume = note_for_claude(j) + chatfeed.chat_text(j["edit"], [nxt[1]]), True
+            if mid:
+                undo.snapshot(j["edit"], mid, nxt[1])
+            code, res = _run_once(j, prompt, resume, mid)
+            if stop_asked(j, mid):
+                stopped(job_id, mid)
+                continue
+            if mid:
+                undo.discard(j["edit"])
             if code != 0 or (res and res.get("is_error")):
+                if mid:
+                    chatfeed.finish(j["edit"], mid, "failed")
                 why = (res or {}).get("result") or f"Claude Code stopped (exit {code})"
                 chatfeed.feed(j["edit"], "claude", f"I stopped: {str(why)[:400]}")
                 jobs.wait(job_id, "Claude stopped: see the chat")
-                if not chatfeed.unread(j["edit"], take=False):
+                if not chatfeed.waiting(j["edit"]):
                     break
                 continue
+            if mid:
+                chatfeed.finish(j["edit"], mid)
             post_reply(j, res)
             jobs.settle(job_id)
     finally:
         stop.set()
         _release(j)
     # a message that came in while this runner was letting go: carry on with it
-    if chatfeed.unread(jobs.get(job_id)["edit"], take=False):
+    j = jobs.get(job_id)
+    if chatfeed.waiting(j["edit"]) and not undo.pending(j["edit"]):
         return run(job_id)
     return 0
 
@@ -288,8 +401,12 @@ job = open(here + "job_id.txt").read().strip()
 if "--resume" not in args:
     subprocess.run([sys.executable, jp, "step", job, "Transcribing the take"], check=True)
     subprocess.run([sys.executable, jp, "done", job], check=True)
+if "add ten pop-ups" in prompt and "STOPPED" not in prompt:   # a slow request: changes the plan, then works on
+    import os, time
+    open(os.path.join(os.getcwd(), "capcut.json"), "w").write('{"pops": 10}')
+    time.sleep(60)
 print(json.dumps({"type": "system", "subtype": "init", "session_id": sid}))
-print(json.dumps({"type": "result", "subtype": "success", "is_error": False, "result": "ok: " + prompt[-300:]}))
+print(json.dumps({"type": "result", "subtype": "success", "is_error": False, "result": "ok: " + prompt[:160] + " ... " + prompt[-300:]}))
 '''
 
 
@@ -312,14 +429,19 @@ def demo():
         assert j["state"] == "done" and j["steps"][0]["text"] == "Transcribing the take", j
         assert not alive(j)
         chatfeed.say_user(j["edit"], "make the hook shorter")
+        chatfeed.say_user(j["edit"], "and louder music")
         assert run(j["id"]) == 0
         j = jobs.get(j["id"])
         assert j["state"] == "done" and j["steps"][-1]["text"] == "Working on your message", j
-        assert chatfeed.unread(j["edit"], take=False) == []
+        assert chatfeed.waiting(j["edit"]) == [] and [x["state"] for x in chatfeed.queue(j["edit"])] == ["done", "done"]
+        starts = [x for x in (Path(j["edit"]) / "job" / "claude.log").read_text(encoding="utf-8").splitlines()
+                  if '"runner": "start"' in x]
+        assert len(starts) == 3, "one turn per message, in order"
+        assert not (Path(j["edit"]) / "job" / "undo").exists(), "a finished request drops its snapshot"
         log = (Path(j["edit"]) / "job" / "claude.log").read_text(encoding="utf-8")
         assert '"resume": true' in log and "make the hook shorter" in log
         replies = [x["text"] for x in chatfeed.read_feed(j["edit"]) if x["kind"] == "claude"]
-        assert len(replies) == 2 and replies[0].startswith("ok: "), "each turn's reply on the feed, once"
+        assert len(replies) == 3 and replies[0].startswith("ok: "), "each turn's reply on the feed, once"
         first = j["session"]
         assert fresh(j["id"], "learn")
         chatfeed.say_user(j["edit"], "Learn from my changes")
@@ -329,11 +451,33 @@ def demo():
         log = (Path(j["edit"]) / "job" / "claude.log").read_text(encoding="utf-8").splitlines()
         starts = [json.loads(x) for x in log if '"runner": "start"' in x]
         assert starts[-1]["resume"] is False, "a new session, not the edit's"
-        assert chatfeed.unread(j["edit"], take=False) == []
+        assert chatfeed.waiting(j["edit"]) == []
         assert "Learn from my changes" in log[-1], "the user's request reached the fresh session"
         sp = stage_prompt(j, [])
         assert "copy.txt" in sp and "capcut.json" in sp and "recipes.py" in sp
         assert not post_reply(j, {"result": replies[-1]}), "never twice"
+        # Stop: a slow request is ended mid-way and its change to the plan goes back
+        (Path(j["edit"]) / "capcut.json").write_text('{"pops": 1}', encoding="utf-8")
+        (t / "slow.txt").write_text("1", encoding="utf-8")
+        mid = chatfeed.say_user(j["edit"], "add ten pop-ups")
+        chatfeed.say_user(j["edit"], "then make the hook shorter")
+        th = threading.Thread(target=run, args=(j["id"],))
+        th.start()
+        for _ in range(100):
+            if chatfeed.working(j["edit"]) == mid and (Path(j["edit"]) / "capcut.json").read_text() != '{"pops": 1}':
+                break
+            time.sleep(0.1)
+        assert (Path(j["edit"]) / "capcut.json").read_text() == '{"pops": 10}', "the request changed the plan"
+        stop_path(j).write_text(json.dumps({"id": mid}), encoding="utf-8")
+        th.join(30)
+        assert not th.is_alive()
+        assert (Path(j["edit"]) / "capcut.json").read_text() == '{"pops": 1}', "undone"
+        q = {x["text"]: x["state"] for x in chatfeed.queue(j["edit"])}
+        assert q["add ten pop-ups"] == "stopped" and q["then make the hook shorter"] == "done", q
+        log = (Path(j["edit"]) / "job" / "claude.log").read_text(encoding="utf-8")
+        assert "STOPPED your last request" in log and "add ten pop-ups" in log, "the next turn is told"
+        assert any("Stopped and undone" in x["text"] for x in chatfeed.read_feed(j["edit"]))
+        assert not stop_path(j).exists() and not (Path(j["edit"]) / "job" / NOTE).exists()
     print("runner demo ok")
     return 0
 

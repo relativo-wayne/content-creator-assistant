@@ -133,6 +133,19 @@
   .an-line { font-size: 13px; }
   .an-sheet { width: 100%; margin-top: 6px; border-radius: 6px; border: 1px solid var(--line); display: block; }
   .badge.ok { background: #e3f4e8; color: var(--good); }
+  .queue { margin-bottom: 14px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+  .queue h3 { margin: 0 0 6px; font-size: 14px; }
+  .q-row { border: 1px solid var(--line); border-radius: 8px; padding: 7px 9px; margin-top: 6px; font-size: 13px; background: #fff; }
+  .q-row.working { border-color: var(--doing); box-shadow: inset 3px 0 0 var(--doing); }
+  .q-row.gone { opacity: .6; background: transparent; }
+  .q-top { display: flex; gap: 6px; align-items: center; justify-content: space-between; }
+  .q-text { margin-top: 4px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; word-break: break-word; }
+  .q-btns { display: flex; gap: 6px; align-items: center; }
+  .q-btns .link { background: none; border: 0; padding: 0; color: var(--muted); font-size: 12px; text-decoration: underline; cursor: pointer; }
+  .badge.doing { background: #fff1d6; color: #8a5a00; }
+  .badge.stop { background: #fde8e6; color: var(--bad); }
+  .btn.danger { color: var(--bad); border-color: #f0c4bf; }
+  .undo-wait { background: #fff4d6; border-radius: 8px; padding: 8px 10px; font-size: 13px; margin-top: 6px; }
   .learn { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); }
   .learn h3 { margin: 0 0 4px; font-size: 14px; }
   .lp-item { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin-top: 8px; }
@@ -637,6 +650,29 @@ function md(text) {
 
 /* Animations: one row per clip while the builders work, then each clip's contact sheet */
 const ANIM_STATE = { building: "Building", checking: "Fixing", passed: "Ready", failed: "Pop-up instead" };
+const Q_LABEL = { waiting: "Waiting", now: "Sending into the current task", working: "Working on it", sent: "Sent into the task",
+  done: "Done", failed: "Failed", cancelled: "Cancelled", stopped: "Stopped and undone" };
+function queuePanel(d) {
+  const q = d.queue || [];
+  if (!q.length && !d.undo_pending) return "";
+  let n = 0;
+  const rows = q.map(m => {
+    const open = m.state === "waiting" || m.state === "now", live = open || m.state === "working" || m.state === "sent";
+    const pos = m.state === "waiting" ? ` ${++n}` : "";
+    const badge = m.state === "working" ? "doing" : m.state === "stopped" || m.state === "failed" ? "stop" : m.state === "done" ? "ok" : "";
+    let btns = "";
+    if (m.state === "working") btns = d.stopping === m.id ? `<button class="btn small" disabled>Stopping…</button>`
+      : `<button class="btn small danger" data-q="${esc(m.id)}" data-qact="stop" title="End this request and put the edit back to how it was before it">Stop</button>`;
+    if (m.state === "waiting") btns = `<button class="link" data-q="${esc(m.id)}" data-qact="now" title="Give it to Claude now, inside the task it is on, instead of after it">Send now</button><button class="btn small" data-q="${esc(m.id)}" data-qact="cancel">Cancel</button>`;
+    if (m.state === "now") btns = `<button class="btn small" data-q="${esc(m.id)}" data-qact="cancel">Cancel</button>`;
+    const pics = (m.images || []).length ? ` · ${m.images.length} image${m.images.length > 1 ? "s" : ""}` : "";
+    return `<div class="q-row ${esc(m.state)} ${live ? "" : "gone"}"><div class="q-top"><span class="badge ${badge}">${Q_LABEL[m.state] || esc(m.state)}${pos}</span><span class="q-btns">${btns}</span></div>
+      <div class="q-text">${esc(m.text || "(images only)")}<span class="hint">${pics}</span></div></div>`;
+  }).join("");
+  const wait = d.undo_pending ? `<div class="undo-wait">A stopped request is waiting to be undone. CapCut saves over the project when it closes, so close CapCut fully first. <button class="btn small primary" data-act="undo">Undo now</button></div>` : "";
+  return `<div class="queue"><h3>Requests <span class="hint">Claude does one at a time, in order</span></h3>${wait}${rows}</div>`;
+}
+
 function animPanel(M) {
   if (!M || !M.clips || !M.clips.length) return "";
   const style = M.style_name || M.style;
@@ -752,7 +788,7 @@ function postPanel(P) {
     const mark = { ok: "✓", check: "?", wrong: "✗" };
     html += `<div class="pc"><div class="pc-hd"><b>Facts</b></div><div class="facts">${c.facts.map(f => `<div class="f-${esc(f.status)}">${mark[f.status] || "·"} ${esc(f.claim)}${f.note ? ` <span class="hint">: ${esc(f.note)}</span>` : ""}</div>`).join("")}</div></div>`;
   }
-  if (Object.keys(c).length) html += `<div class="post-btns"><button class="btn small" data-act="facts" ${busy ? "disabled" : ""}>Check facts</button><button class="btn small primary" data-act="posted" ${c.posted ? "disabled" : ""}>${c.posted ? "Posted ✓" : "Mark as posted"}</button></div>`;
+  if (Object.keys(c).length) html += `<div class="post-btns"><button class="btn small" data-act="facts" ${busy ? "disabled" : ""}>Check facts</button></div>`;
   return html + `</div>`;
 }
 function bindPost() {
@@ -789,7 +825,8 @@ function jobPage(id) {
     <button class="btn small" data-act="retouched" ${j.done_once && !retouchDone ? "" : "disabled"} title="${retouchDone ? "Done" : "When you have finished fixing things by hand in CapCut"}">${retouchDone ? "Retouching done ✓" : "I'm done retouching"}</button>
     <button class="btn small" data-act="learn" ${j.done_once && !jobData.running ? "" : "disabled"} title="Claude reads what you changed by hand in the AI edit; you pick where each change goes">${stages.learn === "done" ? "Learn again" : "Learn from my changes"}</button>
     ${voButtons(j, jobData)}
-    <button class="btn small" data-act="post" ${j.done_once && !jobData.post.busy ? "" : "disabled"} title="Sonnet writes the hooks, YouTube title and description, TikTok and Facebook captions">${Object.keys(jobData.post.cards || {}).length ? "Write post again" : "Post"}</button>
+    <button class="btn small" data-act="post" ${j.done_once && !jobData.post.busy ? "" : "disabled"} title="Optional. Sonnet writes the hooks, YouTube title and description, TikTok and Facebook captions">${Object.keys(jobData.post.cards || {}).length ? "Write captions again" : "Write captions & titles"}</button>
+    <button class="btn small ${stages.post === "done" ? "" : "primary"}" data-act="posted" title="${stages.post === "done" ? "Click if it is not posted after all" : "When the video is up, with or without captions written here"}">${stages.post === "done" ? "Posted ✓ (undo)" : "Mark as posted"}</button>
     <button class="btn small" data-act="done" ${j.state === "done" ? "disabled" : ""}>Mark as done</button>
   </div>`;
   const imgs = m => (m.images || []).length ? `<div class="imgs">${m.images.map(n => { const u = `/chatimg/${encodeURIComponent(j.id)}/${encodeURIComponent(n)}`; return `<a href="${u}" target="_blank"><img src="${u}" alt="Attached image"></a>`; }).join("")}</div>` : "";
@@ -804,11 +841,11 @@ function jobPage(id) {
   <div class="job ${script.length ? "" : "noscript"}">
     <div class="col">
       <div class="hd">${jobStatus(j, jobData.ai_edit)}<div style="margin-top:10px">${waitAction(j)}</div></div>
-      <div class="bd">${steps}${animPanel(jobData.motion)}${learnPanel(jobData.learn)}${voPanel(jobData.voiceover)}${postPanel(jobData.post)}</div>
+      <div class="bd">${queuePanel(jobData)}${steps}${animPanel(jobData.motion)}${learnPanel(jobData.learn)}${voPanel(jobData.voiceover)}${postPanel(jobData.post)}</div>
       ${next}
     </div>
     <div class="col">
-      <div class="hd"><h3>Chat with Claude</h3><div class="hint">${jobData.running ? "Claude is on it. A message reaches it at its next step." : "Type a change or a question: Claude picks it up."}</div></div>
+      <div class="hd"><h3>Chat with Claude</h3><div class="hint">${jobData.running ? "Claude is on it. A new message waits its turn on the left." : "Type a change or a question: Claude picks it up."}</div></div>
       <div class="bd" id="feedbox"><div class="feed">${msgs}</div></div>
       <div class="chatwrap" id="chatwrap">${chatImages.length ? `<div class="pend">${chatImages.map((u, k) => `<div class="pi"><img src="${u}" alt="Image to send"><button data-unpend="${k}" title="Remove">×</button></div>`).join("")}</div>` : ""}
         <div class="chatbox"><button class="btn attach" id="attach" title="Add photos or screenshots (you can also paste or drop them)">📎</button><input type="file" id="attachfile" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden><textarea id="chat" rows="1" placeholder="Message Claude (Enter sends, Shift+Enter for a new line, paste or drop images)">${esc(chatDraft)}</textarea><button class="btn primary" id="send">Send</button></div></div>
@@ -872,13 +909,22 @@ function bindJob() {
   w.ondrop = e => { e.preventDefault(); w.classList.remove("drop"); addChatImages(e.dataTransfer.files); };
   document.querySelectorAll("[data-unpend]").forEach(b => b.onclick = () => { chatImages.splice(+b.dataset.unpend, 1); render(); });
   document.querySelectorAll("[data-say]").forEach(b => b.onclick = () => sendChat(b.dataset.say));
+  document.querySelectorAll("[data-qact]").forEach(b => b.onclick = async () => {
+    const act = b.dataset.qact;
+    if (act === "stop" && !confirm("Stop this request and undo it?\n\nEverything Claude changed in the edit and in the AI-edit copy since it started goes back. Anything you changed by hand in the AI-edit copy in CapCut since then goes back too.")) return;
+    b.disabled = true;
+    try { await api(`/api/job/${encodeURIComponent(jobData.job.id)}/queue/${encodeURIComponent(b.dataset.q)}/${act}`, {}); } catch (e) { alert(e.message); }
+    jobLast = ""; loadJob(jobData.job.id);
+  });
   bindLearn();
   bindPost();
   document.querySelectorAll("[data-act]").forEach(b => b.onclick = async () => {
     const j = jobData.job;
     try {
-      if (["voiceover", "insert", "post", "facts", "posted"].includes(b.dataset.act)) await api(`/api/job/${encodeURIComponent(j.id)}/${b.dataset.act}`, {});
+      if (["voiceover", "insert", "post", "facts"].includes(b.dataset.act)) await api(`/api/job/${encodeURIComponent(j.id)}/${b.dataset.act}`, {});
+      if (b.dataset.act === "posted") await api(`/api/job/${encodeURIComponent(j.id)}/posted`, { undo: jobData.stages.post === "done" });
       if (b.dataset.act === "done") await api(`/api/job/${encodeURIComponent(j.id)}/done`, {});
+      if (b.dataset.act === "undo") await api(`/api/job/${encodeURIComponent(j.id)}/undo`, {});
       if (b.dataset.act === "learn") await api(`/api/job/${encodeURIComponent(j.id)}/learn/start`, {});
       if (b.dataset.act === "retouched") await api(`/api/project/${encodeURIComponent(j.project)}/retouched`, {});
     } catch (e) { alert(e.message); }

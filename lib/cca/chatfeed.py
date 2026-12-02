@@ -4,17 +4,23 @@
 A CapCut job's page shows what Claude is doing as it happens and has a chat box, so the user never has to switch to
 the Terminal. Everything goes through two append-only files in <edit>/job/:
 
-    feed.jsonl   {"at", "kind": "claude" | "tool" | "user", "text"}   what the page shows, oldest first
-    chat.jsonl   {"at", "text"}                                       what the user typed in the chat box
-    chat.read    how many chat.jsonl lines Claude has been given
+    feed.jsonl   {"at", "kind": "claude" | "tool" | "user", "text", "images"?}   what the page shows, oldest first
+    chat.jsonl   {"id", "at", "text", "show", "images"}   what the user typed in the chat box (text: Claude's copy)
+    queue.json   {id: state}   each message's place in the queue (below)
+    chat.read    the old counter: lines before it (no id, older app) count as done
+
+The chat is a queue: Claude takes ONE message at a time (runner.py), in order, and the next only when it has finished
+the one before. States: waiting, now (Send now: the user wants it in the task Claude is on), working, sent (given
+to the running task), done, failed, cancelled (never given to Claude), stopped (the user stopped it; undo.py puts
+the edit back).
 
 The hooks (hooks/hooks.json) fill and empty them, so the skill does nothing special:
 - PreToolUse: Claude's new text since the last call goes on the feed as a "claude" line, then the tool as a "tool" line
   (a Bash call's description, a skill's name, the file it reads or writes).
-- PostToolUse: chat messages not yet given to Claude come back as additionalContext, so a Claude deep in work reads
-  them at its next step.
-- Stop: Claude's last text goes on the feed. Unread chat blocks the stop (Claude answers it). A message typed after
-  Claude stopped starts the job's runner again (runner.py), which resumes the conversation with it.
+- PostToolUse: only Send now messages come back as additionalContext, so a Claude deep in work reads them at its
+  next step. Waiting ones wait their turn.
+- Stop: Claude's last text goes on the feed. A Send now message not yet given blocks the stop (Claude answers it).
+  The runner then gives Claude the next waiting message as a new turn.
 
 Only a session that works on a job (jobs.py: the job's "session") is mirrored; every other session passes through.
 
@@ -70,7 +76,7 @@ def read_feed(edit, n=300):
     return out
 
 
-def say_user(edit, text, images=None):
+def say_user(edit, text, images=None, now=False):
     """The page's chat box: for Claude, and on the feed. images: file names in <edit>/job/images/ the user pasted
     or attached; Claude gets their full paths to open with Read, the page shows them."""
     text, images = (text or "").strip()[:4000], list(images or [])
@@ -78,9 +84,13 @@ def say_user(edit, text, images=None):
         return False
     d = (Path(edit) / "job" / "images").as_posix()
     said = text + "".join(f"\n  [image the user attached: {d}/{n} (open it with Read)]" for n in images)
-    _append(Path(edit) / "job" / "chat.jsonl", {"at": round(time.time(), 2), "text": said.strip()})
+    mid = f"{int(time.time() * 1000):x}{os.urandom(2).hex()}"
+    _append(Path(edit) / "job" / "chat.jsonl", {"id": mid, "at": round(time.time(), 2), "text": said.strip(),
+                                                "show": text, "images": images})
+    if now:
+        set_state(edit, mid, "now")
     feed(edit, "user", text, images)
-    return True
+    return mid
 
 
 class _Lock:
@@ -109,29 +119,102 @@ class _Lock:
                 time.sleep(0.02)
 
 
-def unread(edit, take=True):
-    """Chat messages Claude has not been given yet; take=True marks them given."""
+OPEN = ("waiting", "now")
+
+
+def _rows(d):
+    """chat.jsonl with each row's id and state, oldest first. A row from an older app has no id: m<line>, and the
+    chat.read counter says whether Claude had it."""
+    try:
+        rows = [json.loads(x) for x in (d / "chat.jsonl").read_text(encoding="utf-8").splitlines() if x.strip()]
+    except (OSError, ValueError):
+        return []
+    try:
+        old = int((d / "chat.read").read_text(encoding="utf-8").strip() or 0)
+    except (OSError, ValueError):
+        old = 0
+    q = _qread(d)
+    for i, r in enumerate(rows):
+        legacy = "id" not in r
+        r["id"] = r.get("id") or f"m{i}"
+        r["state"] = q.get(r["id"]) or ("done" if legacy and i < old else "waiting")
+    return rows
+
+
+def _qread(d):
+    try:
+        return json.loads((d / "queue.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def _qset(d, changes):
+    q = _qread(d)
+    q.update(changes)
+    tmp = d / "queue.json.tmp"
+    tmp.write_text(json.dumps(q), encoding="utf-8")
+    os.replace(tmp, d / "queue.json")
+
+
+def set_state(edit, mid, state, only_from=None):
+    """One message's state; only_from: change it only when it is in one of these now. True when changed."""
     d = Path(edit) / "job"
-    if not take:   # a look only (the wait listener polls this every second): no lock
-        return _unread(d)
     with _Lock(d / "chat.lock"):
-        return _unread(d, take)
+        r = next((x for x in _rows(d) if x["id"] == mid), None)
+        if not r or (only_from and r["state"] not in only_from):
+            return False
+        _qset(d, {mid: state})
+        return True
 
 
-def _unread(d, take=False):
-    if True:
-        try:
-            rows = [json.loads(x) for x in (d / "chat.jsonl").read_text(encoding="utf-8").splitlines() if x.strip()]
-        except (OSError, ValueError):
-            return []
-        try:
-            n = int((d / "chat.read").read_text(encoding="utf-8").strip() or 0)
-        except (OSError, ValueError):
-            n = 0
-        new = [r["text"] for r in rows[n:]]
-        if new and take:
-            (d / "chat.read").write_text(str(len(rows)), encoding="utf-8")
-        return new
+def queue(edit, recent=4):
+    """For the page: every open or working message, then the last few finished ones, oldest first."""
+    rows = _rows(Path(edit) / "job")
+    gone = {r["id"] for r in [r for r in rows if r["state"] not in OPEN + ("working", "sent")][-recent:]}
+    return [{"id": r["id"], "at": r.get("at"), "text": r.get("show", r.get("text", "")), "images": r.get("images") or [],
+             "state": r["state"]} for r in rows if r["id"] in gone or r["state"] in OPEN + ("working", "sent")]
+
+
+def waiting(edit):
+    """Messages Claude has not been given yet (a look only)."""
+    return [r["text"] for r in _rows(Path(edit) / "job") if r["state"] in OPEN]
+
+
+def take_next(edit):
+    """The runner's next request: the oldest open message becomes "working". (id, text) or None."""
+    d = Path(edit) / "job"
+    with _Lock(d / "chat.lock"):
+        r = next((x for x in _rows(d) if x["state"] in OPEN), None)
+        if not r:
+            return None
+        _qset(d, {r["id"]: "working"})
+        return r["id"], r["text"]
+
+
+def take_now(edit):
+    """The hooks: Send now messages for the task Claude is on; they become "sent"."""
+    d = Path(edit) / "job"
+    with _Lock(d / "chat.lock"):
+        rows = [x for x in _rows(d) if x["state"] == "now"]
+        if rows:
+            _qset(d, {r["id"]: "sent" for r in rows})
+        return [r["text"] for r in rows]
+
+
+def finish(edit, mid, state="done"):
+    """The runner's request ended: it, and every Send now message given to it, gets the state. A Send now message
+    it never got waits its turn again."""
+    d = Path(edit) / "job"
+    with _Lock(d / "chat.lock"):
+        rows = _rows(d)
+        ch = {r["id"]: state for r in rows if r["id"] == mid or r["state"] == "sent"}
+        ch.update({r["id"]: "waiting" for r in rows if r["state"] == "now"})
+        _qset(d, ch)
+
+
+def working(edit):
+    """The id of the message Claude is on, or None."""
+    return next((r["id"] for r in _rows(Path(edit) / "job") if r["state"] == "working"), None)
 
 
 def chat_text(edit, msgs):
@@ -225,7 +308,7 @@ def pre(payload):
 def post(payload):
     """PostToolUse: the chat messages, for Claude's next step. Returns the hook's JSON or None."""
     edit = edit_of(payload)
-    msgs = unread(edit) if edit else []
+    msgs = take_now(edit) if edit else []
     if not msgs:
         return None
     return {"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": chat_text(edit, msgs)}}
@@ -237,7 +320,7 @@ def stop(payload):
     if not edit:
         return None
     sync_text(edit, payload.get("transcript_path"))
-    msgs = unread(edit)
+    msgs = take_now(edit)
     if msgs:
         return {"decision": "block", "reason": chat_text(edit, msgs)}
     return None
@@ -260,11 +343,24 @@ def demo():
     tmp = Path(tempfile.mkdtemp(prefix="chatfeed_demo_"))
     edit = tmp / "edits" / "take"
     (edit / "job").mkdir(parents=True)
-    assert say_user(edit, "make the hook shorter") and not say_user(edit, "  ")
-    assert unread(edit, take=False) == ["make the hook shorter"]
-    assert unread(edit) == ["make the hook shorter"] and unread(edit) == [], "given once"
-    say_user(edit, "and louder music")
-    assert unread(edit) == ["and louder music"]
+    a = say_user(edit, "make the hook shorter")
+    assert a and not say_user(edit, "  ")
+    b = say_user(edit, "and louder music")
+    c = say_user(edit, "skip the outro")
+    assert waiting(edit) == ["make the hook shorter", "and louder music", "skip the outro"]
+    assert take_next(edit) == (a, "make the hook shorter") and working(edit) == a, "one at a time, oldest first"
+    assert take_now(edit) == [], "waiting ones never reach the running task"
+    assert set_state(edit, c, "now", OPEN) and take_now(edit) == ["skip the outro"] and take_now(edit) == []
+    assert set_state(edit, b, "cancelled", OPEN) and not set_state(edit, a, "cancelled", OPEN), "only open ones"
+    finish(edit, a)
+    assert [(x["text"], x["state"]) for x in queue(edit)] == [("make the hook shorter", "done"),
+        ("and louder music", "cancelled"), ("skip the outro", "done")], queue(edit)
+    assert take_next(edit) is None and waiting(edit) == []
+    old = tmp / "old"   # an older app's chat: no ids, the counter says what Claude had
+    (old / "job").mkdir(parents=True)
+    (old / "job" / "chat.jsonl").write_text('{"at": 1, "text": "x"}\n{"at": 2, "text": "y"}\n', encoding="utf-8")
+    (old / "job" / "chat.read").write_text("1", encoding="utf-8")
+    assert waiting(old) == ["y"] and take_next(old) == ("m1", "y")
     tr = tmp / "t.jsonl"
     row = lambda u, t: json.dumps({"uuid": u, "message": {"role": "assistant", "content": [{"type": "text", "text": t}]}})
     tr.write_text("\n".join([row("a", "old"), row("b", "Cutting the take now.")]), encoding="utf-8")
@@ -287,6 +383,10 @@ def demo():
     j = jobs.create("Hook Test")
     assert edit_of({"session_id": j["session"]}) == j["edit"] and edit_of({"session_id": "other"}) is None
     say_user(j["edit"], "louder please")
+    assert stop({"session_id": j["session"]}) is None, "a waiting message is the runner's next turn"
+    say_user(j["edit"], "quieter music", now=True)
+    assert post({"session_id": j["session"]})["hookSpecificOutput"]["additionalContext"].count("quieter") == 1
+    say_user(j["edit"], "and the hook", now=True)
     assert stop({"session_id": j["session"]})["decision"] == "block"
     assert stop({"session_id": j["session"]}) is None, "answered once"
     pre({"session_id": j["session"], "tool_name": "Bash", "tool_input": {"description": "Cutting the take"}})

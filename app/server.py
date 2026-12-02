@@ -18,6 +18,7 @@ API (JSON): GET /api/overview, /api/project/<name>, /api/job/<id>, /api/settings
 POST /api/jobs (Edit in CapCut), /api/job/<id>/chat, /api/job/<id>/done, /api/job/<id>/learn[/start], /api/project/<name>/retouched,
 /api/job/<id>/voiceover (write the script), /api/job/<id>/insert (put the takes on the timeline),
 /api/creator {"handle", "base", "paths"?, "folder"?, "links"?} (New recipe from @creator),
+/api/job/<id>/queue/<msg>/(cancel|now|stop), /api/job/<id>/undo,
 /api/job/<id>/post {"card"?} (all cards, or Write again on one), /api/job/<id>/facts, /api/job/<id>/posted,
 /api/settings, /api/new (New from clips: make the CapCut project, then the edit job), /api/upload?project=&file=
 (one dropped file, the raw bytes, saved into the clips folder); GET /api/capcut-open, GET /api/motion?text= (the animation styles before there is a project).
@@ -52,6 +53,7 @@ import recipes  # noqa: E402
 import jobs  # noqa: E402
 import runner  # noqa: E402
 import tasks  # noqa: E402
+import undo  # noqa: E402
 import post  # noqa: E402
 
 VERSION = "0.1.0"
@@ -371,7 +373,50 @@ def job_view(job_id):
     return {"job": j, "feed": feed, "script": smap, "running": runner.alive(j),
             "ai_edit": g["copies"][0].name if g.get("copies") else None,
             "stages": {**{s: "todo" for s in STAGES}, **(state(j["project"]).get("stages") or {})},
-            "learn": learn_view(j), "motion": motion_view(j), "voiceover": voiceover_view(j), "post": post_view(j)}
+            "learn": learn_view(j), "motion": motion_view(j), "voiceover": voiceover_view(j), "post": post_view(j),
+            "queue": chatfeed.queue(j["edit"]), "undo_pending": undo.pending(j["edit"]),
+            "stopping": (chatfeed.working(j["edit"]) or "") if runner.stop_asked(j, chatfeed.working(j["edit"])) else ""}
+
+
+def queue_act(job_id, mid, act):
+    """The page's queue buttons. cancel: a waiting message never reaches Claude. now: it goes into the task Claude
+    is on. stop: the request Claude is on ends and is undone (the runner does it; with no runner, it is done here)."""
+    j = jobs.get(job_id)
+    ed = j["edit"]
+    if act == "cancel":
+        if not chatfeed.set_state(ed, mid, "cancelled", chatfeed.OPEN):
+            raise ValueError("Claude already has that message")
+        chatfeed.feed(ed, "tool", "Cancelled a message before Claude saw it")
+    elif act == "now":
+        if not chatfeed.set_state(ed, mid, "now", ("waiting",)):
+            raise ValueError("That message is not waiting")
+        if os.environ.get("CCA_NO_RUNNER") != "1":
+            runner.spawn(job_id)
+    elif act == "stop":
+        if chatfeed.working(ed) != mid:
+            raise ValueError("Claude is not on that message")
+        runner.stop_path(j).write_text(json.dumps({"id": mid, "at": time.time()}), encoding="utf-8")
+        if not runner.alive(j):   # nothing to end: undo here
+            runner.stopped(job_id, mid)
+    return job_view(job_id)
+
+
+def undo_now(job_id):
+    """Undo now: the stopped request's undo that waited for CapCut to close. Then the queue carries on."""
+    j = jobs.get(job_id)
+    r = undo.restore(j["edit"])
+    if r.get("capcut_open"):
+        raise ValueError("CapCut is still open. Close it fully, then click Undo now")
+    chatfeed.feed(j["edit"], "claude", runner.undone_text(r))
+    if jobs.get(job_id)["state"] == "waiting":   # it waited for CapCut to close: back to where the job was
+        j = jobs.get(job_id)
+        if j.get("done_once"):
+            jobs.done(job_id)
+        else:
+            jobs.wait(job_id, "Reply to Claude")
+    if chatfeed.waiting(j["edit"]) and os.environ.get("CCA_NO_RUNNER") != "1":
+        runner.spawn(job_id)
+    return job_view(job_id)
 
 
 def voiceover_view(j):
@@ -434,16 +479,19 @@ def facts_start(job_id):
     return tasks.spawn(job_id, "facts")
 
 
-def posted(job_id):
-    """Mark as posted: the bar's last stage is done, and the cards become the user's voice for the next post."""
+def posted(job_id, undo=False):
+    """Mark as posted: the bar's last stage is done, with or without captions written here. When there are cards,
+    they are stamped too and become the user's voice for the next post. undo: not posted after all."""
     j = jobs.get(job_id)
     p = Path(j["edit"]) / "post" / "cards.json"
     c = post.load(p, {}) or {}
-    if not c:
-        raise ValueError("Write the post cards first")
-    c["posted"] = round(time.time(), 2)
-    post.save(p, c)
-    jobs.set_project(j["project"], stages={"post": "done"}, needs_you=None)
+    if c:
+        if undo:
+            c.pop("posted", None)
+        else:
+            c["posted"] = round(time.time(), 2)
+        post.save(p, c)
+    jobs.set_project(j["project"], stages={"post": ("doing" if c else "todo") if undo else "done"}, needs_you=None)
     return post_view(j)
 
 
@@ -540,9 +588,12 @@ def save_chat_images(j, images):
 
 
 def chat(job_id, text, images=()):
+    """A chat message joins the queue. Claude idle: it starts on it now. Claude busy: it waits its turn."""
     j = jobs.get(job_id)
     if not chatfeed.say_user(j["edit"], text, save_chat_images(j, list(images or []))):
         raise ValueError("Type a message first")
+    if runner.alive(j) or undo.pending(j["edit"]):
+        return jobs.get(job_id)
     jobs.reopen(job_id)
     if os.environ.get("CCA_NO_RUNNER") != "1":
         runner.spawn(job_id)
@@ -744,6 +795,11 @@ class Handler(BaseHTTPRequestHandler):
             if m:
                 return self.js(chat(m.group(1), body.get("text", ""), body.get("images")) if m.group(2) == "chat"
                                else jobs.mark_done(m.group(1)))
+            m = re.match(r"^/api/job/([^/]+)/queue/([\w-]+)/(cancel|now|stop)$", path)
+            if m:
+                return self.js(queue_act(*m.groups()))
+            if re.match(r"^/api/job/[^/]+/undo$", path):
+                return self.js(undo_now(path.split("/")[3]))
             m = re.match(r"^/api/job/([^/]+)/learn(/start)?$", path)
             if m:
                 return self.js(learn_start(m.group(1)) if m.group(2) else learn_decide(m.group(1), body))
@@ -752,7 +808,7 @@ class Handler(BaseHTTPRequestHandler):
                 jid, act = m.groups()
                 return self.js({"voiceover": lambda: voiceover_start(jid), "insert": lambda: insert_start(jid),
                                 "post": lambda: post_start(jid, body), "facts": lambda: facts_start(jid),
-                                "posted": lambda: posted(jid)}[act]())
+                                "posted": lambda: posted(jid, bool(body.get("undo")))}[act]())
             m = re.match(r"^/api/project/(.+)/retouched$", path)
             if m:
                 return self.js(retouched(m.group(1)))
@@ -870,11 +926,10 @@ def demo():
             raise AssertionError("insert with no script")
         except ValueError:
             pass
-        try:
-            posted(jt["id"])
-            raise AssertionError("posted with no cards")
-        except ValueError:
-            pass
+        posted(jt["id"])   # posted with no captions written here
+        assert state("Talk")["stages"]["post"] == "done"
+        posted(jt["id"], undo=True)
+        assert state("Talk")["stages"]["post"] == "todo"
         assert post_start(jt["id"], {})["state"] == "running" and job_view(jt["id"])["post"]["busy"]
         assert state("Talk")["stages"]["post"] == "doing"
         try:
@@ -886,6 +941,41 @@ def demo():
         post.merge_cards(jt["edit"], {"tiktok": "Una #talk"})
         pv = posted(jt["id"])
         assert pv["cards"]["posted"] and state("Talk")["stages"]["post"] == "done" and not pv["busy"]
+        pv = posted(jt["id"], undo=True)
+        assert "posted" not in pv["cards"] and state("Talk")["stages"]["post"] == "doing"
+        # The queue: Cancel a waiting message; Stop the one Claude is on (no runner here: undone right away)
+        ed = Path(jt["edit"])
+        while (n := chatfeed.take_next(ed)):   # the demo's earlier messages: done
+            chatfeed.finish(ed, n[0])
+        m1, m2 = chatfeed.say_user(ed, "ten pop-ups"), chatfeed.say_user(ed, "then louder")
+        v = queue_act(jt["id"], m2, "cancel")
+        assert {x["id"]: x["state"] for x in v["queue"]}[m2] == "cancelled"
+        try:
+            queue_act(jt["id"], m2, "cancel")
+            raise AssertionError("cancelled twice")
+        except ValueError:
+            pass
+        assert chatfeed.take_next(ed)[0] == m1
+        (ed / "capcut.json").write_text('{"pops": 1}', encoding="utf-8")
+        undo.snapshot(ed, m1, "ten pop-ups")
+        (ed / "capcut.json").write_text('{"pops": 10}', encoding="utf-8")
+        v = queue_act(jt["id"], m1, "stop")
+        assert {x["id"]: x["state"] for x in v["queue"]}[m1] == "stopped" and not v["undo_pending"]
+        assert (ed / "capcut.json").read_text() == '{"pops": 1}', "undone"
+        assert "Stopped and undone" in v["feed"][-1]["text"]
+        (ed / "job" / runner.NOTE).unlink()
+        m3 = chatfeed.say_user(ed, "twenty pop-ups")   # CapCut open at Stop: the undo waits for Undo now
+        assert chatfeed.take_next(ed)[0] == m3
+        undo.snapshot(ed, m3, "twenty pop-ups")
+        (ed / "capcut.json").write_text('{"pops": 20}', encoding="utf-8")
+        runner.stopped(jt["id"], m3, capcut_open=True)
+        v = job_view(jt["id"])
+        assert v["undo_pending"] and v["job"]["needs"].startswith("Close CapCut") and (ed / "capcut.json").read_text() == '{"pops": 20}'
+        chatfeed.say_user(ed, "meanwhile this waits")
+        assert chat(jt["id"], "and this") and chatfeed.working(ed) is None, "nothing starts before the undo"
+        v = undo_now(jt["id"])
+        assert not v["undo_pending"] and (ed / "capcut.json").read_text() == '{"pops": 1}' and v["job"]["state"] == "done"
+        (ed / "job" / runner.NOTE).unlink()
         save_settings({"broll_folder": str(t)})
         assert project_info("Talk")["settings"]["broll_folder"] == str(t) and project_info("Talk")["script"]
         # New from clips: two dropped files land in the clips folder, then a CapCut project and its edit job

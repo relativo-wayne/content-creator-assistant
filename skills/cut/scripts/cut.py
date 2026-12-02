@@ -19,10 +19,17 @@ Claude writes spans.json from it, by word number (or quoting, when that is easie
 "remove" ranges are inclusive word numbers. "hook" (optional) plays first: those words move to the start of the
 cut. A quoted phrase said more than once needs "after" (seconds) to say which one: the first match is never guessed.
 
+prep also checks Whisper against the audio, because a retake can vanish from the transcript: a word timed across
+a pause (more than 0.8 s with a pause inside it) is heard again on its own window (transcribe.py relisten), and
+speech between two words that no word covers becomes a "[?]" word. Both are listed first in candidates.md under
+"Heard again"; a "[?]" is usually a false start, sometimes a breath.
+
 build keeps every other word, back to back, with a little air around each word (PRE before, POST after) that never
 reaches into a removed word. Pauses inside what is kept are measured from the audio (ffmpeg silencedetect at the
 noise floor, -35 dB by default: a room hum hides pauses from a higher floor) and any silence over --max-pause is
-tightened to it. Every edge snaps to the 30 fps frame grid.
+tightened to it. A piece ends where the sound dies (up to 0.5 s past the word's timed end, never into the next
+word), so a soft last syllable is not clipped; before a cut-out retake it keeps the pause up to where the cut
+speech really starts (--max-pause of quiet at most), because Whisper drags a false start's onset back over that pause. "[?]" words keep their sound but leave words.json. Every edge snaps to the 30 fps frame grid.
 """
 import difflib
 import json
@@ -34,6 +41,12 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 FPS = 30
 PRE, POST = 0.06, 0.10        # air kept before a word's onset and after its tail at a cut
+TAIL_MAX = 0.5                # a cut may run this far past a word's timed end to reach where the sound dies
+CUT_AIR = 0.6                 # before a cut-out retake, the pause after the last kept word is kept up to this long
+TAIL_DB = 10                  # ... measured this many dB under the floor (a soft "s" or breathy end is quiet)
+STRETCH = 0.8                 # a word longer than this with a pause inside it hides more speech than its text
+UNHEARD_SPAN = 1.0            # speech with no words over this long is heard again, shorter is a "[?]"
+UNHEARD = "[?]"               # speech Whisper gave no words, kept as a word so it has a number and can be cut
 PHRASE_GAP = 0.45             # a pause this long starts a new transcript line
 REPEAT_WINDOW = 40.0          # words said again within this many seconds: a restart or a retake
 HARD_FILLERS = {"um", "umm", "uh", "uhh", "uhm", "eh", "ehh", "hmm", "hm", "mm", "ah", "ahh", "erm"}
@@ -144,6 +157,17 @@ def match_line(line, words, toks=None):
 
 def candidates(words, edit):
     lines = ["# Places to look (each is a place to look, not a decision)", ""]
+    again = [i for i, w in enumerate(words) if w.get("heard")]
+    if again:
+        lines += ["## Heard again (speech the first transcript squeezed into one word or skipped: retakes hide here)", ""]
+        for r in runs(again):
+            a, b = r[0], r[-1]
+            before = " ".join(w["text"] for w in words[max(0, a - 3):a])
+            after = " ".join(w["text"] for w in words[b + 1:b + 4])
+            lines.append(f"- [{a}-{b}] {words[a]['start']:.2f}-{words[b]['end']:.2f}s \"...{before} | "
+                         f"{' '.join(w['text'] for w in words[a:b + 1])} | {after}...\"")
+        lines += ["", f"{UNHEARD} is speech with no words: usually a false start (cut it), sometimes a breath. Words "
+                  "said twice around here are a retake: keep the last.", ""]
     rep = repeats(words)
     if rep:
         lines += ["## Said again (a restart or a retake: usually the LAST take is the keeper)", ""]
@@ -201,11 +225,115 @@ def prep(edit, take, lang=None):
     r = subprocess.run(args)
     if r.returncode:
         return r.returncode
-    words = words_of(ed)
+    words = hear(ed, take, words_of(ed), lang)
     (ed / "transcript.txt").write_text(transcript_text(words), encoding="utf-8")
     (ed / "candidates.md").write_text(candidates(words, ed), encoding="utf-8")
-    print(f"{len(words)} words, {words[-1]['end'] if words else 0:.1f}s -> transcript.txt, candidates.md")
+    n = sum(1 for w in words if w.get("heard"))
+    print(f"{len(words)} words, {words[-1]['end'] if words else 0:.1f}s -> transcript.txt, candidates.md" +
+          (f" ({n} heard again: read that section first)" if n else ""))
     return 0
+
+
+# ---------------------------------------------------------------- hear: what Whisper squeezed or skipped
+
+def bursts(sil, a, b, least=0.2):
+    """[(start, end)] speech inside [a, b]: the stretches between silences, each at least `least` long."""
+    out, cur = [], a
+    for s0, s1 in sil:
+        if s1 <= cur or s0 >= b:
+            continue
+        if s0 - cur >= least:
+            out.append((cur, s0))
+        cur = max(cur, s1)
+    if b - cur >= least:
+        out.append((cur, b))
+    return out
+
+
+def suspects(words, sil, dur):
+    """[(kind, i, j, a, b)] where the words and the sound disagree; words[i:j] are replaced. "hear": hear a-b again,
+    for a word over STRETCH s with a pause of 0.15 s or more inside it (j = i + 1) or a stretch of UNHEARD_SPAN s or
+    more that no word covers (j = i: Whisper skipped it, often the opening); two of those with at most 3 words
+    and 3 s between them are heard as one, those words with them (the words around a skip are often misplaced).
+    "gap": a shorter burst no word covers, one "[?]". A short burst running straight into the next word is that
+    word's first syllable, one straight out of the last word that word's tail: both are left alone."""
+    out = []
+    for i in range(len(words) + 1):
+        lo = words[i - 1]["end"] + 0.05 if i else 0.0
+        hi = words[i]["start"] - 0.05 if i < len(words) else dur
+        bs = [(a, b) for a, b in bursts(sil, lo, hi)
+              if not (b - a < 0.5 and ((b >= hi - 0.01 and i < len(words)) or (a <= lo + 0.01 and i)))]
+        if bs and bs[-1][1] - bs[0][0] >= UNHEARD_SPAN:
+            out.append(["hear", i, i, round(bs[0][0], 3), round(bs[-1][1], 3)])
+        else:
+            out += [["gap", i, i, round(a, 3), round(b, 3)] for a, b in bs if i and i < len(words)]
+        if i < len(words):
+            w = words[i]
+            if w["end"] - w["start"] > STRETCH and any(min(s1, w["end"]) - max(s0, w["start"]) >= 0.15 for s0, s1 in sil):
+                out.append(["hear", i, i + 1, w["start"], w["end"]])
+    merged = []
+    for x in out:
+        prev = next((m for m in reversed(merged) if m[0] == "hear"), None)
+        if x[0] == "hear" and prev and x[1] - prev[2] <= 3 and x[3] - prev[4] <= 3.0:
+            prev[2], prev[4] = x[2], x[4]
+            merged = [m for m in merged if m is prev or not (m[0] == "gap" and prev[1] <= m[1] <= prev[2])]
+        else:
+            merged.append(x)
+    return [tuple(m) for m in merged]
+
+
+def splice(words, sus, heard, sil):
+    """The words with each suspect replaced: a window by what relisten heard in it; a burst it missed keeps the
+    old word that ends in it, any other burst is a "[?]" word; a gap is a "[?]"."""
+    out = list(words)
+    for kind, i, j, a, b in sorted(sus, key=lambda x: (x[1], x[2]), reverse=True):
+        if kind == "gap":
+            out[i:j] = [{"text": UNHEARD, "start": a, "end": b, "type": "word", "heard": "gap"}]
+            continue
+        new = [dict(w, heard="again") for w in heard.get(f"{a}-{b}", [])]
+        if not new and j - i > 1:   # nothing heard over several words: keep them as they were
+            new = [dict(w, heard="again") for w in words[i:j]]
+        left = [(x, y) for x, y in bursts(sil, a, b) if not any(min(y, w["end"]) - max(x, w["start"]) > 0.1 for w in new)]
+        for o in words[i:j]:   # a burst the new hearing missed keeps the old word that ENDS in it: Whisper times a
+            # stretched word's end right and drags its start back over the false start before it
+            got = [(x, y) for x, y in left if x - 0.05 <= o["end"] <= y + 0.15]
+            if got:
+                x, y = got[-1]
+                left.remove((x, y))
+                new.append(dict(o, start=round(x, 3), end=round(y, 3), heard="again"))
+        new += [{"text": UNHEARD, "start": round(x, 3), "end": round(y, 3), "type": "word", "heard": "gap"} for x, y in left]
+        out[i:j] = sorted(new, key=lambda w: w["start"])
+    return out
+
+
+def hear(edit, take, words, lang=None, listen=None):
+    """words.raw.json checked against the audio (see the top). Returns the words, saved again when changed.
+    listen(windows) -> {"a-b": words} stands in for transcribe.py relisten (the demo)."""
+    ed = Path(edit)
+    sil, dur = silences(take, -35, 0.12), duration(take)
+    changed = False
+    for rnd in range(3):   # a word heard again can come back stretched: a smaller round, then a split by sound
+        sus = suspects(words, sil, dur)
+        if not sus:
+            break
+        wins = [(a, b) for k, _, _, a, b in sus if k == "hear"] if rnd < 2 else []
+        heard = {}
+        if wins and listen:
+            heard = listen(wins)
+        elif wins:
+            if not lang:
+                lang = load(ed / "words.raw.meta.json", {}).get("language")
+            out = ed / "relisten.json"
+            args = [sys.executable, str(HERE / "transcribe.py"), "relisten", str(take), str(out)]
+            args += (["--lang", lang] if lang else []) + [f"{a}-{b}" for a, b in wins]
+            if subprocess.run(args).returncode == 0:
+                heard = load(out, {})
+            else:
+                print("relisten failed: each stretched word keeps its text on its longest burst, the rest is [?]")
+        words, changed = splice(words, sus, heard, sil), True
+    if changed:
+        save(ed / "words.raw.json", words)
+    return words
 
 
 # ---------------------------------------------------------------- build
@@ -281,14 +409,30 @@ def runs(idx):
     return out
 
 
-def ranges_for(run, words, sil, max_pause, dur):
+def ranges_for(run, words, sil, max_pause, dur, quiet=None):
     """Source ranges for one run of kept words: air around the edges that never reaches a removed word, and every
     silence over max_pause inside it tightened to max_pause."""
     a, b = run[0], run[-1]
     lo = words[a - 1]["end"] if a > 0 else 0.0
     hi = words[b + 1]["start"] if b + 1 < len(words) else dur
     start = max(lo, words[a]["start"] - PRE, 0.0)
-    end = min(hi, words[b]["end"] + POST, dur)
+    end = words[b]["end"] + POST
+    for q0, q1 in quiet or ():   # Whisper times a word's end early: run on to where the sound dies (TAIL_DB under the floor)
+        if q1 > words[b]["end"]:
+            end = max(end, min(q0 + 0.04, words[b]["end"] + TAIL_MAX))
+            break
+    else:                  # no quiet after it at all: the sound runs on (capped by the next word and the take's end)
+        if quiet is not None:
+            end = max(end, words[b]["end"] + TAIL_MAX)
+    if b + 1 < len(words):   # the next word is cut: Whisper drags a false start's onset back over the pause, so
+        # keep the whole pause up to where the cut speech really begins (the user lengthened every such clip by hand)
+        for s0, s1 in sil:
+            if s0 >= words[b]["end"] - 0.05:
+                if s0 < words[b]["end"] + TAIL_MAX:
+                    hi = max(hi, min(s1 - 0.08, s0 + max_pause, words[b]["end"] + CUT_AIR))
+                    end = max(end, hi)
+                break
+    end = min(hi, end, dur)
     out, cur = [], start
     for s0, s1 in sil:
         s0, s1 = max(s0, start), min(s1, end)
@@ -326,11 +470,12 @@ def build(edit, take, max_pause=0.3, floor=-35):
     gone, hook = resolve(spans, words)
     dur = duration(take)
     sil = silences(take, floor)
+    quiet = silences(take, floor - TAIL_DB)
     order = [hook] if hook else []
     order += runs([i for i in range(len(words)) if i not in gone and i not in set(hook)])
     src = []
     for r in order:
-        src += [(r, x) for x in snap(ranges_for(r, words, sil, max_pause, dur))]
+        src += [(r, x) for x in snap(ranges_for(r, words, sil, max_pause, dur, quiet))]
     keeps, placed, pos = [], {}, 0.0
     for r, (a, b) in src:
         keeps.append({"start": a, "end": b})
@@ -343,7 +488,7 @@ def build(edit, take, max_pause=0.3, floor=-35):
         pos += b - a
     cut_words = sorted((x for _, x in placed.values()), key=lambda x: x["start"])
     save(ed / "decisions.json", keeps)
-    save(ed / "words.json", cut_words)
+    save(ed / "words.json", [w for w in cut_words if w["text"] != UNHEARD])   # captions and cues: real words only
     # the paper edit: the cut as text on its own clock, then what went and why
     lines = [f"# Paper edit: {dur:.1f}s -> {pos:.1f}s ({len(keeps)} pieces)", ""]
     if hook:
@@ -440,7 +585,7 @@ def demo():
         assert [w["text"] for w in cw] == ["Pangalawa,", "follow", "me.", "Una,", "ito", "ay", "ang", "tama."], cw
         assert keeps[0]["start"] >= 7.9 - 1e-6, "the hook never reaches into the removed um"
         total = sum(k["end"] - k["start"] for k in keeps)
-        assert total < 5.0, f"the 1 s quiet after tama. tightened ({total:.2f}s)"
+        assert total < 5.1, f"the 1 s quiet after tama. (before the cut um) kept to --max-pause ({total:.2f}s)"
         for k in keeps:
             assert abs(k["start"] * FPS - round(k["start"] * FPS)) < 1e-3, "frame grid"
         save(ed / "capcut.json", {"popups": [{"word": "Una,", "text": "ONE"}], "broll": [{"start": 0.1, "end": 1.0}]})
@@ -453,6 +598,30 @@ def demo():
             raise AssertionError("a phrase said twice was guessed")
         except SystemExit as e:
             assert "said 2 times" in str(e)
+    # hear: a word stretched over a false start, speech no word covers, a skipped opening; all on a made-up sound
+    W2 = [{"text": t, "start": x, "end": y, "type": "word"} for t, x, y in
+          [("managers", 3.0, 3.5), ("48.4", 3.5, 5.3), ("yung", 5.3, 5.5), ("condition.", 5.6, 6.0),
+           ("Bumaba", 7.0, 7.4), ("pa.", 7.4, 7.6)]]
+    sil = [(0.0, 0.2), (2.2, 3.0), (3.55, 3.6), (3.85, 4.6), (6.1, 6.4), (6.7, 7.0), (7.7, 9.0)]
+    #  speech: 0.2-2.2 (no words: a skipped opening), 3.6-3.85 "for-", 4.6-5.3 "48.4", 6.4-6.7 "Bum-"
+    sus = suspects(W2, sil, 9.0)
+    assert sus == [("hear", 0, 2, 0.2, 5.3), ("gap", 4, 4, 6.4, 6.7)], sus   # the skip and the stretch heard as one
+    heard = {"0.2-5.3": [{"text": t, "start": x, "end": y, "type": "word"}
+                         for t, x, y in [("Humihina", 0.3, 2.1), ("managers", 3.0, 3.5)]]}   # 48.4 not heard again
+    got = splice(W2, sus, heard, sil)
+    txt = [w["text"] for w in got]
+    assert txt == ["Humihina", "managers", UNHEARD, "48.4", "yung", "condition.", UNHEARD, "Bumaba", "pa."], txt
+    assert got[3]["start"] == 4.6, "a missed word lands on the burst it ends in, the false start is a [?]"
+    assert all(w.get("heard") for w in got[:4] + got[6:7]) and not got[4].get("heard")
+    assert suspects(got, sil, 9.0) == [], "nothing left to hear"
+    # a short burst straight into the next word is that word's first syllable, not a [?]
+    assert suspects([W2[3], dict(W2[4], start=6.7)], [(0.0, 5.6), (6.1, 6.4), (7.7, 9.0)], 9.0) == []
+    # the tail: a piece runs on to where the sound dies, never into the next word
+    w3 = [{"text": "contents.", "start": 1.0, "end": 1.6}, {"text": "next", "start": 3.0, "end": 3.4}]
+    assert abs(ranges_for([0], w3, [], 0.3, 5.0, [(1.9, 2.5)])[-1][1] - 1.94) < 1e-6
+    assert abs(ranges_for([0], w3, [], 0.3, 5.0, [])[-1][1] - 2.1) < 1e-6, "no quiet: TAIL_MAX on"
+    assert abs(ranges_for([0], w3[:1], [], 0.3, 1.8, [])[-1][1] - 1.8) < 1e-6, "never past the take"
+    assert abs(ranges_for([0], w3, [], 0.3, 5.0)[-1][1] - 1.7) < 1e-6, "no tail data: POST as before"
     print("cut demo ok")
     return 0
 

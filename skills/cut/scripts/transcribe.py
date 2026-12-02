@@ -12,6 +12,10 @@
                                  Russian or Korean). The language is checked first (a second a clip), so a clip
                                  that is only noise is never transcribed and gets no files. Clips with no sound
                                  are left out.
+    py transcribe.py relisten <media> <out.json> <a-b>... [--lang tl]
+                                 each window (seconds) of the media transcribed on its own, the model loaded once:
+                                 {"a-b": [words in the media's seconds]}. cut.py prep uses it where the whole-take
+                                 pass squeezed a retake into one long word (Whisper hears a short window afresh)
     py transcribe.py setup       make the app's own Python for this (venv in the data folder), install faster-whisper
                                  and the model (about 500 MB), saying so first
     py transcribe.py doctor      is it ready?
@@ -144,8 +148,11 @@ def transcribe(media, out, lang=None, script=None):
     hint = hint_from(script) if script else ""
     key = cache_key(media, lang, hint)
     cache = home() / "cache" / "transcripts" / f"{key}.json"
+    meta = Path(out).with_name(Path(out).stem + ".meta.json")   # the language heard, for relisten
     if cache.exists():
         shutil.copyfile(cache, out)
+        if cache.with_suffix(".meta.json").exists():
+            shutil.copyfile(cache.with_suffix(".meta.json"), meta)
         print(f"{out} (cached)")
         return 0
     if not has_whisper():
@@ -167,7 +174,42 @@ def transcribe(media, out, lang=None, script=None):
     cache.parent.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(out, cache)
     cache.with_suffix(".meta.json").write_text(json.dumps(LAST), encoding="utf-8")
+    meta.write_text(json.dumps(LAST), encoding="utf-8")
     print(f"{out}: {len(words)} words, {words[-1]['end'] if words else 0:.1f}s")
+    return 0
+
+
+def relisten(media, out, windows, lang=None):
+    """Each (a, b) window of the media on its own: {"a-b": [words, in the media's seconds, inside the window]}."""
+    if not has_whisper():
+        if not venv_python().exists():
+            print("ERROR: transcription is not set up: run  py transcribe.py setup", file=sys.stderr)
+            return 4
+        args = [str(venv_python()), str(Path(__file__).resolve()), "relisten", str(media), str(out)]
+        args += (["--lang", lang] if lang else []) + [f"{a}-{b}" for a, b in windows]
+        return subprocess.run(args).returncode
+    if not (model_dir() / "model.bin").exists():
+        print(f"ERROR: no speech model in {model_dir()}: run  py transcribe.py setup", file=sys.stderr)
+        return 4
+    import numpy as np
+    model, res = load_model(), {}
+    with tempfile.TemporaryDirectory() as t:
+        raw = Path(t) / "a.pcm"
+        extract(media, raw)
+        audio = np.frombuffer(raw.read_bytes(), dtype=np.int16).astype(np.float32) / 32768.0
+    for a, b in windows:
+        lo = max(0.0, a - 0.1)
+        segs, _ = model.transcribe(audio[int(lo * 16000):int((b + 0.1) * 16000)], language=lang or None,
+                                   word_timestamps=True, vad_filter=False, condition_on_previous_text=False)
+        ws = []
+        for s in segs:
+            for w in s.words or []:
+                t, x, y = w.word.strip(), max(a, lo + w.start), min(b, lo + w.end)
+                if t and y - x >= 0.03:
+                    ws.append({"text": t, "start": round(x, 3), "end": round(y, 3), "type": "word"})
+        res[f"{a}-{b}"] = ws
+    Path(out).write_text(json.dumps(res, ensure_ascii=False, indent=0), encoding="utf-8")
+    print(f"{out}: {len(windows)} windows re-heard", file=sys.stderr)
     return 0
 
 
@@ -319,6 +361,9 @@ def main(argv):
     if argv[:1] == ["doctor"]:
         return doctor()
     lang = argv.pop(argv.index("--lang") + 1) if "--lang" in argv else None
+    if argv[:1] == ["relisten"] and len(argv) >= 4:
+        wins = [w for w in argv[3:] if w != "--lang"]
+        return relisten(argv[1], argv[2], [tuple(float(x) for x in w.split("-")) for w in wins], lang)
     if argv[:1] == ["batch"] and len(argv) >= 3:
         return batch(argv[1], [a for a in argv[2:] if a != "--lang"], lang)
     script = argv.pop(argv.index("--script") + 1) if "--script" in argv else None

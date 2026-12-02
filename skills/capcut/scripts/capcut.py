@@ -856,7 +856,20 @@ def write(name, edit_dir):
                     sc, sx, sy = 1.0, 0.0, 0.0
                 else:
                     sc, sx, sy = safe(mt.get("scale", 0.74), 0.0, mt.get("y", 0.5))
-                over.append(b.video(g["render"], 0, beat["start"], beat["start"] + beat["dur"], sc, sx, sy,
+                # beat.json's start is the cut's clock when the clip was built: a recut or a hand trim since moves
+                # its word, so the clip follows its first build word (as the pop-ups follow theirs)
+                bj = ed / "motion" / "beats.json"
+                cue = next((x for x in (load(bj).get("beats", []) if bj.exists() else [])
+                            if x.get("id") == c.parent.name), {})
+                start = beat["start"]
+                if cue.get("word") and words:
+                    try:
+                        off = (beat.get("words") or [{}])[0].get("t", 0.0)
+                        start = round(max(0.0, word_at(words, cue["word"], cue.get("nth", 1))["start"] - off), 3)
+                    except SystemExit:
+                        print(f"motion clip {c.parent.name}: its word '{cue['word']}' is gone from the cut, left at "
+                              f"{beat['start']:.2f}s")
+                over.append(b.video(g["render"], 0, start, start + beat["dur"], sc, sx, sy,
                                     volume=0.0, render_index=30 + i))
             else:
                 print(f"skipped motion clip {c.parent.name}: it did not pass its checks")

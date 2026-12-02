@@ -137,6 +137,12 @@ page, whether it goes to every video (the shared layer), to some recipes, or now
 you found, then `jobs.py wait <job> "Review what I learned"`. Outside the app, list the proposals
 (`recipes.py proposals edits/<name>`) and ask where each goes, then `recipes.py decide edits/<name> <n> all|<recipe ids>|skip`.
 
+The user's hand trims on the main track (a clip lengthened to finish a word) are theirs: before any rewrite, read
+the copy's main-track source ranges into `decisions.json` and place `words.json` on that clock, so `write` keeps
+them and every pop-up, b-roll item and motion clip follows its word (CapCut ripples the main track only, so after
+such a trim everything above it sits early until the copy is written again). Re-time `broll` items by their source
+second, not their old cut time.
+
 ## Every video in the project (no take)
 
 The footage is every video in the project's media panel (a trip, a day, an event), not one talking take. You decide the
@@ -199,7 +205,11 @@ to spell names and to show each line's takes.
 1. `python3 "$X" prep edits/<name> "<take>"` transcribes the take (local and free, cached: a second run is
    instant) and writes `transcript.txt` (phrases with their word numbers and seconds) and `candidates.md` (said
    again, fillers, talking to self, unfinished phrases, and each script line's takes with the keeper marked).
-   Read those two, never `words.raw.json`. A first run that says "not set up": `python3
+   Read those two, never `words.raw.json`. prep checks the transcript against the sound: speech Whisper skipped
+   (often the opening) or squeezed into one long word (where retakes hide) is heard again, and speech still with
+   no words is a `[?]` word. Read `candidates.md`'s "Heard again" section first: a `[?]` before a word or line
+   said again is a false start (cut it), and a phrase that turns up twice there is a retake (keep the last). A
+   `[?]` alone between sentences may be a breath: leave it. A first run that says "not set up": `python3
    "${CLAUDE_PLUGIN_ROOT}/skills/cut/scripts/transcribe.py" setup` (it says what it downloads), then prep again.
 2. Decide the cut and write `edits/<name>/spans.json`:
    `{"remove": [{"from": 12, "to": 20, "why": "retake"}], "hook": {"from": 140, "to": 152}}` (word numbers from

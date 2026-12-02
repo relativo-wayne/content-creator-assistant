@@ -445,7 +445,12 @@ function ago(sec) {
   if (d < 3600) return Math.floor(d / 60) + " min ago";
   if (d < 86400) return Math.floor(d / 3600) + " h ago";
   if (d < 86400 * 7) return Math.floor(d / 86400) + " d ago";
-  return new Date(sec * 1000).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+  if (d < 86400 * 30) return Math.floor(d / 86400 / 7) + " wk ago";
+  if (d < 86400 * 365) return Math.floor(d / 86400 / 30.4) + " mo ago";
+  return Math.floor(d / 86400 / 365) + " yr ago";
+}
+function fullDate(sec) {
+  return new Date(sec * 1000).toLocaleString(undefined, { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 }
 
 function stageLine(p) {
@@ -520,7 +525,7 @@ function card(p) {
         title="${p.set_aside ? "Bring it back into Home's counts" : "Won't finish it? Hide it from Home's counts (S)"}">${p.set_aside ? "Bring back" : "Set aside"}</button>`}<img loading="lazy" src="/thumb/${encodeURIComponent(p.name)}" alt="" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'none',textContent:'No preview'}))"></div>
     <div class="body">
       <div class="name" title="${esc(p.name)}">${esc(p.name)}</div>
-      <div class="meta" title="Changed ${ago(p.changed)}">${ago(p.changed)} · ${recipe ? esc(recipe.name) : "No recipe yet"}</div>
+      <div class="meta" title="Changed ${esc(fullDate(p.changed))}">${ago(p.changed)} · ${recipe ? esc(recipe.name) : "No recipe yet"}</div>
       <div class="pbar" style="grid-template-columns: repeat(${all.length}, 1fr)" title="${all.map(s => STAGE_NAMES[s] + ": " + (said[p.stages[s]] || p.stages[s])).join(" · ")}">${bar}</div>
       <div class="meta2"><div class="stage">${esc(stageLine(p))}</div></div>
     </div>
@@ -529,6 +534,7 @@ function card(p) {
 
 function projectsPage() {
   const ps = data.projects;
+  if (!["all", "needs"].includes(filter) && !ps.some(p => phase(p) === filter)) { filter = "all"; saveHome(); }   // its last project moved on
   // [id, label, count within the search, total]: an empty stage is no chip
   const chips = [["all", "All", chipCount("all"), 1], ["needs", "Needs you", chipCount("needs"), ps.filter(p => p.needs_you).length]]
     .concat(PHASES.map(([id, label]) => [id, label, chipCount(id), ps.filter(p => phase(p) === id).length]))
@@ -550,7 +556,7 @@ function projectsPage() {
   const opt = optional.length ? `<div class="optional"><span class="k">Optional</span>${optional.map(p =>
       `<a href="#job/${encodeURIComponent(p.job.id)}">${plural(p.learn_open, "change")} to place in Learn · ${esc(p.name)}</a>`).join("")}</div>` : "";
   const needsSec = needs || opt ? `<h2>Needs you</h2>${needs || `<div class="empty">Nothing is blocked on you.</div>`}${opt}` : "";
-  return `<button class="btn small skip" data-skipgrid>Skip to the projects</button>${live}
+  return `<h1 class="sr-only">Home: your CapCut projects</h1><button class="btn small skip" data-skipgrid>Skip to the projects</button>${live}
     <div class="actions">
       <button class="action" data-newclips><span class="ico">+</span><span><div class="title">New from clips</div><div class="sub">Drop videos and photos, pick a recipe. The app makes the CapCut project and edits it.</div></span></button>
       <button class="action" data-pickproject><span class="ico">✎</span><span><div class="title">Edit a CapCut project</div><div class="sub">Pick a project already in CapCut, even one with only the media imported.</div></span></button>
@@ -793,9 +799,9 @@ function bindPanel() {
 
 function openPick() { noteOpener(); panel = null; newp = null; rdet = null; pick = { q: "" }; drawPick(); render(); drawerFocus(pick, "#pq"); }
 function closePick() { pick = null; $("#drawer").innerHTML = ""; render(); backToOpener(); }
-function pickRows() {
+function pickRows() {   // projects Claude can start an edit on: the original is there, a file is left, not set aside
   const q = pick.q.trim().toLowerCase();
-  return data.projects.filter(p => !p.original_missing && (!q || p.name.toLowerCase().includes(q)));
+  return data.projects.filter(p => !p.original_missing && !p.set_aside && !(p.offline && !p.usable) && (!q || p.name.toLowerCase().includes(q)));
 }
 function drawPick() {
   const el = $("#drawer");
@@ -805,11 +811,12 @@ function drawPick() {
     <button class="x" data-pclose aria-label="Close">×</button>
     <h2 tabindex="-1">Edit a CapCut project</h2>
     <p class="hint">Pick the project. Claude edits a copy of it ("&lt;project&gt; - AI edit"), so your project stays as it is. A project with only the media imported is fine: Claude starts from the media.</p>
-    <div class="sec"><input id="pq" style="width:100%;border:1px solid var(--line);border-radius:8px;padding:6px 10px" placeholder="Search your projects" value="${esc(pick.q)}"></div>
-    <div class="picklist">${rows.map(p => `<button class="pickrow" data-pick="${esc(p.name)}">
+    <div class="sec"><input id="pq" type="search" aria-label="Search your projects" style="width:100%;border:1px solid var(--line);border-radius:8px;padding:6px 10px" placeholder="Search your projects" value="${esc(pick.q)}"></div>
+    ${[["Not edited yet", rows.filter(p => !p.edited)], ["Edited before: a new copy", rows.filter(p => p.edited)]].filter(([, r]) => r.length).map(([head, r]) =>
+      `<div class="sec"><div class="k">${head} (${r.length})</div><div class="picklist">${r.map(p => `<button class="pickrow" data-pick="${esc(p.name)}">
         <img loading="lazy" src="/thumb/${encodeURIComponent(p.name)}" alt="" onerror="this.style.visibility='hidden'">
-        <span><b>${esc(p.name)}</b><span class="hint">${p.bare ? "Original: media only" : "Original has a timeline"} · ${p.media} media${p.ai_edit ? " · AI edit exists" : ""} · changed ${ago(p.changed)}</span></span>
-      </button>`).join("") || `<p class="empty">No project matches.</p>`}</div>
+        <span><b>${esc(p.name)}</b><span class="hint">${p.bare ? "Original: media only" : "Original has a timeline"} · ${p.media} media · changed ${ago(p.changed)}</span></span>
+      </button>`).join("")}</div></div>`).join("") || `<p class="empty">${pick.q.trim() ? "No project matches." : "No project to start an edit on: set-aside projects and ones whose files are all offline are left out."}</p>`}
   </div>`;
   el.querySelector("[data-pclose]").onclick = closePick;
   const q = $("#pq");
@@ -861,14 +868,14 @@ function drawNew() {
     <button class="x" data-nclose aria-label="Close">×</button>
     <h2 tabindex="-1">New from clips</h2>
     <p class="hint">The app makes a new CapCut project with these files in its media panel, then Claude edits it as usual. You never have to open CapCut.</p>
-    <div class="sec"><div class="k">Project name</div><input id="nname" ${input} placeholder="Name the project, e.g. Japan Day 8" value="${esc(newp.name)}"></div>
+    <div class="sec"><label class="k" for="nname" style="display:block">Project name</label><input id="nname" ${input} placeholder="Name the project, e.g. Japan Day 8" value="${esc(newp.name)}"></div>
     <div class="sec"><div class="k">Videos and photos</div>
       <div id="ndrop" class="dropzone">${n ? `${plural(n, "file")} (${plural(vids, "video")}, ${plural(n - vids, "photo")}), ${mb(size)}` : "Drop videos and photos here, or a whole folder"}
         <div class="hint"><a href="#" data-npick>Choose files</a>${n ? ` · <a href="#" data-nclear>Clear</a>` : ""}</div></div>
       <input type="file" id="nfiles" multiple accept="video/*,image/*" style="display:none">
       ${n ? `<div class="hint">${newp.files.slice(0, 6).map(x => esc(x.name)).join(", ")}${n > 6 ? ` and ${n - 6} more` : ""}</div>
       <div class="hint">Dropped files are copied to ${esc((data.settings || {}).clips_folder || "your Videos folder")}\\${esc(newp.name || "(project name)")}, where CapCut reads them.</div>` : ""}
-      <div class="k" style="margin-top:10px">Or a folder on this computer (the files stay where they are)</div>
+      <label class="k" for="nfolder" style="display:block;margin-top:10px">Or a folder on this computer (the files stay where they are)</label>
       <input id="nfolder" ${input} placeholder="C:\\Users\\you\\Videos\\Japan Day 8" value="${esc(newp.folder)}"></div>
     <div class="sec"><div class="k">Recipe</div><div class="chips" style="margin:0">${data.recipes.map(r => `<button class="chip ${f.recipe === r.id ? "on" : ""}" data-nrecipe="${r.id}">${esc(r.name)}</button>`).join("")}</div></div>
     <div class="sec"><div class="k">Voiceover</div><div class="opts">${Object.entries(VO_NAMES).map(([k, v]) => `<label><input type="radio" name="nvo" value="${k}" ${f.voiceover === k ? "checked" : ""}> ${v}</label>`).join("")}</div></div>

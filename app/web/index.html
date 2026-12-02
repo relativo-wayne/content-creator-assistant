@@ -326,6 +326,12 @@
   .pc-hd { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
   .pc-hd b { font-size: var(--fs-sm); flex: 1; }
   .pc-txt { white-space: pre-wrap; font-size: var(--fs-sm); background: #fafaf8; border-radius: 6px; padding: 8px 10px; margin-top: 4px; }
+  .pc-txt.clamp { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; padding-bottom: 0; border-bottom: 8px solid #fafaf8; }   /* the border keeps the space; padding would show a third line */
+  .pc-fold { margin-top: 4px; }
+  .r-jump { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+  .r-j { font: inherit; font-size: var(--fs-xs); color: var(--ink-2); background: none; border: 1px solid var(--line); border-radius: 999px; padding: 2px 8px; cursor: pointer; }
+  .r-j:hover { border-color: var(--ink); color: var(--ink); }
+  .r-j span { color: inherit; opacity: .75; margin-left: 2px; }
   .pc-k { font-size: var(--fs-xs); color: var(--muted); margin-top: 8px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
   .pc-hook { font-size: 18px; font-weight: 800; text-align: center; padding: 14px 8px; background: #1c1c1a; color: #f4c70f; border-radius: 6px; }
   .pc-flip { display: flex; justify-content: space-between; align-items: center; font-size: 12px; margin-top: 6px; }
@@ -943,6 +949,17 @@ let qShowAll = false, stepsOpen = null;   // stepsOpen: the job whose finished s
 const qOpen = new Set();
 document.addEventListener("click", e => {
   if (e.target.closest && e.target.closest("[data-steps]")) { stepsOpen = stepsOpen === jobData?.job.id ? null : jobData?.job.id; render(); return; }
+  const pf = e.target.closest && e.target.closest("[data-pcfold]");
+  if (pf) { const k = pf.dataset.pcfold; pcOpen.has(k) ? pcOpen.delete(k) : pcOpen.add(k); render(); return; }
+  const jb = e.target.closest && e.target.closest("[data-jump]");
+  if (jb) {   // scroll Results to the panel and give it focus, so the keyboard lands there too
+    const bd = document.getElementById("leftbd"), sec = document.getElementById(jb.dataset.jump);
+    if (!bd || !sec) return;
+    const top = sec.getBoundingClientRect().top - bd.getBoundingClientRect().top + bd.scrollTop;
+    bd.scrollTo({ top, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    sec.focus({ preventScroll: true });
+    return;
+  }
   const tr = e.target.closest && (e.target.closest("[data-toolrun]") || e.target.closest("[data-anopen]"));
   if (tr) {
     const isRun = tr.dataset.toolrun != null, set = isRun ? toolOpen : anOpen, k = isRun ? tr.dataset.toolrun : tr.dataset.anopen;
@@ -1122,6 +1139,11 @@ const copyBuf = [];
 function copyBtn(text) { copyBuf.push(text || ""); return `<button class="btn small copy" data-copy="${copyBuf.length - 1}">Copy</button>`; }
 function againBtn(card, busy) { return `<button class="btn small copy" data-again="${card}" ${busy ? "disabled" : ""}>Write again</button>`; }
 const TASK_WHAT = (k, t) => k === "card" ? `the ${t.card} card` : k === "facts" ? "the fact check" : "the post cards";
+const pcOpen = new Set();   // post texts the user unfolded, by card and field
+function foldTxt(key, text) {   // two lines and "Show all" when the text is long; the Copy button always copies it all
+  const t = String(text || ""), long = t.length > 160 || t.split("\n").length > 2, open = pcOpen.has(key);
+  return `<div class="pc-txt ${long && !open ? "clamp" : ""}">${esc(t)}</div>${long ? `<button class="an-more pc-fold" data-pcfold="${key}" aria-expanded="${open}">${open ? "Show less" : "Show all"}</button>` : ""}`;
+}
 function postPanel(P) {
   if (!P) return "";
   const c = P.cards || {}, busy = P.busy, T = P.tasks || {};
@@ -1142,12 +1164,13 @@ function postPanel(P) {
   if (y) {
     html += `<div class="pc"><div class="pc-hd"><b>YouTube</b>${againBtn("youtube", busy)}</div>
       <div class="pc-k">Title ${copyBtn(y.title)}</div><div class="pc-txt">${esc(y.title)}</div>
-      ${(y.backups || []).length ? `<div class="pc-k">Backup titles</div>${y.backups.map(b => `<div class="pc-k"><span>${esc(b)}</span>${copyBtn(b)}</div>`).join("")}` : ""}
-      <div class="pc-k">Description ${copyBtn(y.description)}</div><div class="pc-txt">${esc(y.description)}</div>
-      ${y.tags ? `<div class="pc-k">Tags ${copyBtn(y.tags)}</div><div class="pc-txt">${esc(y.tags)}</div>` : ""}</div>`;
+      ${(y.backups || []).length ? `<button class="an-more pc-fold" data-pcfold="yt-backups" aria-expanded="${pcOpen.has("yt-backups")}">${pcOpen.has("yt-backups") ? "Hide backup titles" : `${plural(y.backups.length, "backup title")} ›`}</button>
+        ${pcOpen.has("yt-backups") ? y.backups.map(b => `<div class="pc-k"><span>${esc(b)}</span>${copyBtn(b)}</div>`).join("") : ""}` : ""}
+      <div class="pc-k">Description ${copyBtn(y.description)}</div>${foldTxt("yt-desc", y.description)}
+      ${y.tags ? `<div class="pc-k">Tags ${copyBtn(y.tags)}</div>${foldTxt("yt-tags", y.tags)}` : ""}</div>`;
   }
   for (const [k, n] of [["tiktok", "TikTok"], ["facebook", "Facebook"]]) {
-    if (c[k]) html += `<div class="pc"><div class="pc-hd"><b>${n} caption</b>${copyBtn(c[k])}${againBtn(k, busy)}</div><div class="pc-txt">${esc(c[k])}</div></div>`;
+    if (c[k]) html += `<div class="pc"><div class="pc-hd"><b>${n} caption</b>${copyBtn(c[k])}${againBtn(k, busy)}</div>${foldTxt(k, c[k])}</div>`;
   }
   if ((c.facts || []).length) {
     const mark = { ok: "✓", check: "?", wrong: "✗" };
@@ -1228,8 +1251,15 @@ function jobPage(id) {
   const order = [...new Set([...(learnOpen ? ["learn"] : []), ...(current ? [current] : []), "edit", "learn", "voiceover", "post"])];
   const panelOf = { edit: () => animPanel(jobData.motion, j.state === "done"), learn: () => learnPanel(jobData.learn),
                     voiceover: () => voPanel(jobData.voiceover), post: () => postPanel(jobData.post) };
-  const results = order.map(s => panelOf[s]()).join("");
-  const resultsSub = { learn: "At the Learn stage", voiceover: "At the Voiceover stage, first below", post: "At the Post stage: your captions first" }[current] || "What Claude made for this edit";
+  const panels = order.map(s => [s, panelOf[s]()]).filter(([, h]) => h);
+  const results = panels.map(([s, h]) => h.replace(/^\s*<div /, `<div id="r-${s}" tabindex="-1" `)).join("");
+  // the head names what Results holds, in its order, and jumps to each: no promise of a panel that is not there
+  const M = jobData.motion, P = jobData.post && jobData.post.cards || {};
+  const jumpName = { learn: "Learn", edit: "Animations", voiceover: "Voiceover", post: "Post" };
+  const jumpCount = { learn: learnOpen ? `${learnOpen} to place` : "", edit: M && M.clips ? M.clips.length : "",
+    voiceover: "", post: ["hooks", "youtube", "tiktok", "facebook"].filter(k => P[k] && (!Array.isArray(P[k]) || P[k].length)).length || "" };
+  const resultsSub = panels.length > 1 ? `<nav class="r-jump" aria-label="Jump to">${panels.map(([s]) => `<button class="r-j" data-jump="r-${s}">${jumpName[s]}${jumpCount[s] !== "" ? `<span>${jumpCount[s]}</span>` : ""}</button>`).join("")}</nav>`
+    : panels.length ? `${jumpName[panels[0][0]]}` : "What Claude made for this edit";
   const retouchDone = stages.retouch === "done";
   // two kinds of buttons: work Claude does for you, and marks you set to track where the video is
   const posted = stages.post === "done", jobDone = j.state === "done";
@@ -1276,7 +1306,7 @@ function jobPage(id) {
         `<span class="hd-right">${j.state === "done" && j.steps.length ? `<button class="steps-more" data-steps aria-expanded="${!folded}">${folded ? plural(j.steps.length, "step") : "Hide steps"}</button>` : ""}${s.pill}</span>`))(jobStatus(j, jobData.ai_edit, learnOpen, stages))}
       ${steps ? `<div class="bd" id="stepsbd">${steps}</div>` : ""}
     </div>
-    ${(r => r ? `<div class="col">${cardHead("Results", learnOpen ? `${plural(learnOpen, "change")} to place first` : resultsSub)}<div class="bd" id="leftbd">${r}</div>${next}</div>` : `<div class="col nores">${next}</div>`)(results)}
+    ${(r => r ? `<div class="col">${cardHead("Results", resultsSub)}<div class="bd" id="leftbd">${r}</div>${next}</div>` : `<div class="col nores">${next}</div>`)(results)}
     </div>
     <div class="gutter" data-gutter="left" role="separator" aria-orientation="vertical" aria-label="Resize the left panel" tabindex="0" title="Drag or use the arrow keys to resize · double-click or Home to reset"></div>
     <div class="stack">

@@ -19,6 +19,7 @@ colors:
   amber-tint: "#fff1d6"
   amber-ink: "#8a5a00"
   done-green: "#1f8a4c"
+  green-ink: "#18723e"
   green-tint: "#e3f4e8"
   danger-red: "#c0392b"
   red-tint: "#fde8e6"
@@ -121,7 +122,7 @@ components:
     padding: "2px 9px"
   status-pill-done:
     backgroundColor: "{colors.green-tint}"
-    textColor: "{colors.done-green}"
+    textColor: "{colors.green-ink}"
     rounded: "{rounded.pill}"
     padding: "2px 9px"
   input:
@@ -169,7 +170,7 @@ A warm, slightly yellowed neutral base with four status hues, each in a solid, a
 
 ### Secondary
 - **Working Amber**: anything in progress or waiting on you: the live dot, the current step, the stripe on Needs you cards, the "Learning…" tag, the queue row Claude is on. Text on its tint uses Amber Ink for contrast.
-- **Done Green**: finished stages in the stage bar, "Learned ✓", the done pill, ticked next-step chips, copied buttons.
+- **Done Green**: finished stages in the stage bar, ticked check boxes, copied buttons. Text in green uses the darker **Green Ink**, which passes 4.5:1 on the tint.
 - **Danger Red**: cut lines, stop badges, error text and the delete zone of a recipe.
 
 ### Neutral
@@ -182,7 +183,7 @@ A warm, slightly yellowed neutral base with four status hues, each in a solid, a
 ### Named Rules
 **The Signal Colour Rule.** Blue, amber, green and red each keep one meaning across every screen: act, working/waiting, done, cut/danger. Don't borrow a status colour for decoration. Decorative colour is allowed only where it previews the video itself (the hook card) and stays rare.
 
-**The Tint-and-Ink Rule.** A status label never puts the solid colour behind text. It sits on the pale tint with the matching dark ink (amber tint with amber ink, green tint with done green, blue tint with blue deep).
+**The Tint-and-Ink Rule.** A status label never puts the solid colour behind text. It sits on the pale tint with the matching dark ink (amber tint with amber ink, green tint with Green Ink, blue tint with blue deep).
 
 ## Typography
 

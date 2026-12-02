@@ -829,7 +829,7 @@ def new_from_clips(body):
 def creator_runs():
     """Creator runs still going or failed, and the ones that finished in the last hour, for the Recipes page."""
     return [{k: r.get(k) for k in ("id", "handle", "state", "note", "error", "recipe", "base")} | {"videos": len(r.get("files", []))}
-            for r in creator.runs() if r.get("state") != "done" or time.time() - (r.get("ended") or 0) < 3600]
+            for r in creator.runs() if not r.get("dismissed") and (r.get("state") != "done" or time.time() - (r.get("ended") or 0) < 3600)]
 
 
 def creator_start(body):
@@ -924,9 +924,18 @@ class Handler(BaseHTTPRequestHandler):
                 return self.js(new_from_clips(body))
             if path == "/api/creator":
                 return self.js(creator_start(body))
-            m = re.match(r"^/api/recipe/([\w-]+)(?:/(delete|duplicate))?$", path)
+            m = re.match(r"^/api/creator/([\w.@-]+)/dismiss$", path)
+            if m:
+                creator._set(m.group(1), dismissed=True)
+                return self.js({"ok": True})
+            m = re.match(r"^/api/recipe/([\w-]+)(?:/(delete|duplicate|unlook|unrule|revert))?$", path)
             if m:
                 rid, act = m.groups()
+                if act in ("unlook", "unrule", "revert"):
+                    {"unlook": lambda: recipes.remove_look(rid, body.get("key"), body.get("field")),
+                     "unrule": lambda: recipes.remove_rule(rid, body.get("rule") or ""),
+                     "revert": lambda: recipes.revert(rid, body.get("i", -1))}[act]()
+                    return self.js(recipe_view(rid))
                 if act == "delete":
                     return self.js(recipes.delete(rid, body.get("confirm")))
                 if act == "duplicate":
@@ -1075,7 +1084,7 @@ def demo():
             pass
         # The Recipes page: detail, rename + describe, copy, delete only with the name typed, never a built-in
         v = recipe_view("talk-style")
-        assert v["kind"] == "edit" and any("Pop-up (9:16) font size" in x for x in v["looks"]) and v["rules"], v
+        assert v["kind"] == "edit" and any("Pop-up (9:16) font size" in x["label"] for x in v["looks"]) and v["rules"], v
         recipes.update("talk-style", {"name": "Talk 2", "description": "For quick takes", "aspect": "16:9"})
         assert recipes.get("talk-style")["name"] == "Talk 2" and recipes.get("talk-style")["aspect"] == "16:9"
         cp = recipes.duplicate("talk-style", "Talk copy")

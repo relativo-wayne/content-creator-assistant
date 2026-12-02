@@ -329,7 +329,18 @@
   .rc-meta { font-size: var(--fs-xs); color: var(--muted); }
   .rc-foot { display: flex; justify-content: space-between; font-size: var(--fs-xs); color: var(--muted); border-top: 1px solid var(--line); padding-top: 8px; margin-top: 2px; }
   .rd-head { display: flex; align-items: center; gap: 10px; margin-right: 30px; }
-  .rd-head h2 { margin: 0; font-size: 18px; }
+  .rd-head h2 { margin: 0; font-size: var(--fs-title); font-weight: 700; }
+  .rd-head h2:focus { outline: none; }
+  .ritem { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding: 5px 0; border-bottom: 1px solid var(--line); font-size: var(--fs-sm); }
+  .ritem:last-child { border-bottom: 0; }
+  .ritem .btn { flex: none; }
+  .rhist .ritem { font-size: var(--fs-xs); }
+  .rhist .ritem.gone > span { color: var(--muted); }
+  .namewarn { color: #8a5a00; margin-top: 4px; }
+  .rconfirm { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-weight: 600; }
+  .run-top { display: flex; align-items: center; gap: 10px; }
+  .run-acts { display: flex; gap: 8px; margin-top: 8px; }
+  .row > p.hint { max-width: 75ch; }
   .rd-sec { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
   .rd-k { font-size: var(--fs-xs); font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-2); margin-bottom: 8px; }
   .rd-k .hint { text-transform: none; letter-spacing: 0; font-weight: 400; }
@@ -337,7 +348,7 @@
   .rin { width: 100%; border: 1px solid var(--edge); border-radius: 8px; padding: 6px 10px; font-size: var(--fs-body); }
   .rd-save { display: flex; gap: 8px; align-items: center; margin-top: 14px; }
   .rlist { margin: 0; padding-left: 18px; font-size: var(--fs-sm); display: grid; gap: 3px; }
-  .rhist { font-size: var(--fs-xs); display: grid; gap: 4px; max-height: 180px; overflow-y: auto; }
+  .rhist { display: grid; max-height: 260px; overflow-y: auto; }
   .rd-sec.danger { border-top-color: #f0c4bf; }
   .rd-sec.danger .rd-k { color: var(--bad); }
   .btn.danger-solid { background: var(--bad); border-color: var(--bad); color: #fff; }
@@ -654,13 +665,14 @@ function drawerKeep() {
   const ae = document.activeElement, d = $("#drawer"), box = $("#drawer .drawer");
   const at = !ae || !d.contains(ae) ? null : ae.tagName === "H2" ? "h2"
     : ae.name && ae.type !== "text" && ae.value ? `input[name="${CSS.escape(ae.name)}"][value="${CSS.escape(ae.value)}"]` : focusSel(ae, d);
-  return { at, top: box ? box.scrollTop : 0 };
+  const sel = ae && typeof ae.selectionStart === "number" && d.contains(ae) ? [ae.selectionStart, ae.selectionEnd] : null;
+  return { at, top: box ? box.scrollTop : 0, sel };
 }
 function drawerRestore(k) {
   const box = $("#drawer .drawer");
   if (box && k.top) box.scrollTop = k.top;
   const e = k.at && $("#drawer " + k.at);
-  if (e) e.focus({ preventScroll: true });
+  if (e) { e.focus({ preventScroll: true }); if (k.sel && e.setSelectionRange) try { e.setSelectionRange(...k.sel); } catch (x) {} }
 }
 function drawerFocus(o, sel) {   // a drawer that just opened takes focus, once, so the keyboard is in it
   if (!o || o.focused) return;
@@ -1679,46 +1691,61 @@ let cform = { handle: "", base: "talking-head", files: [], folder: "", links: ""
 const RUN_NOTE = { downloading: "Downloading", measuring: "Measuring", reading: "Reading their look", failed: "Could not finish", done: "Ready" };
 function recipesPage() {
   const runs = data.creators || [];
-  const input = `style="width:100%;border:1px solid var(--line);border-radius:8px;padding:6px 10px"`;
+  const input = `class="rin"`;
   const n = cform.files.length;
   const used = id => data.projects.filter(p => p.recipe === id).length;
   return `<h2>Recipes</h2><p class="empty">Each recipe keeps its own house style and taste rules, and learns from its own edits. Click one to see it, rename it, describe it, copy it or delete it.</p>
-    <div class="rgrid">${data.recipes.map(r => `<button class="rcard ${rdet && rdet.id === r.id ? "sel" : ""}" data-ropen="${esc(r.id)}">
+    <div class="rgrid" role="group" aria-label="Recipes. Arrow keys move between them.">${data.recipes.map(r => `<button class="rcard ${rdet && rdet.id === r.id ? "sel" : ""}" data-ropen="${esc(r.id)}">
       <div class="rc-top"><span class="rc-name">${esc(r.name)}</span>${recipeKind(r)}</div>
       ${r.description ? `<div class="rc-desc">${esc(r.description)}</div>` : `<div class="rc-desc none">No description yet</div>`}
       <div class="rc-meta">${esc(r.aspect)} · voiceover: ${esc(VO_NAMES[r.voiceover].toLowerCase())} · adds ${r.add.map(a => ADD_NAMES[a].toLowerCase()).join(", ")}${r.motion_style ? ` · animations: ${esc(r.motion_style)}` : ""}</div>
-      <div class="rc-foot"><span>${used(r.id) ? `Used by ${plural(used(r.id), "project")}` : "Not used yet"}</span>${r.last_change ? `<span title="${esc(r.last_change.change)}">Changed ${esc(r.last_change.at.slice(0, 10))}</span>` : ""}</div>
+      <div class="rc-foot"><span>${used(r.id) ? `Used by ${plural(used(r.id), "project")}` : "Not used yet"}</span>${r.last_change ? `<span title="${esc(r.last_change.change)}">Changed ${whenStr(r.last_change.at)}</span>` : ""}</div>
     </button>`).join("")}</div>
     <h2>New recipe from @creator</h2>
-    ${runs.map(x => `<div class="row"><div style="font-weight:600">${esc(x.handle)} <span class="k">${esc(RUN_NOTE[x.state] || x.state)}</span></div>
-      <div class="k">${x.state === "failed" ? esc(x.error || "") : esc(x.note || "")}${x.state === "downloading" || x.state === "measuring" || x.state === "reading" ? " · this takes a few minutes" : ""}</div></div>`).join("")}
+    ${runs.map(x => { const [cls, word] = RUN_PILL[x.state] || ["", esc(x.state)], working = cls.startsWith("work");
+      return `<div class="row"><div class="run-top"><b>${esc(x.handle)}</b>${pill(cls, word)}</div>
+      <div class="hint" style="margin-top:4px">${x.state === "failed" ? esc(runCause(x.error)) : esc(x.note || "")}${working ? " · this takes a few minutes" : ""}</div>
+      ${x.state === "failed" ? `${x.error && runCause(x.error) !== x.error ? `<details class="hint" style="margin-top:4px"><summary>What the tool said</summary>${esc(x.error)}</details>` : ""}
+        <div class="run-acts"><button class="btn small" data-cretry="${esc(x.handle)}" data-cbasev="${esc(x.base || "")}">Try again</button><button class="btn small" data-cdismiss="${esc(x.id)}">Dismiss</button></div>` : ""}
+      </div>`; }).join("")}
     <div class="row">
       <p class="hint" style="margin-top:0">Give their @handle, links, or videos you saved. A handle alone gets their 3 newest TikToks; a profile link gets its 3 newest videos. The app measures their pace, pauses and music, and Claude (Sonnet) reads their text look from the frames. The new recipe keeps only what the CapCut edit can use: text looks, sizes and heights, pacing rules, music volume and an animation style.</p>
-      <div class="sec"><div class="k">Creator</div><input id="chandle" ${input} placeholder="@handle or a link to their profile" value="${esc(cform.handle)}"></div>
-      <div class="sec"><div class="k">Start from</div><div class="chips" style="margin:0">${data.recipes.filter(r => !r.creator).map(r => `<button class="chip ${cform.base === r.id ? "on" : ""}" data-cbase="${r.id}">${esc(r.name)}</button>`).join("")}</div>
+      <div class="sec"><label class="k" for="chandle" style="display:block">Creator</label><input id="chandle" ${input} placeholder="@handle or a link to their profile" value="${esc(cform.handle)}"></div>
+      <div class="sec"><div class="k" id="cbase-l">Start from</div><div class="chips" style="margin:0" role="group" aria-labelledby="cbase-l">${data.recipes.filter(r => !r.creator).map(r => `<button class="chip ${cform.base === r.id ? "on" : ""}" data-cbase="${r.id}">${esc(r.name)}</button>`).join("")}</div>
         <div class="hint">The new recipe takes this one's shape, voiceover and "What to add" ticks.</div></div>
-      <div class="sec"><div class="k">Links to their videos or profile (optional, one per line)</div>
+      <div class="sec"><label class="k" for="clinks" style="display:block">Links to their videos or profile (optional, one per line)</label>
         <textarea id="clinks" rows="2" placeholder="https://www.tiktok.com/@handle/video/...">${esc(cform.links)}</textarea></div>
       <div class="sec"><div class="k">Or videos you saved (optional)</div>
         <div id="cdrop" class="dropzone">${n ? `${n} video${n > 1 ? "s" : ""}: ${cform.files.map(f => esc(f.name)).join(", ")}` : "Drop their videos here"}
           <div class="hint"><a href="#" data-cpick>Choose files</a>${n ? ` · <a href="#" data-cclear>Clear</a>` : ""}</div></div>
         <input type="file" id="cfiles" multiple accept="video/*" style="display:none">
-        <div class="k" style="margin-top:10px">Or a folder with their videos</div>
+        <label class="k" for="cfolder" style="display:block;margin-top:10px">Or a folder with their videos</label>
         <input id="cfolder" ${input} placeholder="C:\\Users\\you\\Videos\\creator" value="${esc(cform.folder)}"></div>
       <button class="btn primary" id="cmake" ${cform.busy ? "disabled" : ""}>${cform.busy ? esc(cform.note || "Working…") : "Make the recipe"}</button>
-      <div class="err">${esc(cform.err)}</div>
+      <div class="err" role="alert">${esc(cform.err)}</div>
     </div>`;
 }
 /* ---- one recipe: the detail drawer (see, rename, describe, change its settings, copy, delete with friction) */
 const MEDIA_NAMES = { take: "One talking take", all: "Every clip (a vlog, a trip)" };
-function recipeKind(r) {
-  return r.built_in ? pill("", "Built-in") : r.creator ? pill("work", "From " + esc(r.creator)) : r.from_edit ? pill("good", "From an edit") : pill("", "Yours");
+function recipeKind(r) {   // where it came from: neutral, so blue, amber and green keep meaning state
+  return pill("", r.built_in ? "Built-in" : r.creator ? "From " + esc(r.creator) : r.from_edit ? "From an edit" : "Yours");
 }
-let rdet = null;   // {id, d (from the server), f (the form), del, dup, err, msg, busy}
+function whenStr(at) { const t = Date.parse(String(at || "").replace(" ", "T")); return isNaN(t) ? esc(at) : whenText(t / 1000); }
+const RUN_PILL = { downloading: ["work live", "Downloading"], measuring: ["work live", "Measuring"], reading: ["work live", "Reading their look"],
+  failed: ["bad", "Couldn't finish"], done: ["good", "Ready"] };
+function runCause(err) {   // the tool's error in one plain line; the raw text stays one click away
+  const e = String(err || "");
+  if (/Unable to extract|secondary user|HTTP Error 4\d\d|log ?in|private|blocked/i.test(e)) return "TikTok wouldn't hand over their videos. Paste links to single videos, or drop videos you saved.";
+  if (/stopped without saying/i.test(e)) return "The run stopped partway. Try again.";
+  return e.split(/(?<=[.!?])\s/)[0].slice(0, 160);
+}
+let rdet = null;   // {id, d (from the server), f (the form), del, dup, err, busy, leaving}
 async function openRecipe(id) {
+  if (rdet && rdet.d && rdet.id !== id && recipeDirty()) { rdet.leaving = id; drawRecipe(); focusLeave(); return; }   // ask first
+  noteOpener();
   panel = null; newp = null; pick = null;
-  rdet = { id, d: null, f: null, del: null, dup: null, err: "", msg: "", busy: false };
-  drawRecipe(); render();
+  rdet = { id, d: null, f: null, del: null, dup: null, err: "", busy: false, leaving: null };
+  drawRecipe(); render(); drawerFocus(rdet, ".rd-head h2");
   try { setRecipe(await (await fetch("/api/recipe/" + encodeURIComponent(id))).json()); }
   catch (e) { rdet.err = e.message; drawRecipe(); }
 }
@@ -1729,7 +1756,11 @@ function setRecipe(d) {
   rdet.f = { name: d.name, description: d.description || "", aspect: d.aspect, media: d.media, voiceover: d.voiceover, add: [...(d.add || [])] };
   drawRecipe();
 }
-function closeRecipe() { rdet = null; $("#drawer").innerHTML = ""; render(); }
+function focusLeave() { const b = $("#drawer [data-rdiscard]"); if (b) b.focus(); }
+function closeRecipe(force) {   // unsaved changes: ask in the footer first (Escape or × again does not lose them)
+  if (!force && rdet && rdet.d && recipeDirty()) { rdet.leaving = true; drawRecipe(); focusLeave(); return; }
+  rdet = null; $("#drawer").innerHTML = ""; render(); backToOpener();
+}
 function recipeDirty() {
   const d = rdet.d, f = rdet.f;
   return f.name !== d.name || f.description !== (d.description || "") || f.aspect !== d.aspect || f.media !== d.media
@@ -1744,89 +1775,161 @@ function readRecipe() {
   if (rdet.del) rdet.del.text = ($("#rdelname") || {}).value ?? rdet.del.text;
   if (rdet.dup) rdet.dup.name = ($("#rdupname") || {}).value ?? rdet.dup.name;
 }
+function nameClash(name, aspect) {   // a name that says the other shape
+  const tall = /vertical|9:16|\btall\b|portrait/i.test(name), wide = /horizontal|16:9|\bwide\b|landscape/i.test(name);
+  return aspect === "16:9" && tall && !wide ? "The name says vertical, but its shape is 16:9 horizontal."
+    : aspect === "9:16" && wide && !tall ? "The name says horizontal, but its shape is 9:16 vertical." : "";
+}
 function drawRecipe() {
   const el = $("#drawer");
   if (!rdet) { el.innerHTML = ""; return; }
-  const keepScroll = (el.querySelector(".rdrawer") || {}).scrollTop || 0;
-  requestAnimationFrame(() => { const dr = el.querySelector(".rdrawer"); if (dr) dr.scrollTop = keepScroll; });
+  const keep = drawerKeep();
   const d = rdet.d, f = rdet.f, input = `class="rin"`;
-  if (!d) { el.innerHTML = `<div class="drawer"><button class="x" data-rclose>×</button><h2>Recipe</h2><p class="empty">${esc(rdet.err || "Reading the recipe…")}</p></div>`; return bindRecipeDrawer(); }
-  const list = (xs, none) => xs.length ? `<ul class="rlist">${xs.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : `<p class="hint">${none}</p>`;
-  const seg = (k, opts) => `<div class="chips" style="margin:0">${Object.entries(opts).map(([v, t]) => `<button class="chip ${f[k] === v ? "on" : ""}" data-rset="${k}" data-v="${v}">${esc(t)}</button>`).join("")}</div>`;
+  if (!d) { el.innerHTML = `<div class="drawer rdrawer" role="dialog" aria-label="Recipe"><button class="x" data-rclose aria-label="Close">×</button><div class="rd-head"><h2 tabindex="-1">Recipe</h2></div><p class="empty">${esc(rdet.err || "Reading the recipe…")}</p></div>`; bindRecipeDrawer(); drawerRestore(keep); return; }
+  const seg = (k, label, opts) => `<div class="rd-l" id="rl-${k}">${label}</div><div class="chips" style="margin:0" role="group" aria-labelledby="rl-${k}">${Object.entries(opts).map(([v, t]) =>
+    `<button class="chip ${f[k] === v ? "on" : ""}" data-rset="${k}" data-v="${v}" aria-pressed="${f[k] === v}">${esc(t)}</button>`).join("")}</div>`;
   const from = d.kind === "creator" ? `Made from @${esc((d.creator || {}).handle || "a creator")}'s videos.` : d.kind === "edit" ? `Made from the edit ${esc((d.made_from || {}).edit || "")}.` : d.kind === "built-in" ? "Comes with the app." : (d.made_from || {}).recipe ? "A copy of another recipe." : "";
-  const n = d.projects.length;
-  el.innerHTML = `<div class="drawer rdrawer">
-    <button class="x" data-rclose title="Close">×</button>
-    <div class="rd-head"><h2>${esc(d.name)}</h2>${recipeKind({ built_in: d.kind === "built-in", creator: d.kind === "creator" && (d.creator || {}).handle, from_edit: d.kind === "edit" })}</div>
+  const n = d.projects.length, dirty = recipeDirty(), clash = nameClash(f.name, f.aspect);
+  // Learn's output, each row in plain words, with a way to take it out or put it back
+  const looks = d.looks.length ? `<div>${d.looks.map((x, k) => `<div class="ritem"><span>${esc(x.label)}</span><button class="btn small" data-rlook="${k}" ${rdet.busy ? "disabled" : ""} aria-label="Remove: ${esc(x.label)}">Remove</button></div>`).join("")}</div>`
+    : `<p class="hint">Nothing of its own: it uses your shared style as it is.</p>`;
+  const rules = d.rules.length ? `<div>${d.rules.map((x, k) => `<div class="ritem"><span>${esc(x)}</span><button class="btn small" data-rrule="${k}" ${rdet.busy ? "disabled" : ""} aria-label="Remove the rule: ${esc(x)}">Remove</button></div>`).join("")}</div>`
+    : `<p class="hint">No rules of its own yet.</p>`;
+  const hist = d.history.length ? `<div class="rhist">${d.history.map(h => `<div class="ritem ${h.reverted ? "gone" : ""}"><span><span class="hint">${whenStr(h.at)}</span> ${esc(h.change)}${h.from ? ` <span class="hint">(from ${esc(h.from)})</span>` : ""}${h.reverted ? ` <span class="hint">· reverted</span>` : ""}</span>${h.can_revert ? `<button class="btn small" data-rrevert="${h.i}" ${rdet.busy ? "disabled" : ""} aria-label="Revert: ${esc(h.change)}">Revert</button>` : ""}</div>`).join("")}</div>`
+    : `<p class="hint">No changes yet.</p>`;
+  // the footer: Save while there are changes; the leave question; the last error. Sticky, so it is always in view.
+  const foot = rdet.leaving ? `<div class="sec go"><div class="rconfirm" role="alert">You have unsaved changes.
+        <button class="btn small danger-solid" data-rdiscard>Discard them</button><button class="btn small" data-rkeep>Keep editing</button></div></div>`
+    : dirty || rdet.busy === "save" || rdet.err ? `<div class="sec go"><div class="rd-save" style="margin-top:0">
+        ${dirty || rdet.busy === "save" ? `<button class="btn primary" data-rsave ${dirty && !rdet.busy ? "" : "disabled"}>${rdet.busy === "save" ? "Saving…" : "Save changes"}</button>
+        <button class="btn" data-rreset ${rdet.busy ? "disabled" : ""}>Undo changes</button><span class="hint">Ctrl+S saves</span>` : ""}</div>
+        <div class="err" role="alert">${esc(rdet.err)}</div></div>` : "";
+  el.innerHTML = `<div class="drawer rdrawer" role="dialog" aria-label="Recipe: ${esc(d.name)}">
+    <button class="x" data-rclose aria-label="Close">×</button>
+    <div class="rd-head"><h2 tabindex="-1">${esc(d.name)}</h2>${recipeKind({ built_in: d.kind === "built-in", creator: d.kind === "creator" && (d.creator || {}).handle, from_edit: d.kind === "edit" })}</div>
     <p class="hint">${from} ${n ? `Used by ${plural(n, "project")}.` : "No project uses it yet."}</p>
 
     <div class="rd-sec"><div class="rd-k">About</div>
-      <label class="rd-l">Name</label><input id="rname" ${input} maxlength="60" value="${esc(f.name)}">
-      <label class="rd-l">Description</label><textarea id="rdesc" rows="2" maxlength="400" placeholder="What it is for, so you pick the right one: e.g. long travel vlogs with my voiceover">${esc(f.description)}</textarea></div>
+      <label class="rd-l" for="rname">Name</label><input id="rname" ${input} maxlength="60" value="${esc(f.name)}">
+      <div class="hint namewarn" id="rnamewarn" ${clash ? "" : "hidden"}>${esc(clash)}</div>
+      <label class="rd-l" for="rdesc">Description</label><textarea id="rdesc" rows="2" maxlength="400" placeholder="What it is for, so you pick the right one: e.g. long travel vlogs with my voiceover">${esc(f.description)}</textarea></div>
 
     <div class="rd-sec"><div class="rd-k">Every new edit starts with</div>
-      <label class="rd-l">Shape</label>${seg("aspect", { "9:16": "9:16 vertical", "16:9": "16:9 horizontal" })}
-      <label class="rd-l">Footage</label>${seg("media", MEDIA_NAMES)}
-      <label class="rd-l">Voiceover</label><div class="opts">${Object.entries(VO_NAMES).map(([k, v]) => `<label><input type="radio" name="rvo" value="${k}" ${f.voiceover === k ? "checked" : ""}> ${v}</label>`).join("")}</div>
-      <label class="rd-l">What to add</label><div class="opts">${Object.entries(ADD_NAMES).map(([k, v]) => `<label><input type="checkbox" name="radd" value="${k}" ${f.add.includes(k) ? "checked" : ""}> ${v}</label>`).join("")}</div>
+      ${seg("aspect", "Shape", { "9:16": "9:16 vertical", "16:9": "16:9 horizontal" })}
+      ${seg("media", "Footage", MEDIA_NAMES)}
+      <div class="rd-l" id="rl-vo">Voiceover</div><div class="opts" role="radiogroup" aria-labelledby="rl-vo">${Object.entries(VO_NAMES).map(([k, v]) => `<label><input type="radio" name="rvo" value="${k}" ${f.voiceover === k ? "checked" : ""}> ${v}</label>`).join("")}</div>
+      <div class="rd-l" id="rl-add">What to add</div><div class="opts" role="group" aria-labelledby="rl-add">${Object.entries(ADD_NAMES).map(([k, v]) => `<label><input type="checkbox" name="radd" value="${k}" ${f.add.includes(k) ? "checked" : ""}> ${v}</label>`).join("")}</div>
       ${d.motion_style ? `<div class="hint" style="margin-top:6px">Animation style: <b>${esc(d.motion_style)}</b></div>` : ""}</div>
 
-    <div class="rd-save"><button class="btn primary" data-rsave ${recipeDirty() && !rdet.busy ? "" : "disabled"}>${rdet.busy === "save" ? "Saving…" : "Save changes"}</button>
-      ${recipeDirty() ? `<button class="btn" data-rreset>Undo changes</button>` : ""}<span class="hint">${esc(rdet.msg)}</span></div>
-    <div class="err">${esc(rdet.err)}</div>
-
-    <div class="rd-sec"><div class="rd-k">Its look <span class="hint">· where it differs from your shared style</span></div>${list(d.looks, "Nothing of its own: it uses your shared style as it is.")}</div>
-    <div class="rd-sec"><div class="rd-k">Its own rules <span class="hint">· read after your shared taste rules</span></div>${list(d.rules, "No rules of its own yet.")}</div>
+    <div class="rd-sec"><div class="rd-k">Its look <span class="hint">· where it differs from your shared style. Remove: that part follows the shared style.</span></div>${looks}</div>
+    <div class="rd-sec"><div class="rd-k">Its own rules <span class="hint">· read after your shared taste rules</span></div>${rules}</div>
+    <div class="rd-sec"><div class="rd-k">History <span class="hint">· Revert puts a learned change back</span></div>${hist}</div>
     <div class="rd-sec"><div class="rd-k">Used by</div>${n ? `<div class="chips" style="margin:0">${d.projects.map(p => `<button class="chip" data-ropenp="${esc(p)}">${esc(p)}</button>`).join("")}</div>` : `<p class="hint">No project yet.</p>`}</div>
-    <div class="rd-sec"><div class="rd-k">History</div>${d.history.length ? `<div class="rhist">${d.history.map(h => `<div><span class="hint">${esc(h.at)}</span> ${esc(h.change)}${h.from ? ` <span class="hint">(from ${esc(h.from)})</span>` : ""}</div>`).join("")}</div>` : `<p class="hint">No changes yet.</p>`}</div>
 
     <div class="rd-sec"><div class="rd-k">Copy</div>
-      ${rdet.dup ? `<div class="sr-form"><input id="rdupname" ${input} value="${esc(rdet.dup.name)}" maxlength="60"><button class="btn small primary" data-rdupgo ${rdet.busy ? "disabled" : ""}>Make the copy</button><button class="btn small" data-rdupx>Cancel</button></div>`
+      ${rdet.dup ? `<div class="sr-form"><input id="rdupname" ${input} value="${esc(rdet.dup.name)}" maxlength="60" aria-label="Name of the copy"><button class="btn small primary" data-rdupgo ${rdet.busy ? "disabled" : ""}>Make the copy</button><button class="btn small" data-rdupx>Cancel</button></div>`
         : `<button class="btn small" data-rdup>Duplicate this recipe…</button> <span class="hint">Try a change on a copy and keep the original.</span>`}</div>
 
     <div class="rd-sec danger"><div class="rd-k">Delete</div>
       ${d.kind === "built-in" ? `<p class="hint">Built-in recipes cannot be deleted. Rename it or change its settings instead.</p>`
       : rdet.del ? `<p class="hint" style="color:var(--ink)">This takes <b>${esc(d.name)}</b> off your recipe list. ${n ? `${plural(n, "project")} used it: their next edit starts from Free-form unless you pick another recipe.` : "No project uses it."} Its files are kept in the app's recipes/deleted folder, so it can be brought back.</p>
-        <label class="rd-l">Type <b>${esc(d.name)}</b> to confirm</label>
+        <label class="rd-l" for="rdelname">Type <b>${esc(d.name)}</b> to confirm</label>
         <div class="sr-form"><input id="rdelname" ${input} value="${esc(rdet.del.text)}" autocomplete="off"><button class="btn small danger-solid" data-rdelgo ${rdet.del.text.trim() === d.name && !rdet.busy ? "" : "disabled"}>Delete recipe</button><button class="btn small" data-rdelx>Cancel</button></div>`
       : `<button class="btn small danger" data-rdel>Delete this recipe…</button>`}</div>
+    ${foot}
   </div>`;
   bindRecipeDrawer();
+  drawerRestore(keep);
 }
 function bindRecipeDrawer() {
   const el = $("#drawer");
-  el.querySelectorAll("[data-rclose]").forEach(b => b.onclick = closeRecipe);
+  el.querySelectorAll("[data-rclose]").forEach(b => b.onclick = () => closeRecipe());
   if (!rdet || !rdet.d) return;
-  const redraw = () => { const a = document.activeElement, id = a && a.id, c = id ? [a.selectionStart, a.selectionEnd] : null;
-    drawRecipe(); const n = id && $("#" + id); if (n) { n.focus(); if (c && n.setSelectionRange) try { n.setSelectionRange(...c); } catch (e) {} } };
-  el.querySelectorAll("input, textarea").forEach(x => x.addEventListener("input", () => { readRecipe(); redraw(); }));
-  el.querySelectorAll('input[type="radio"], input[type="checkbox"]').forEach(x => x.addEventListener("change", () => { readRecipe(); redraw(); }));
+  // typing changes no layout: only the footer (when changes start or end), the name warning and the delete button follow it
+  const typed = () => {
+    const was = !!el.querySelector("[data-rsave]");
+    readRecipe();
+    if (was !== recipeDirty()) return drawRecipe();
+    const w = $("#rnamewarn"), c = nameClash(rdet.f.name, rdet.f.aspect);
+    if (w) { w.textContent = c; w.hidden = !c; }
+    const dg = el.querySelector("[data-rdelgo]");
+    if (dg && rdet.del) dg.disabled = rdet.del.text.trim() !== rdet.d.name || !!rdet.busy;
+  };
+  el.querySelectorAll("input:not([type]), input[type=text], textarea").forEach(x => x.addEventListener("input", typed));
+  el.querySelectorAll('input[type="radio"], input[type="checkbox"]').forEach(x => x.addEventListener("change", () => { readRecipe(); drawRecipe(); }));
   el.querySelectorAll("[data-rset]").forEach(b => b.onclick = () => { readRecipe(); rdet.f[b.dataset.rset] = b.dataset.v; drawRecipe(); });
-  el.querySelectorAll("[data-ropenp]").forEach(b => b.onclick = () => { rdet = null; openPanel(b.dataset.ropenp); });
+  el.querySelectorAll("[data-ropenp]").forEach(b => b.onclick = () => { if (recipeDirty()) { rdet.leaving = true; drawRecipe(); return focusLeave(); } rdet = null; openPanel(b.dataset.ropenp); });
   const call = async (url, body, after) => {
-    rdet.busy = true; rdet.err = ""; drawRecipe();
-    try { const r = await api(url, body); await after(r); } catch (e) { rdet.err = e.message; }
-    if (rdet) { rdet.busy = false; drawRecipe(); }
+    if (!rdet.busy) rdet.busy = true; rdet.err = ""; drawRecipe();
+    let r = null;
+    try { r = await api(url, body); } catch (e) { if (rdet) rdet.err = e.message; }
+    if (rdet) rdet.busy = false;
+    if (r && rdet) await after(r);
+    else if (rdet) drawRecipe();
     last = ""; load();
   };
-  const on = (sel, fn) => { const b = el.querySelector(sel); if (b) b.onclick = fn; };
-  on("[data-rsave]", () => { readRecipe(); call(`/api/recipe/${encodeURIComponent(rdet.id)}`, rdet.f, r => { rdet.msg = "Saved"; setRecipe(r); }); });
+  // a change from the server: keep what is being typed in the form
+  const fresh = r => { const f = recipeDirty() ? rdet.f : null; setRecipe(r); if (f) { rdet.f = f; drawRecipe(); } };
+  const id = rdet.id, on = (sel, fn) => { const b = el.querySelector(sel); if (b) b.onclick = fn; };
+  on("[data-rsave]", () => {
+    readRecipe();
+    const prev = { name: rdet.d.name, description: rdet.d.description || "", aspect: rdet.d.aspect, media: rdet.d.media, voiceover: rdet.d.voiceover, add: [...(rdet.d.add || [])] };
+    rdet.busy = "save"; drawRecipe();
+    call(`/api/recipe/${encodeURIComponent(id)}`, rdet.f, r => {
+      setRecipe(r);
+      toast(`Saved ${r.name}`, async () => { const back = await api(`/api/recipe/${encodeURIComponent(id)}`, prev); if (rdet && rdet.id === id) setRecipe(back); last = ""; load(); toast("Put back as it was"); });
+    });
+  });
   on("[data-rreset]", () => setRecipe(rdet.d));
+  on("[data-rdiscard]", () => { const next = rdet.leaving; rdet.leaving = null; if (typeof next === "string") { rdet = null; openRecipe(next); } else closeRecipe(true); });
+  on("[data-rkeep]", () => { rdet.leaving = null; drawRecipe(); const s = el.querySelector("[data-rsave]"); if (s) s.focus(); });
+  const undoLast = r => { const h = (r.history || []).find(x => x.can_revert); return h ? () => call(`/api/recipe/${encodeURIComponent(id)}/revert`, { i: h.i }, x => { fresh(x); toast("Put back"); }) : null; };
+  el.querySelectorAll("[data-rlook]").forEach(b => b.onclick = () => {
+    const x = rdet.d.looks[+b.dataset.rlook];
+    call(`/api/recipe/${encodeURIComponent(id)}/unlook`, { key: x.key, field: x.field }, r => { fresh(r); toast(`Removed: ${x.label}`, undoLast(r)); });
+  });
+  el.querySelectorAll("[data-rrule]").forEach(b => b.onclick = () => {
+    const x = rdet.d.rules[+b.dataset.rrule];
+    call(`/api/recipe/${encodeURIComponent(id)}/unrule`, { rule: x }, r => { fresh(r); toast("Rule removed", undoLast(r)); });
+  });
+  el.querySelectorAll("[data-rrevert]").forEach(b => b.onclick = () => {
+    call(`/api/recipe/${encodeURIComponent(id)}/revert`, { i: +b.dataset.rrevert }, r => { fresh(r); toast("Reverted. It's in History if you want it again."); });
+  });
   on("[data-rdup]", () => { readRecipe(); rdet.dup = { name: `${rdet.d.name} copy` }; drawRecipe(); const n = $("#rdupname"); n.focus(); n.select(); });
   on("[data-rdupx]", () => { rdet.dup = null; drawRecipe(); });
-  on("[data-rdupgo]", () => { readRecipe(); call(`/api/recipe/${encodeURIComponent(rdet.id)}/duplicate`, { name: rdet.dup.name }, r => openRecipe(r.id)); });
+  on("[data-rdupgo]", () => { readRecipe(); call(`/api/recipe/${encodeURIComponent(id)}/duplicate`, { name: rdet.dup.name }, r => { rdet = null; openRecipe(r.id); toast(`Made ${r.name}`); }); });
   on("[data-rdel]", () => { readRecipe(); rdet.del = { text: "" }; drawRecipe(); $("#rdelname").focus(); });
   on("[data-rdelx]", () => { rdet.del = null; drawRecipe(); });
-  on("[data-rdelgo]", () => { readRecipe(); call(`/api/recipe/${encodeURIComponent(rdet.id)}/delete`, { confirm: rdet.del.text }, () => { rdet = null; $("#drawer").innerHTML = ""; }); });
+  on("[data-rdelgo]", () => { readRecipe(); const nm = rdet.d.name; call(`/api/recipe/${encodeURIComponent(id)}/delete`, { confirm: rdet.del.text }, () => { rdet = null; $("#drawer").innerHTML = ""; render(); backToOpener(); toast(`Deleted ${nm}. Its files are in the app's recipes/deleted folder.`); }); });
 }
+document.addEventListener("keydown", e => {   // Ctrl+S in a recipe drawer saves
+  if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== "s" || !rdet || !rdet.d) return;
+  e.preventDefault();
+  const b = $("#drawer [data-rsave]");
+  if (b && !b.disabled) { readRecipe(); b.click(); }
+});
 document.addEventListener("click", e => { const b = e.target.closest && e.target.closest("[data-ropen]"); if (b) openRecipe(b.dataset.ropen); });
 
 function readCreator() {
   if (!$("#chandle")) return;
   cform.handle = $("#chandle").value; cform.folder = $("#cfolder").value; cform.links = $("#clinks").value;
 }
+let rgridAt = null;
 function bindRecipes() {
   const app = $("#app");
+  const rcs = [...app.querySelectorAll(".rcard")];
+  const rrove = () => { const t = rcs.find(c => c.dataset.ropen === rgridAt) || rcs[0]; rcs.forEach(c => c.tabIndex = c === t ? 0 : -1); };
+  rcs.forEach(c => { c.onkeydown = e => gridKey(e, c, "#app .rcard"); c.onfocus = () => { rgridAt = c.dataset.ropen; rrove(); }; });
+  rrove();
+  app.querySelectorAll("[data-cretry]").forEach(b => b.onclick = () => {   // the form, filled in again, ready to change and run
+    readCreator(); cform.handle = b.dataset.cretry; if (b.dataset.cbasev) cform.base = b.dataset.cbasev; render();
+    const h = $("#chandle"); if (h) { h.scrollIntoView({ block: "center" }); h.focus(); }
+  });
+  app.querySelectorAll("[data-cdismiss]").forEach(b => b.onclick = async () => {
+    b.disabled = true;
+    try { await api(`/api/creator/${encodeURIComponent(b.dataset.cdismiss)}/dismiss`, {}); toast("Dismissed"); } catch (e) { toast(e.message); }
+    last = ""; load();
+  });
   if (!$("#chandle")) return;
   app.querySelectorAll("[data-cbase]").forEach(b => b.onclick = () => { readCreator(); cform.base = b.dataset.cbase; render(); });
   const pick = $("#cfiles");
@@ -1874,7 +1977,7 @@ function settingsPage() {
   return `<h2>Settings</h2>
     <div class="row"><div class="k">CapCut drafts folder (found automatically)</div>${esc(data.drafts)}</div>
     <div class="row"><div class="k">B-roll folder</div>
-      <div style="display:flex;gap:8px;margin-top:6px"><input id="broll" style="flex:1;border:1px solid var(--line);border-radius:8px;padding:6px 10px" placeholder="C:\\Users\\you\\Videos\\B-roll" value="${esc(s.broll_folder || "")}"><button class="btn" id="savebroll">Save</button></div>
+      <div style="display:flex;gap:8px;margin-top:6px"><input id="broll" class="rin" style="flex:1" aria-label="B-roll folder" placeholder="C:\\Users\\you\\Videos\\B-roll" value="${esc(s.broll_folder || "")}"><button class="btn" id="savebroll">Save</button></div>
       <div class="err" id="brollerr"></div></div>`;
 }
 
@@ -1919,7 +2022,8 @@ document.addEventListener("keydown", e => {   // Escape: the Recent menu, then t
   const t = e.target;
   if (t && t.id === "hq" && t.value) return;   // the search box clears itself
   if (t && $("#drawer").contains(t) && (t.tagName === "TEXTAREA" || (t.tagName === "INPUT" && t.type === "text" && t.id !== "pq"))) { t.blur(); $("#drawer h2") && $("#drawer h2").focus(); return; }
-  if (newp) closeNew(); else if (panel) closePanel(); else if (pick) closePick();
+  if (rdet && rdet.leaving) { rdet.leaving = null; drawRecipe(); return; }   // Escape on the question: keep editing
+  if (newp) closeNew(); else if (panel) closePanel(); else if (pick) closePick(); else if (rdet) closeRecipe();
 });
 document.addEventListener("keydown", e => {   // "/" on Home: the project search
   if (e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey || route().startsWith("job/")) return;
@@ -1951,7 +2055,7 @@ function render() {
   drawHeader(page, page === "job" ? decodeURIComponent(r.slice(4)) : null);
   const app = $("#app");
   app.classList.toggle("wide", page === "job");
-  app.classList.toggle("withdrawer", page !== "job" && !!(panel || newp || pick));
+  app.classList.toggle("withdrawer", page !== "job" && !!(panel || newp || pick || rdet));
   if (page === "job") {
     const id = decodeURIComponent(r.slice(4));
     const ae = document.activeElement, keepSel = focusSel(ae);
@@ -2062,10 +2166,10 @@ function rove() {
   const at = vis.find(c => c.dataset.project === gridAt) || vis[0];
   document.querySelectorAll("#app .card.proj").forEach(c => c.tabIndex = c === at ? 0 : -1);
 }
-function gridKey(e, c) {
+function gridKey(e, c, sel = "#app .card.proj:not([hidden])") {
   const keys = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"];
   if (!keys.includes(e.key)) return;
-  const vis = [...document.querySelectorAll("#app .card.proj:not([hidden])")];
+  const vis = [...document.querySelectorAll(sel)];
   const i = vis.indexOf(c);
   if (i < 0) return;
   e.preventDefault();

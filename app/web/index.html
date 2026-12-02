@@ -127,8 +127,8 @@
   .hint { color: var(--muted); font-size: var(--fs-xs); }
 
   /* the job page */
-  .job { display: grid; grid-template-columns: var(--job-left, 340px) 12px minmax(280px, 1fr) 12px var(--job-right, 320px); gap: 2px; height: calc(100vh - 56px - 24px - 31px - 16px); }   /* header, top padding, crumbs, bottom padding: no page scroll */
-  .job.noscript { grid-template-columns: var(--job-left, 340px) 12px minmax(280px, 1fr); }
+  .job { display: grid; grid-template-columns: var(--job-left, clamp(340px, 26vw, 440px)) 12px minmax(280px, 1fr) 12px var(--job-right, 320px); gap: 2px; height: calc(100vh - 56px - 24px - 31px - 16px); }   /* header, top padding, crumbs, bottom padding: no page scroll */
+  .job.noscript { grid-template-columns: var(--job-left, clamp(340px, 26vw, 440px)) 12px minmax(280px, 1fr); }
   .gutter { cursor: col-resize; position: relative; touch-action: none; }
   .gutter::after { content: ""; position: absolute; top: 50%; left: 50%; width: 4px; height: 40px; margin: -20px 0 0 -2px; border-radius: 2px; background: var(--line); transition: background .12s, height .12s; }
   .gutter:hover::after, body.resizing .gutter::after { background: var(--accent); height: 64px; margin-top: -32px; }
@@ -177,12 +177,12 @@
   .tools { align-self: flex-start; display: flex; flex-direction: column; gap: 4px; }
   .tools-run { align-self: flex-start; background: none; border: 0; padding: 0 12px; color: var(--muted); font-size: var(--fs-xs); cursor: pointer; text-align: left; }
   .tools-run:hover { color: var(--ink); }
-  .done-banner { margin-top: 8px; padding: 10px 12px; border-radius: 8px; background: #e3f4e8; color: var(--ink); font-size: var(--fs-sm); display: grid; gap: 6px; }
-  .db-t { display: flex; align-items: center; gap: 6px; font-weight: 600; }
-  .db-t svg { color: var(--good); flex: none; }
-  .db-n { display: flex; align-items: center; gap: 8px; }
-  .db-n b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .db-s { color: var(--ink-2); font-size: var(--fs-xs); }
+  .done-banner { margin-top: 8px; padding: 6px 6px 6px 10px; border-radius: 8px; background: #e3f4e8; color: var(--ink); font-size: var(--fs-sm); display: flex; align-items: center; gap: 8px; }
+  .done-banner svg { color: var(--good-ink); flex: none; }
+  .done-banner b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+  .done-banner .btn { flex: none; }
+  .marks { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .hd-right { display: inline-flex; align-items: center; gap: 10px; flex: none; }
   .an-more { background: none; border: 0; padding: 0; color: var(--accent); font-size: var(--fs-xs); cursor: pointer; }
   @media (prefers-reduced-motion: reduce) { .dot, .pill.work.live::before, .pstep.doing { animation: none; } }
   .chatbox { border-top: 1px solid var(--line); padding: 10px; display: flex; gap: 8px; align-items: flex-end; }
@@ -821,11 +821,10 @@ function jobStatus(j, aiEdit, learnOpen, stages) {   // {pill, line}: where the 
   if (j.state === "done") {
     // the pill counts what still waits on you, so "Done" never sits over an open decision
     const name = aiEdit || j.project + " - AI edit";
+    // one line: the AI edit to open in CapCut and a way to copy its name; the rest of the column belongs to Results
     const next = stages && stages.retouch !== "done" ? " Next: retouch it there, then Learn my changes." : "";
     return { pill: learnOpen ? pill("wait", `Done · ${learnOpen} to place`) : pill("good", "Done"),
-      line: `<div class="done-banner"><div class="db-t">${CHECK_ICON}Your edit is in CapCut</div>
-        <div class="db-n"><b title="${esc(name)}">${esc(name)}</b><button class="btn small" data-copyname="${esc(name)}">Copy name</button></div>
-        <div class="db-s">Every layer can be changed there.${next}</div></div>` };
+      line: `<div class="done-banner" title="Your edit is in CapCut. Every layer can be changed there.${next}">${CHECK_ICON}<span class="sr-only">Your edit is in CapCut: </span><b>${esc(name)}</b><button class="btn small" data-copyname="${esc(name)}">Copy name</button></div>` };
   }
   if (j.state === "waiting") return { pill: pill("wait", "Waiting for you"), line: esc(j.needs || "Reply to Claude") };
   if (j.state === "queued") return { pill: pill("work live", "Starting"), line: "Starting Claude…" };
@@ -968,6 +967,8 @@ function animPanel(M, jobDone) {
 }
 
 /* Learn: each change Claude found waits here; the user sends it to every video, to some recipes, or skips it */
+let lpHistOpen = false;   // the list of changes already placed, folded by default
+document.addEventListener("click", e => { if (e.target.closest && e.target.closest("[data-lphist]")) { lpHistOpen = !lpHistOpen; render(); } });
 const learnPick = {};   // n -> Set of targets ("all" or recipe ids), kept across the page's refreshes
 function pickOf(it) {
   if (!learnPick[it.n]) learnPick[it.n] = new Set(it.suggest || []);
@@ -990,17 +991,18 @@ function learnPanel(L) {
         <span class="lp-or">or only:</span>
         ${rs.map(r => `<label class="${all ? "off" : ""}"><input type="checkbox" data-lp="${esc(r.id)}" ${all ? "disabled" : ""} ${!all && pick.has(r.id) ? "checked" : ""}> ${esc(r.name)}</label>`).join("")}
       </div>
-      <div class="lp-btns"><button class="btn small primary" data-lp-apply ${pick.size ? "" : "disabled"}>Apply</button><button class="btn small" data-lp-skip>Skip</button></div>
+      <div class="lp-btns"><button class="btn small ${open.length === 1 ? "primary" : ""}" data-lp-apply ${pick.size ? "" : "disabled"}>Apply</button><button class="btn small" data-lp-skip>Skip</button></div>
     </div>`;
   };
   const ready = open.filter(it => pickOf(it).size).length;
   return `<div class="learn">
     <h3>What I learned from your changes</h3>${errLine("learn")}
-    ${open.length ? `<div class="lp-warn"><b>${plural(open.length, "change")} not saved yet.</b> Claude only finds the changes; nothing goes into your style until you press Apply. The ticks are where it will go${L.recipe ? ` (suggested: ${esc(whereName(L.recipe, rs))})` : ""}. “Every video” changes the shared style every recipe starts from.
-      <div class="lp-btns" style="margin-top:8px"><button class="btn small primary" data-lp-all ${ready ? "" : "disabled"}>Apply all ${ready} as ticked</button><button class="btn small" data-lp-skipall>Skip all</button></div></div>`
-      : `<div class="hint">All changes placed: they are in your style.</div>`}
     ${open.map(row).join("")}
-    ${done.length ? `<div class="lp-done">${done.map(it => `<div>✓ ${esc(it.label)} → ${it.applied_to === "skipped" ? "skipped" : it.applied_to.map(t => esc(whereName(t, rs))).join(", ")}</div>`).join("")}</div>` : ""}
+    ${open.length ? `<div class="hint" style="margin-top:8px">Nothing goes into your style until you press Apply. The ticks are where it goes${L.recipe ? ` (suggested: ${esc(whereName(L.recipe, rs))})` : ""}; “Every video” changes the shared style every recipe starts from.</div>
+      ${open.length > 1 ? `<div class="lp-btns"><button class="btn small primary" data-lp-all ${ready ? "" : "disabled"}>Apply all ${ready} as ticked</button><button class="btn small" data-lp-skipall>Skip all</button></div>` : ""}`
+      : `<div class="hint">All changes placed: they are in your style.</div>`}
+    ${done.length ? `<button class="an-more" data-lphist aria-expanded="${lpHistOpen}" style="margin-top:8px">${lpHistOpen ? "Hide placed changes" : `${plural(done.length, "change")} placed ›`}</button>
+      ${lpHistOpen ? `<div class="lp-done">${done.map(it => `<div>✓ ${esc(it.label)} → ${it.applied_to === "skipped" ? "skipped" : it.applied_to.map(t => esc(whereName(t, rs))).join(", ")}</div>`).join("")}</div>` : ""}` : ""}
   </div>`;
 }
 function bindLearn() {
@@ -1180,30 +1182,37 @@ function jobPage(id) {
   const { job: j, feed, script, stages } = jobData;
   // once the job is done its steps are history: folded to one line so Results gets the room
   const folded = j.state === "done" && stepsOpen !== j.id && j.steps.length > 0;
-  const steps = folded ? `<button class="steps-more" data-steps>Show all ${plural(j.steps.length, "step")}</button>`
-    : j.steps.length ? `<ul class="steps">${j.steps.map((s, k) => {
+  const steps = folded ? ""
+    : j.steps.length ?`<ul class="steps">${j.steps.map((s, k) => {
     const now = !s.done && j.state !== "done" && k === j.steps.length - 1;
     return `<li><span class="ic ${s.done || j.state === "done" ? "ok" : now ? "now" : ""}">${s.done || j.state === "done" ? "✓" : ""}</span><span>${esc(s.text)}</span></li>`;
-  }).join("")}</ul>${j.state === "done" ? `<button class="steps-more" data-steps style="margin-top:8px">Hide the steps</button>` : ""}` : `<p class="empty">Claude posts its steps here as it works.</p>`;
+  }).join("")}</ul>` : `<p class="empty">Claude posts its steps here as it works.</p>`;
   const learnOpen = (jobData.learn.items || []).filter(x => !x.done).length;
+  // Results opens on what waits on you, then the stage the job is at, then the rest in stage order
+  const skip = s => ["done", "skipped"].includes(stages[s]);
+  const current = ["learn", "voiceover", "post"].find(s => !skip(s));
+  const order = [...new Set([...(learnOpen ? ["learn"] : []), ...(current ? [current] : []), "edit", "learn", "voiceover", "post"])];
+  const panelOf = { edit: () => animPanel(jobData.motion, j.state === "done"), learn: () => learnPanel(jobData.learn),
+                    voiceover: () => voPanel(jobData.voiceover), post: () => postPanel(jobData.post) };
+  const results = order.map(s => panelOf[s]()).join("");
+  const resultsSub = { learn: "At the Learn stage", voiceover: "At the Voiceover stage, first below", post: "At the Post stage: your captions first" }[current] || "What Claude made for this edit";
   const retouchDone = stages.retouch === "done";
   // two kinds of buttons: work Claude does for you, and marks you set to track where the video is
   const posted = stages.post === "done", jobDone = j.state === "done";
   const chip = (act, on, label, title, dis) => `<button class="pchip ${on ? "on" : ""}" data-act="${act}" ${dis ? "disabled" : ""} title="${esc(title)}"><span class="pbox">${on ? "✓" : ""}</span>${label}</button>`;
-  const next = `<div class="nextrow">${errLine("act")}
-    <div class="nr-g"><div class="nr-k">Ask Claude</div>
-    <div class="nr-btns">
-      <button class="btn small" data-act="learn" ${j.done_once && !jobData.running ? "" : "disabled"} title="Claude reads what you changed by hand in the AI edit; you pick where each change goes">${stages.learn === "done" ? "Learn again" : "Learn my changes"}</button>
-      <button class="btn small" data-act="post" ${j.done_once && !jobData.post.busy ? "" : "disabled"} title="Optional. Sonnet writes the hooks, YouTube title and description, TikTok and Facebook captions">${Object.keys(jobData.post.cards || {}).length ? "Captions again" : "Captions & titles"}</button>
-      ${voButtons(j, jobData)}
-    </div></div>
-    <div class="nr-g"><div class="nr-k">Mark progress</div>
-    <div class="nr-btns">
+  // Mark progress lives in the Progress card; under Results is only work Claude does for you, and saving a recipe
+  const marks = `<div class="marks" role="group" aria-label="Mark progress">
       ${chip("retouched", retouchDone, "Retouched", retouchDone ? "You finished retouching in CapCut" : "Tick when you have finished fixing things by hand in CapCut", !j.done_once || retouchDone)}
       ${chip("posted", posted, "Posted", posted ? "Posted. Click if it is not posted after all" : "Tick when the video is up, with or without captions written here", false)}
       ${chip("done", jobDone, "Job done", jobDone ? "This job is done" : "Tick to close this job: Claude stops waiting on it", jobDone)}
-    </div></div>
-    <div class="nr-btns">${saveRecipeUI(j)}</div>
+    </div>`;
+  const next = `<div class="nextrow">${errLine("act")}
+    <div class="nr-btns" role="group" aria-label="Ask Claude">
+      <button class="btn small" data-act="learn" ${j.done_once && !jobData.running ? "" : "disabled"} title="Claude reads what you changed by hand in the AI edit; you pick where each change goes">${stages.learn === "done" ? "Learn again" : "Learn my changes"}</button>
+      <button class="btn small" data-act="post" ${j.done_once && !jobData.post.busy ? "" : "disabled"} title="Optional. Sonnet writes the hooks, YouTube title and description, TikTok and Facebook captions">${Object.keys(jobData.post.cards || {}).length ? "Captions again" : "Captions & titles"}</button>
+      ${voButtons(j, jobData)}
+      ${saveRecipeUI(j)}
+    </div>
   </div>`;
   const imgs = m => (m.images || []).length ? `<div class="imgs">${m.images.map(n => { const u = `/chatimg/${encodeURIComponent(j.id)}/${encodeURIComponent(n)}`; return `<a href="${u}" target="_blank"><img src="${u}" alt="Attached image"></a>`; }).join("")}</div>` : "";
   const one = m => `<div class="msg ${esc(m.kind)}">${imgs(m)}${m.kind === "claude" ? md(m.text) : m.text ? `<div class="mt">${esc(m.text)}</div>` : ""}</div>`;
@@ -1227,14 +1236,11 @@ function jobPage(id) {
   <div class="job ${script.length ? "" : "noscript"}">
     <div class="stack">
     <div class="col topcard">
-      ${(s => cardHead("Progress", s.line + (learnOpen && j.state !== "waiting" ? ` <b>${plural(learnOpen, "change")} from Learn still ${learnOpen > 1 ? "wait" : "waits"} on you, at the top of Results.</b>` : "")
-        + (waitAction(j) ? `<div class="wa">${waitAction(j)}</div>` : ""), s.pill))(jobStatus(j, jobData.ai_edit, learnOpen, stages))}
-      <div class="bd" id="stepsbd">${steps}</div>
+      ${(s => cardHead("Progress", s.line + (waitAction(j) ? `<div class="wa">${waitAction(j)}</div>` : "") + marks,
+        `<span class="hd-right">${j.state === "done" && j.steps.length ? `<button class="steps-more" data-steps aria-expanded="${!folded}">${folded ? plural(j.steps.length, "step") : "Hide steps"}</button>` : ""}${s.pill}</span>`))(jobStatus(j, jobData.ai_edit, learnOpen, stages))}
+      ${steps ? `<div class="bd" id="stepsbd">${steps}</div>` : ""}
     </div>
-    ${(r => r ? `<div class="col">${cardHead("Results", learnOpen ? `${plural(learnOpen, "change")} to place first, then what Claude made` : "What Claude made for this edit")}<div class="bd" id="leftbd">${r}</div>${next}</div>` : `<div class="col nores">${next}</div>`)(
-      // what waits on you comes first; what Claude made follows
-      learnOpen ? learnPanel(jobData.learn) + animPanel(jobData.motion, j.state === "done") + voPanel(jobData.voiceover) + postPanel(jobData.post)
-                : animPanel(jobData.motion, j.state === "done") + learnPanel(jobData.learn) + voPanel(jobData.voiceover) + postPanel(jobData.post))}
+    ${(r => r ? `<div class="col">${cardHead("Results", learnOpen ? `${plural(learnOpen, "change")} to place first` : resultsSub)}<div class="bd" id="leftbd">${r}</div>${next}</div>` : `<div class="col nores">${next}</div>`)(results)}
     </div>
     <div class="gutter" data-gutter="left" role="separator" aria-orientation="vertical" aria-label="Resize the left panel" tabindex="0" title="Drag or use the arrow keys to resize · double-click or Home to reset"></div>
     <div class="stack">

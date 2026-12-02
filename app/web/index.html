@@ -456,7 +456,7 @@ let drawerFrom = null;   // what opened the drawer (a card, an action), so closi
 let panel = null;      // {name, info, form}
 let newp = null;       // New from clips: {name, files: [File], folder, form, busy, err, note, capcutOpen}
 let pick = null;       // Edit a CapCut project: {q}
-let jobData = null, jobLast = "", jobTimer = null, chatDraft = "", chatImages = [];
+let jobData = null, jobLast = "", jobTimer = null, chatDraft = "", chatImages = [], chatDrafts = {}, jobGone = false;
 
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const $ = s => document.querySelector(s);
@@ -1207,14 +1207,15 @@ function animPanel(M, jobDone) {
   const done = M.clips.filter(c => c.state === "passed" || c.state === "failed").length;
   return `<div class="anim">
     <h3>Animations <span class="hint">${esc(style || "")} · ${esc(M.effort || "")} · ${jobDone ? [[M.clips.filter(c => c.state === "passed").length, "used"], [M.clips.filter(c => c.state === "failed").length, "pop-up instead"],
-        [M.clips.length - done, "not finished"]].filter(([n]) => n).map(([n, w]) => `${n} ${w}`).join(" · ") : `${done} of ${M.clips.length} done`}</span></h3>
+        [M.clips.length - done, "dropped"]].filter(([n]) => n).map(([n, w]) => `${n} ${w}`).join(" · ") : `${done} of ${M.clips.length} done`}</span></h3>
     ${M.clips.map((c, k) => {
+      const key = k + ":" + c.line, open = anOpen.has(key);
       const live = c.state === "building" || c.state === "checking";
       const stale = live && jobDone;   // the job ended before this clip did
-      const label = stale ? "Not finished" : jobDone && c.state === "passed" ? "Used" : ANIM_STATE[c.state] || c.state;
+      const label = stale ? "Dropped" : jobDone && c.state === "passed" ? "Used" : ANIM_STATE[c.state] || c.state;
+      const sheet = c.sheet && (!jobDone || c.state === "passed" || open);   // only what reached CapCut shows its sheet unasked
       const badge = c.state === "passed" ? "ok" : live && !stale ? "doing" : "";
-      const key = k + ":" + c.line, open = anOpen.has(key);
-      const status = [live && !stale && c.round ? `round ${c.round} of ${c.rounds}` : "", c.state !== "passed" && c.fails.length ? `${c.state === "failed" || stale ? "missed" : "fixing"}: ${esc(c.fails.join(", "))}` : ""].filter(Boolean).join(" · ");
+      const status = [live && !stale && c.round ? `round ${c.round} of ${c.rounds}` : "", c.state !== "passed" && c.fails.length ? `${stale ? "the job ended before it passed" : c.state === "failed" ? "missed" : "fixing"}: ${esc(c.fails.join(", "))}` : ""].filter(Boolean).join(" · ");
       const more = [esc(c.chosen), c.minutes ? `${c.minutes} min` : "", c.tokens ? `${tok(c.tokens)} tokens` : ""].filter(Boolean).join(" · ");
       return `<div class="an-row">
       <div class="an-top"><span class="badge ${badge}">${label}</span>
@@ -1222,13 +1223,15 @@ function animPanel(M, jobDone) {
       <div class="hint">${status ? status + " · " : ""}<button class="an-more" data-anopen="${esc(key)}" aria-expanded="${open}">${open ? "Hide details" : "Details"}</button>${jobDone && c.state !== "passed" && !d0.running
         ? ` · <button class="an-more" data-say="${esc(`Build the animation for the line “${c.line}” again, then put it on its line in the AI edit.`)}" title="Sends this to Claude in the chat">Ask Claude to build it again</button>` : ""}</div>
       ${open ? `<div class="hint">${more}</div>` : ""}
-      ${c.sheet ? `<a href="${c.sheet}?r=${c.round}" target="_blank" title="Open the contact sheet"><img class="an-sheet" src="${c.sheet}?r=${c.round}" alt="Contact sheet: ${esc(c.line.slice(0, 60))}"></a>` : ""}
+      ${sheet ? `<a href="${c.sheet}?r=${c.round}" target="_blank" title="Open the contact sheet"><img class="an-sheet" src="${c.sheet}?r=${c.round}" alt="Contact sheet: ${esc(c.line.slice(0, 60))}"></a>` : ""}
     </div>`; }).join("")}
   </div>`;
 }
 
 /* Learn: each change Claude found waits here; the user sends it to every video, to some recipes, or skips it */
 let lpHistOpen = false;   // the list of changes already placed, folded by default
+const lpMore = new Set();   // Learn items showing every recipe, not only the suggested ones
+document.addEventListener("click", e => { const b = e.target.closest && e.target.closest("[data-lpmore]"); if (b) { lpMore.add(+b.dataset.lpmore); render(); const f = document.querySelector(`.lp-item[data-n="${b.dataset.lpmore}"] .lp-opts input:not([data-lp="all"])`); if (f) f.focus(); } });
 document.addEventListener("click", e => { if (e.target.closest && e.target.closest("[data-lphist]")) { lpHistOpen = !lpHistOpen; render(); } });
 const learnPick = {};   // n -> Set of targets ("all" or recipe ids), kept across the page's refreshes
 function pickOf(it) {
@@ -1259,6 +1262,11 @@ function whenText(t) {   // "at 11:42" today, "on 2 Dec at 11:42" before
   const d = new Date(t * 1000), now = new Date(), hm = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
   return d.toDateString() === now.toDateString() ? `at ${hm}` : `on ${d.toLocaleDateString([], { day: "numeric", month: "short" })} at ${hm}`;
 }
+function placedLine(done) {
+  const skipped = done.filter(it => it.applied_to === "skipped").length, placed = done.length - skipped;
+  return !skipped ? "All changes placed: they are in your style." : !placed ? "All changes skipped: nothing went into your style."
+    : `Every change answered: ${placed} in your style, ${skipped} skipped.`;
+}
 function learnPanel(L) {
   const chk = L && L.checked && L.checked.found === 0 ? `<div class="hint" style="margin-top:6px">Checked again ${whenText(L.checked.at)}: nothing new you changed by hand.</div>` : "";
   if (!L || (!L.items.length && !chk)) return "";
@@ -1266,12 +1274,15 @@ function learnPanel(L) {
   const open = L.items.filter(x => !x.done), done = L.items.filter(x => x.done);
   const row = it => {
     const pick = pickOf(it), all = pick.has("all");
+    const shown = lpMore.has(it.n) ? rs : rs.filter(r => pick.has(r.id) || (it.suggest || []).includes(r.id) || r.id === L.recipe);
+    const hidden = rs.length - shown.length;
     return `<div class="lp-item" data-n="${it.n}">
       <div class="lp-label">${esc(it.label)}</div>
       <div class="lp-opts">
         <label class="lp-all"><input type="checkbox" data-lp="all" ${all ? "checked" : ""}> Every video</label>
         <span class="lp-or">or only:</span>
-        ${rs.map(r => `<label class="${all ? "off" : ""}"><input type="checkbox" data-lp="${esc(r.id)}" ${all ? "disabled" : ""} ${!all && pick.has(r.id) ? "checked" : ""}> ${esc(r.name)}</label>`).join("")}
+        ${shown.map(r => `<label class="${all ? "off" : ""}"><input type="checkbox" data-lp="${esc(r.id)}" ${all ? "disabled" : ""} ${!all && pick.has(r.id) ? "checked" : ""}> ${esc(r.name)}</label>`).join("")}
+        ${hidden ? `<button class="an-more" data-lpmore="${it.n}" ${all ? "disabled" : ""}>${plural(hidden, "other recipe")} ›</button>` : ""}
       </div>
       <div class="lp-btns"><button class="btn small ${open.length === 1 ? "primary" : ""}" data-lp-apply ${pick.size ? "" : "disabled"}>Apply</button><button class="btn small" data-lp-skip>Skip</button></div>
     </div>`;
@@ -1282,22 +1293,35 @@ function learnPanel(L) {
     ${open.map(row).join("")}
     ${open.length ? `<div class="hint" style="margin-top:8px">Nothing goes into your style until you press Apply. The ticks are where it goes${L.recipe ? ` (suggested: ${esc(whereName(L.recipe, rs))})` : ""}; “Every video” changes the shared style every recipe starts from.</div>
       ${open.length > 1 ? `<div class="lp-btns"><button class="btn small primary" data-lp-all ${ready ? "" : "disabled"}>Apply all ${ready} as ticked</button><button class="btn small" data-lp-skipall>Skip all</button></div>` : ""}`
-      : L.items.length ? `<div class="hint">All changes placed: they are in your style.</div>` : ""}${chk}
+      : L.items.length ? `<div class="hint">${placedLine(done)}</div>` : ""}${chk}
     ${done.length ? `<button class="an-more" data-lphist aria-expanded="${lpHistOpen}" style="margin-top:8px">${lpHistOpen ? "Hide placed changes" : `${plural(done.length, "change")} placed ›`}</button>
-      ${lpHistOpen ? `<div class="lp-done">${done.map(it => `<div>✓ ${esc(it.label)} → ${it.applied_to === "skipped" ? "skipped" : it.applied_to.map(t => esc(whereName(t, rs))).join(", ")}</div>`).join("")}</div>` : ""}` : ""}
+      ${lpHistOpen ? `<div class="lp-done">${done.map(it => `<div>✓ ${esc(it.label)} → ${it.applied_to === "skipped" ? "skipped" : it.applied_to.map(t => esc(whereName(t, rs))).join(", ")}${
+        it.undo || it.applied_to === "skipped" ? ` <button class="an-more" data-lpundo="${it.n}" aria-label="Undo: ${esc(it.label)}">Undo</button>` : ""}</div>`).join("")}</div>` : ""}` : ""}
   </div>`;
+}
+async function learnUndo(jid, ns) {   // take placed or skipped changes back: they wait in Learn again
+  let back = 0;
+  for (const n of ns) {
+    try { await api(`/api/job/${encodeURIComponent(jid)}/learn/undo`, { n }); back++; }
+    catch (e) { toast(e.message); break; }
+  }
+  if (back === ns.length) toast(back > 1 ? `${back} changes are back in Learn` : "Back in Learn: nothing of it is in your style now");
+  jobLast = ""; if (jobData && jobData.job.id === jid) loadJob(jid);
 }
 function bindLearn() {
   const many = async skip => {
     const items = jobData.learn.items.filter(x => !x.done && (skip || pickOf(x).size));
     if (skip && !confirm(`Skip all ${items.length} changes? None of them goes into your style.`)) return;
+    const jid = jobData.job.id, did = [];
     for (const it of items) {
       const p = pickOf(it);
-      try { await api(`/api/job/${encodeURIComponent(jobData.job.id)}/learn`, { n: it.n, targets: skip ? [] : p.has("all") ? ["all"] : [...p] }); }
+      try { await api(`/api/job/${encodeURIComponent(jid)}/learn`, { n: it.n, targets: skip ? [] : p.has("all") ? ["all"] : [...p] }); did.push(it.n); }
       catch (e) { failJob("learn", e); break; }
     }
-    jobLast = ""; loadJob(jobData.job.id);
+    if (did.length) toast(skip ? `Skipped ${plural(did.length, "change")}` : `Placed ${plural(did.length, "change")} in your style`, () => learnUndo(jid, did.slice().reverse()));
+    jobLast = ""; loadJob(jid);
   };
+  document.querySelectorAll("[data-lpundo]").forEach(b => b.onclick = () => { b.disabled = true; learnUndo(jobData.job.id, [+b.dataset.lpundo]); });
   const a = document.querySelector("[data-lp-all]"), s = document.querySelector("[data-lp-skipall]");
   if (a) a.onclick = () => { a.disabled = true; a.textContent = "Applying…"; many(false); };
   if (s) s.onclick = () => many(true);
@@ -1308,8 +1332,12 @@ function bindLearn() {
       render();
     });
     const send = async targets => {
-      try { await api(`/api/job/${encodeURIComponent(jobData.job.id)}/learn`, { n, targets }); clearErr("learn"); } catch (e) { failJob("learn", e); }
-      jobLast = ""; loadJob(jobData.job.id);
+      const label = it.label, jid = jobData.job.id, rs = jobData.learn.recipes;
+      try {
+        await api(`/api/job/${encodeURIComponent(jid)}/learn`, { n, targets }); clearErr("learn");
+        toast(targets.length ? `Placed in ${targets.map(t => whereName(t, rs)).join(", ")}: ${label}` : `Skipped: ${label}`, () => learnUndo(jid, [n]));
+      } catch (e) { failJob("learn", e); }
+      jobLast = ""; loadJob(jid);
     };
     el.querySelector("[data-lp-apply]").onclick = () => send(pick.has("all") ? ["all"] : [...pick]);
     el.querySelector("[data-lp-skip]").onclick = () => send([]);
@@ -1627,7 +1655,9 @@ document.addEventListener("dblclick", e => {
 
 async function loadJob(id) {
   let text;
-  try { text = await (await fetch("/api/job/" + encodeURIComponent(id))).text(); } catch (e) { return; }
+  try { text = await (await fetch("/api/job/" + encodeURIComponent(id))).text(); }
+  catch (e) { if (!jobGone) { jobGone = true; render(); } return; }
+  if (jobGone) { jobGone = false; jobLast = ""; }
   if (text === jobLast) return;
   jobLast = text;
   try { jobData = JSON.parse(text); } catch (e) { return; }
@@ -1652,8 +1682,9 @@ const CHAT_IMG = ["image/png", "image/jpeg", "image/webp", "image/gif"];
 function addChatImages(files) {
   const imgs = [...files].filter(f => CHAT_IMG.includes(f.type));
   if (!imgs.length) return false;
-  imgs.forEach(f => {
-    if (chatImages.length >= 8) return;
+  const room = 8 - chatImages.length;
+  if (imgs.length > room) failJob("chat", new Error(room > 0 ? `A message takes up to 8 images: ${plural(imgs.length - room, "image")} weren't added.` : "A message takes up to 8 images: send these first, then add more."));
+  imgs.slice(0, Math.max(room, 0)).forEach(f => {
     if (f.size > 15 << 20) { failJob("chat", new Error(`${f.name || "That image"} is over 15 MB, so it wasn't added.`)); return; }
     const r = new FileReader();
     r.onload = () => { if (chatImages.length < 8) { chatImages.push(r.result); render(); const t = $("#chat"); if (t) t.focus(); } };
@@ -1665,7 +1696,9 @@ function addChatImages(files) {
 function bindJob() {
   const t = $("#chat");
   if (!t) return;
-  t.oninput = () => { chatDraft = t.value; };
+  const grow = () => { t.style.height = "auto"; t.style.height = Math.min(t.scrollHeight + 2, 160) + "px"; };
+  grow();
+  t.oninput = () => { chatDraft = t.value; grow(); };
   t.onkeydown = e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendChat(t.value, true); } };
   $("#send").onclick = () => sendChat(t.value, true);
   t.onpaste = e => { if (addChatImages(e.clipboardData ? e.clipboardData.files : [])) e.preventDefault(); };
@@ -2140,7 +2173,7 @@ function render() {
     const ae = document.activeElement, keepSel = focusSel(ae);
     const caret = ae && ["chat", "srname"].includes(ae.id) ? [ae.selectionStart, ae.selectionEnd] : null;
     const scrolls = JOB_SCROLLS.map(([sel]) => { const e = $(sel); return e && { top: e.scrollTop, bottom: e.scrollHeight - e.scrollTop - e.clientHeight < 40 }; });
-    app.innerHTML = jobPage(id);
+    app.innerHTML = (jobGone ? `<div class="err-line" role="alert" style="margin-bottom:10px"><span><b>Can't reach the app's server.</b> This is the job as it last was; it updates again by itself once the server is back.</span></div>` : "") + jobPage(id);
     bindJob();
     if (jobData && jobData.job.id === id) {   // the tab says where the job is, so it reads from beside CapCut
       const j = jobData.job, open = (jobData.learn.items || []).filter(x => !x.done).length;
@@ -2310,7 +2343,10 @@ function onRoute() {
   if (r.startsWith("job/")) {
     if (panel) { panel = null; $("#drawer").innerHTML = ""; }
     const id = decodeURIComponent(r.slice(4));
-    if (!jobData || jobData.job.id !== id) { jobData = null; jobLast = ""; chatDraft = ""; }
+    if (!jobData || jobData.job.id !== id) {   // each job keeps its own unsent message
+      if (jobData) chatDrafts[jobData.job.id] = chatDraft;
+      jobData = null; jobLast = ""; chatDraft = chatDrafts[id] || "";
+    }
     render(); loadJob(id);
     jobTimer = setInterval(() => loadJob(id), 2000);
   } else { render(); load(); }

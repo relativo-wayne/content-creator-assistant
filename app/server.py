@@ -648,6 +648,14 @@ def learn_decide(job_id, body):
     return {"item": it, "learn": learn_view(jobs.get(job_id))}
 
 
+def learn_undecide(job_id, body):
+    """Take a placed or skipped Learn change back: it waits in Learn again."""
+    j = jobs.get(job_id)
+    it = recipes.undecide(j["edit"], body.get("n"))
+    jobs.set_project(j["project"], stages={"learn": "todo"})
+    return {"item": it, "learn": learn_view(jobs.get(job_id))}
+
+
 def recipe_view(rid):
     """One recipe for the Recipes page: its detail, and the projects whose last edit used it."""
     d = recipes.detail(rid)
@@ -1003,9 +1011,10 @@ class Handler(BaseHTTPRequestHandler):
             m = re.match(r"^/api/job/([^/]+)/recipe$", path)
             if m:
                 return self.js(recipe_from_job(m.group(1), body))
-            m = re.match(r"^/api/job/([^/]+)/learn(/start)?$", path)
+            m = re.match(r"^/api/job/([^/]+)/learn(/start|/undo)?$", path)
             if m:
-                return self.js(learn_start(m.group(1)) if m.group(2) else learn_decide(m.group(1), body))
+                return self.js(learn_start(m.group(1)) if m.group(2) == "/start" else
+                               learn_undecide(m.group(1), body) if m.group(2) else learn_decide(m.group(1), body))
             m = re.match(r"^/api/job/([^/]+)/(voiceover|insert|post|facts|posted)$", path)
             if m:
                 jid, act = m.groups()

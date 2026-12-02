@@ -667,12 +667,84 @@ def decide(edit, n, targets):
     if not it or it.get("done"):
         raise ValueError("That change was already decided")
     targets = ["all"] if "all" in targets else [t for t in targets if get(t)]
+    undo = []   # how undecide takes it back out: a recipe's log row (Revert), or what the shared layer had
     for t in targets:
+        if t == "all" and it["kind"] == "style":
+            k, f = it["key"], it["field"]
+            sh = shared_style()
+            had = k in sh if f is None else f in (sh.get(k) or {})
+            old = (sh.get(k) if f is None else (sh.get(k) or {}).get(f)) if had else None
+            own = {}
+            for rid in ids():
+                o = get(rid).get("overrides") or {}
+                if f is None and k in o or f is not None and f in (o.get(k) or {}):
+                    own[rid] = copy.deepcopy(o[k] if f is None else o[k][f])
+            undo.append({"t": "all", "had": had, "old": copy.deepcopy(old), "own": own})
+        elif t == "all":
+            undo.append({"t": "all"})
+        else:
+            undo.append({"t": t, "i": len(_rows(t))})
         if it["kind"] == "style":
             set_value(t, it["key"], it["field"], it["new"], data.get("from"), it["label"])
         else:
             add_rule(t, it["rule"], data.get("from"))
-    it.update(done=True, applied_to=targets or "skipped", at=time.strftime("%Y-%m-%d %H:%M"))
+    it.update(done=True, applied_to=targets or "skipped", at=time.strftime("%Y-%m-%d %H:%M"), undo=undo)
+    _save_proposals(edit, data)
+    return it
+
+
+def undecide(edit, n):
+    """Take a placed (or skipped) change back: what it changed goes back as it was, and it waits in Learn again.
+    Refused when something changed the same look or rule since (undo that first), or for a change placed before
+    Undo existed."""
+    data = proposals(edit)
+    it = next((x for x in data["items"] if x["n"] == int(n)), None)
+    if not it or not it.get("done"):
+        raise ValueError("That change isn't placed")
+    if "undo" not in it and it.get("applied_to") != "skipped":
+        raise ValueError("That change was placed before Undo existed: change it on the Recipes page instead")
+    k, f = it.get("key"), it.get("field")
+    for u in it.get("undo") or []:   # check every place first, so nothing is half undone
+        if u["t"] != "all":
+            rows = _rows(u["t"])
+            if 0 <= u["i"] < len(rows) and not rows[u["i"]].get("reverted") and _newer(rows, u["i"]):
+                raise ValueError(f"{get(u['t'])['name']} changed it again since: undo that first")
+        elif it["kind"] == "style":
+            sh = shared_style()
+            now = sh.get(k) if f is None else (sh.get(k) or {}).get(f)
+            if now != it["new"]:
+                raise ValueError("Your shared style changed it again since: undo that first")
+    for u in it.get("undo") or []:
+        if u["t"] != "all":
+            rows = _rows(u["t"])
+            if 0 <= u["i"] < len(rows) and rows[u["i"]].get("undo") and not rows[u["i"]].get("reverted"):
+                revert(u["t"], u["i"])
+        elif it["kind"] == "style":
+            sh = shared_style()
+            if f is None:
+                if u["had"]:
+                    sh[k] = u["old"]
+                else:
+                    sh.pop(k, None)
+            elif u["had"]:
+                sh.setdefault(k, {})[f] = u["old"]
+            else:
+                (sh.get(k) or {}).pop(f, None)
+            _write(home() / "capcut-style.json", sh)
+            for rid, v in u["own"].items():
+                r = get(rid)
+                if r:
+                    _put_override(r, k, f, v)
+                    _write(folder() / f"{rid}.json", r)
+            log("all", f"reverted: {it['label']}")
+        else:
+            p = home() / "taste.md"
+            if p.exists():
+                lines = [x for x in p.read_text(encoding="utf-8").splitlines() if x.strip() != f"- {it['rule']}"]
+                p.write_text("\n".join(lines).rstrip() + "\n", encoding="utf-8")
+            log("all", f"reverted: rule: {it['rule']}")
+    for x in ("done", "applied_to", "at", "undo"):
+        it.pop(x, None)
     _save_proposals(edit, data)
     return it
 
@@ -721,6 +793,8 @@ def demo():
         # a rule: skipped, then one for every video
         r1 = propose_rule(ed, "Keep the hook under 3 s")
         decide(ed, r1, [])
+        assert undecide(ed, r1)["n"] == r1 and open_count(ed) == 1   # a skip comes back
+        decide(ed, r1, [])
         r2 = propose_rule(ed, "No emoji anywhere")
         decide(ed, r2, ["all"])
         assert "No emoji anywhere" in (Path(t) / "taste.md").read_text(encoding="utf-8")
@@ -734,6 +808,29 @@ def demo():
         except ValueError:
             pass
         assert any("No emoji" in h["change"] for h in history("all"))
+        # Undo for Apply: every video (shared layer and the recipes it cleared), a recipe, a rule
+        set_value("talking-head", "card_hold", None, 7.0)
+        n3 = max(x["n"] for x in proposals(ed)["items"]) + 1
+        data = proposals(ed); data["items"].append({"n": n3, "kind": "style", "key": "card_hold", "field": None, "new": 2.5,
+                                                    "label": "Cards stay up: 2.5 s"}); _save_proposals(ed, data)
+        decide(ed, n3, ["all"])
+        assert shared_style()["card_hold"] == 2.5 and "card_hold" not in get("talking-head")["overrides"]
+        undecide(ed, n3)
+        assert shared_style()["card_hold"] == 2.0 and get("talking-head")["overrides"]["card_hold"] == 7.0 and open_count(ed) == 1
+        decide(ed, n3, ["vo-vlog-tall"])
+        assert style("vo-vlog-tall")["card_hold"] == 2.5
+        set_value("vo-vlog-tall", "card_hold", None, 9.0)
+        try:
+            undecide(ed, n3)
+            raise AssertionError("undid under a newer change")
+        except ValueError:
+            pass
+        revert("vo-vlog-tall", [h for h in history("vo-vlog-tall") if h["can_revert"]][-1]["i"])   # the 9 s change
+        undecide(ed, n3)
+        assert style("vo-vlog-tall")["card_hold"] == 2.0 and "card_hold" not in get("vo-vlog-tall")["overrides"]
+        undecide(ed, r2)
+        assert "No emoji anywhere" not in (Path(t) / "taste.md").read_text(encoding="utf-8")
+        decide(ed, r2, ["all"]); decide(ed, n3, [])
         # the Recipes page: a learned look reverts, a look and a rule come out and go back in
         hy = next(h for h in history("talking-head") if h["can_revert"] and "Pop-up" in h["change"])
         revert("talking-head", hy["i"])

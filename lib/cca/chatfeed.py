@@ -47,10 +47,13 @@ def _append(path, row):
         f.write(json.dumps(row, ensure_ascii=False) + "\n")
 
 
-def feed(edit, kind, text):
+def feed(edit, kind, text, images=None):
     text = (text or "").strip()
-    if text:
-        _append(Path(edit) / "job" / "feed.jsonl", {"at": round(time.time(), 2), "kind": kind, "text": text[:4000]})
+    if text or images:
+        row = {"at": round(time.time(), 2), "kind": kind, "text": text[:4000]}
+        if images:
+            row["images"] = list(images)
+        _append(Path(edit) / "job" / "feed.jsonl", row)
 
 
 def read_feed(edit, n=300):
@@ -67,13 +70,16 @@ def read_feed(edit, n=300):
     return out
 
 
-def say_user(edit, text):
-    """The page's chat box: for Claude, and on the feed."""
-    text = (text or "").strip()[:4000]
-    if not text:
+def say_user(edit, text, images=None):
+    """The page's chat box: for Claude, and on the feed. images: file names in <edit>/job/images/ the user pasted
+    or attached; Claude gets their full paths to open with Read, the page shows them."""
+    text, images = (text or "").strip()[:4000], list(images or [])
+    if not text and not images:
         return False
-    _append(Path(edit) / "job" / "chat.jsonl", {"at": round(time.time(), 2), "text": text})
-    feed(edit, "user", text)
+    d = (Path(edit) / "job" / "images").as_posix()
+    said = text + "".join(f"\n  [image the user attached: {d}/{n} (open it with Read)]" for n in images)
+    _append(Path(edit) / "job" / "chat.jsonl", {"at": round(time.time(), 2), "text": said.strip()})
+    feed(edit, "user", text, images)
     return True
 
 

@@ -115,6 +115,17 @@
   .msg.tool::before { content: "› "; }
   .chatbox { border-top: 1px solid var(--line); padding: 10px; display: flex; gap: 8px; align-items: flex-end; }
   .chatbox textarea { min-height: 40px; max-height: 160px; }
+  .chatwrap { border-top: 1px solid var(--line); }
+  .chatwrap .chatbox { border-top: 0; }
+  .chatwrap.drop { background: var(--soft); outline: 2px dashed var(--muted); outline-offset: -4px; }
+  .attach { padding: 0 10px; height: 40px; font-size: 18px; line-height: 1; }
+  .pend { display: flex; gap: 8px; flex-wrap: wrap; padding: 10px 10px 0; }
+  .pend .pi { position: relative; }
+  .pend img { height: 56px; max-width: 110px; object-fit: cover; border-radius: 6px; border: 1px solid var(--line); display: block; }
+  .pend button { position: absolute; top: -6px; right: -6px; width: 20px; height: 20px; border-radius: 50%; border: 0; background: var(--ink); color: #fff; font-size: 12px; line-height: 20px; padding: 0; cursor: pointer; }
+  .msg .imgs { display: flex; gap: 6px; flex-wrap: wrap; }
+  .msg .imgs + .mt { margin-top: 6px; }
+  .msg .imgs img { max-width: 220px; max-height: 160px; border-radius: 6px; display: block; cursor: zoom-in; background: #fff; }
   .anim { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); }
   .anim h3 { margin: 0 0 6px; font-size: 14px; }
   .an-row { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; margin-top: 8px; }
@@ -192,7 +203,7 @@ let data = null, last = "", filter = "all";
 let panel = null;      // {name, info, form}
 let newp = null;       // New from clips: {name, files: [File], folder, form, busy, err, note, capcutOpen}
 let pick = null;       // Edit a CapCut project: {q}
-let jobData = null, jobLast = "", jobTimer = null, chatDraft = "";
+let jobData = null, jobLast = "", jobTimer = null, chatDraft = "", chatImages = [];
 
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const $ = s => document.querySelector(s);
@@ -781,7 +792,8 @@ function jobPage(id) {
     <button class="btn small" data-act="post" ${j.done_once && !jobData.post.busy ? "" : "disabled"} title="Sonnet writes the hooks, YouTube title and description, TikTok and Facebook captions">${Object.keys(jobData.post.cards || {}).length ? "Write post again" : "Post"}</button>
     <button class="btn small" data-act="done" ${j.state === "done" ? "disabled" : ""}>Mark as done</button>
   </div>`;
-  const msgs = feed.length ? feed.map(m => `<div class="msg ${esc(m.kind)}">${m.kind === "claude" ? md(m.text) : esc(m.text)}</div>`).join("")
+  const imgs = m => (m.images || []).length ? `<div class="imgs">${m.images.map(n => { const u = `/chatimg/${encodeURIComponent(j.id)}/${encodeURIComponent(n)}`; return `<a href="${u}" target="_blank"><img src="${u}" alt="Attached image"></a>`; }).join("")}</div>` : "";
+  const msgs = feed.length ? feed.map(m => `<div class="msg ${esc(m.kind)}">${imgs(m)}${m.kind === "claude" ? md(m.text) : m.text ? `<div class="mt">${esc(m.text)}</div>` : ""}</div>`).join("")
     : `<p class="empty">What Claude does and says shows here.</p>`;
   const scriptCol = script.length ? `<div class="col"><div class="hd"><h3>Script</h3><div class="hint">Struck through: cut. Tags: what goes on the line.</div></div>
     <div class="bd">${script.map(s => `<div class="sline ${esc(s.status === "cut" ? "cut" : s.status === "partly" ? "partly" : "")}">
@@ -798,7 +810,8 @@ function jobPage(id) {
     <div class="col">
       <div class="hd"><h3>Chat with Claude</h3><div class="hint">${jobData.running ? "Claude is on it. A message reaches it at its next step." : "Type a change or a question: Claude picks it up."}</div></div>
       <div class="bd" id="feedbox"><div class="feed">${msgs}</div></div>
-      <div class="chatbox"><textarea id="chat" rows="1" placeholder="Message Claude (Enter sends, Shift+Enter for a new line)">${esc(chatDraft)}</textarea><button class="btn primary" id="send">Send</button></div>
+      <div class="chatwrap" id="chatwrap">${chatImages.length ? `<div class="pend">${chatImages.map((u, k) => `<div class="pi"><img src="${u}" alt="Image to send"><button data-unpend="${k}" title="Remove">×</button></div>`).join("")}</div>` : ""}
+        <div class="chatbox"><button class="btn attach" id="attach" title="Add photos or screenshots (you can also paste or drop them)">📎</button><input type="file" id="attachfile" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden><textarea id="chat" rows="1" placeholder="Message Claude (Enter sends, Shift+Enter for a new line, paste or drop images)">${esc(chatDraft)}</textarea><button class="btn primary" id="send">Send</button></div></div>
     </div>
     ${scriptCol}
   </div>`;
@@ -818,20 +831,46 @@ async function loadJob(id) {
   if (nb && atBottom) nb.scrollTop = nb.scrollHeight;
 }
 
-async function sendChat(text) {
+async function sendChat(text, withImages) {
   text = (text || "").trim();
-  if (!text || !jobData) return;
-  chatDraft = "";
-  try { await api(`/api/job/${encodeURIComponent(jobData.job.id)}/chat`, { text }); } catch (e) { alert(e.message); }
+  const images = withImages ? chatImages.slice() : [];
+  if ((!text && !images.length) || !jobData) return;
+  const keepDraft = chatDraft;
+  chatDraft = ""; if (withImages) chatImages = [];
+  try { await api(`/api/job/${encodeURIComponent(jobData.job.id)}/chat`, { text, images }); }
+  catch (e) { alert(e.message); if (withImages) { chatDraft = keepDraft; chatImages = images; } }
   jobLast = ""; loadJob(jobData.job.id);
+}
+
+const CHAT_IMG = ["image/png", "image/jpeg", "image/webp", "image/gif"];
+function addChatImages(files) {
+  const imgs = [...files].filter(f => CHAT_IMG.includes(f.type));
+  if (!imgs.length) return false;
+  imgs.forEach(f => {
+    if (chatImages.length >= 8) return;
+    if (f.size > 15 << 20) { alert(`${f.name || "That image"} is over 15 MB`); return; }
+    const r = new FileReader();
+    r.onload = () => { if (chatImages.length < 8) { chatImages.push(r.result); render(); const t = $("#chat"); if (t) t.focus(); } };
+    r.readAsDataURL(f);
+  });
+  return true;
 }
 
 function bindJob() {
   const t = $("#chat");
   if (!t) return;
   t.oninput = () => { chatDraft = t.value; };
-  t.onkeydown = e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendChat(t.value); } };
-  $("#send").onclick = () => sendChat(t.value);
+  t.onkeydown = e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendChat(t.value, true); } };
+  $("#send").onclick = () => sendChat(t.value, true);
+  t.onpaste = e => { if (addChatImages(e.clipboardData ? e.clipboardData.files : [])) e.preventDefault(); };
+  const fi = $("#attachfile");
+  $("#attach").onclick = () => fi.click();
+  fi.onchange = () => { addChatImages(fi.files); fi.value = ""; };
+  const w = $("#chatwrap");
+  w.ondragover = e => { if ([...e.dataTransfer.items].some(i => i.kind === "file")) { e.preventDefault(); w.classList.add("drop"); } };
+  w.ondragleave = () => w.classList.remove("drop");
+  w.ondrop = e => { e.preventDefault(); w.classList.remove("drop"); addChatImages(e.dataTransfer.files); };
+  document.querySelectorAll("[data-unpend]").forEach(b => b.onclick = () => { chatImages.splice(+b.dataset.unpend, 1); render(); });
   document.querySelectorAll("[data-say]").forEach(b => b.onclick = () => sendChat(b.dataset.say));
   bindLearn();
   bindPost();

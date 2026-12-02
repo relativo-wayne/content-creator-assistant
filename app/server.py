@@ -22,6 +22,7 @@ POST /api/jobs (Edit in CapCut), /api/job/<id>/chat, /api/job/<id>/done, /api/jo
 /api/settings, /api/new (New from clips: make the CapCut project, then the edit job), /api/upload?project=&file=
 (one dropped file, the raw bytes, saved into the clips folder); GET /api/capcut-open, GET /api/motion?text= (the animation styles before there is a project).
 """
+import base64
 import json
 import os
 import re
@@ -515,9 +516,32 @@ def learn_decide(job_id, body):
     return {"item": it, "learn": learn_view(jobs.get(job_id))}
 
 
-def chat(job_id, text):
+IMG_TYPES = {"image/png": ".png", "image/jpeg": ".jpg", "image/webp": ".webp", "image/gif": ".gif"}
+
+
+def save_chat_images(j, images):
+    """Pasted or attached images (data: URLs) into <edit>/job/images/: their file names. At most 8, 15 MB each."""
+    if len(images) > 8:
+        raise ValueError("Attach 8 images at most")
+    d = Path(j["edit"]) / "job" / "images"
+    names = []
+    for k, u in enumerate(images):
+        m = re.match(r"^data:(image/[\w+.-]+);base64,(.+)$", str(u), re.S)
+        if not m or m.group(1) not in IMG_TYPES:
+            raise ValueError("Only PNG, JPG, WebP or GIF images")
+        raw = base64.b64decode(m.group(2))
+        if len(raw) > 15 << 20:
+            raise ValueError("An image is over 15 MB")
+        d.mkdir(parents=True, exist_ok=True)
+        n = f"{time.strftime('%Y%m%d-%H%M%S')}-{os.urandom(3).hex()}-{k + 1}{IMG_TYPES[m.group(1)]}"
+        (d / n).write_bytes(raw)
+        names.append(n)
+    return names
+
+
+def chat(job_id, text, images=()):
     j = jobs.get(job_id)
-    if not chatfeed.say_user(j["edit"], text):
+    if not chatfeed.say_user(j["edit"], text, save_chat_images(j, list(images or []))):
         raise ValueError("Type a message first")
     jobs.reopen(job_id)
     if os.environ.get("CCA_NO_RUNNER") != "1":
@@ -675,6 +699,13 @@ class Handler(BaseHTTPRequestHandler):
                 if f.exists():
                     return self.send(200, f.read_bytes(), "image/png", "max-age=5")
                 return self.send(404, b"", "text/plain")
+            m = re.match(r"^/chatimg/([^/]+)/([\w-]+\.(png|jpg|webp|gif))$", path)
+            if m:   # an image the user put in the job's chat
+                f = Path(jobs.get(m.group(1))["edit"]) / "job" / "images" / m.group(2)
+                if f.exists():
+                    ct = {"jpg": "image/jpeg"}.get(m.group(3), "image/" + m.group(3))
+                    return self.send(200, f.read_bytes(), ct, "max-age=3600")
+                return self.send(404, b"", "text/plain")
             m = re.match(r"^/motion-style/([\w-]+)/examples/([\w.-]+\.png)$", path)
             if m:   # a style's example still for the picker
                 f = motion.STYLES / m.group(1) / "examples" / m.group(2)
@@ -711,7 +742,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.js(creator_start(body))
             m = re.match(r"^/api/job/([^/]+)/(chat|done)$", path)
             if m:
-                return self.js(chat(m.group(1), body.get("text", "")) if m.group(2) == "chat" else jobs.mark_done(m.group(1)))
+                return self.js(chat(m.group(1), body.get("text", ""), body.get("images")) if m.group(2) == "chat"
+                               else jobs.mark_done(m.group(1)))
             m = re.match(r"^/api/job/([^/]+)/learn(/start)?$", path)
             if m:
                 return self.js(learn_start(m.group(1)) if m.group(2) else learn_decide(m.group(1), body))

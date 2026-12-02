@@ -201,6 +201,7 @@ def project_list():
             "edited": bool(g["copies"]) or stages["edit"] == "done",
             "job": {"id": j["id"], "state": j["state"]} if j else None,
             "learn_open": recipes.open_count(j["edit"]) if j else 0,   # Learn changes still to place, as the job page shows
+            "set_aside": bool(st.get("set_aside")),   # the user won't finish it: out of Home's counts, under its own chip
         })
     rows.sort(key=lambda r: r["changed"], reverse=True)
     return rows
@@ -698,6 +699,12 @@ def retouched(name, undo=False):
     return state(name)
 
 
+def set_aside(name, undo=False):
+    """Set aside: a project the user won't finish leaves Home's counts and waits under its own chip. undo: back."""
+    jobs.set_project(name, set_aside=not undo)
+    return state(name)
+
+
 def save_settings(body):
     s = settings()
     if "broll_folder" in body:
@@ -931,6 +938,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self.js({"voiceover": lambda: voiceover_start(jid), "insert": lambda: insert_start(jid),
                                 "post": lambda: post_start(jid, body), "facts": lambda: facts_start(jid),
                                 "posted": lambda: posted(jid, bool(body.get("undo")))}[act]())
+            m = re.match(r"^/api/project/(.+)/aside$", path)
+            if m:
+                return self.js(set_aside(m.group(1), bool(body.get("undo"))))
             m = re.match(r"^/api/project/(.+)/retouched$", path)
             if m:
                 return self.js(retouched(m.group(1), bool(body.get("undo"))))
@@ -1000,6 +1010,10 @@ def demo():
         retouched("Talk")
         ov = overview()
         assert not ov["needs_you"], "Learn is optional: nothing needs the user"
+        set_aside("Talk")   # won't finish it: out of the counts; Bring back undoes it
+        assert next(r for r in overview()["projects"] if r["name"] == "Talk")["set_aside"]
+        set_aside("Talk", undo=True)
+        assert not next(r for r in overview()["projects"] if r["name"] == "Talk")["set_aside"]
         assert next(r for r in ov["projects"] if r["name"] == "Talk")["stages"]["retouch"] == "done"
         retouched("Talk", undo=True)   # ticked by mistake: back to the user's turn, and ticked again
         assert next(r for r in overview()["projects"] if r["name"] == "Talk")["stages"]["retouch"] == "doing"

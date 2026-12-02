@@ -18,7 +18,7 @@
   button, input, textarea, select { font: inherit; color: inherit; }
   header { display: flex; align-items: center; gap: 28px; padding: 0 28px; height: 56px; background: var(--panel); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 5; }
   header .brand { display: flex; align-items: center; gap: 9px; font-weight: 700; font-size: var(--fs-title); color: var(--ink); text-decoration: none; }
-  header .brand .logo { width: 26px; height: 26px; border-radius: 7px; background: var(--ink); color: #fff; display: inline-flex; align-items: center; justify-content: center; }
+  header .brand .logo { width: 26px; height: 26px; border-radius: 8px; background: var(--ink); color: #fff; display: inline-flex; align-items: center; justify-content: center; }
   header .brand:hover .logo { background: var(--accent); }
   nav { display: flex; height: 100%; }
   nav a { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); text-decoration: none; padding: 0 12px; margin-right: 2px;
@@ -46,6 +46,7 @@
   main { max-width: 1240px; margin: 0 auto; padding: 24px 28px 60px; }
   main.wide { max-width: none; padding-bottom: 16px; }
   h2 { font-size: 15px; font-weight: 600; margin: 28px 0 12px; }
+  h2 .h2note { color: var(--muted); font-size: var(--fs-sm); font-weight: 400; margin-left: 6px; }
   h3 { font-size: 13px; font-weight: 600; margin: 0 0 8px; }
   a { color: var(--accent); }
   .empty { color: var(--muted); }
@@ -56,29 +57,39 @@
   .chip { border: 1px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 999px; padding: 5px 12px; cursor: pointer; }
   .chip.on { background: var(--ink); border-color: var(--ink); color: #fff; }
   .chip .n { color: var(--muted); margin-left: 4px; }
-  .chip.on .n { color: #bbb; }
+  .chip.on .n { color: rgba(255,255,255,.7); }
+  .chips .find { margin-left: auto; display: flex; gap: 8px; align-items: center; }
+  .chips input[type="search"] { width: 220px; border: 1px solid var(--edge); border-radius: 999px; padding: 5px 12px; background: var(--panel); }
+  .chips select { border: 1px solid var(--edge); border-radius: 999px; padding: 5px 10px; background: var(--panel); }
+  .optional { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: baseline; margin-top: 10px; font-size: var(--fs-sm); }
+  .optional .k { color: var(--muted); font-size: var(--fs-label); font-weight: 700; text-transform: uppercase; letter-spacing: .06em; }
+  .optional a { color: #8a5a00; font-weight: 600; text-decoration: none; }
+  .optional a:hover { text-decoration: underline; }
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(156px, 1fr)); gap: 12px; }
   .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; display: flex; flex-direction: column; }
+  .card[hidden] { display: none; }
   .card.proj { cursor: pointer; transition: border-color .12s, box-shadow .12s, transform .12s; }
-  .card.proj:hover, .card.sel { border-color: var(--ink); box-shadow: 0 4px 14px rgba(0,0,0,.08); transform: translateY(-1px); }
+  .card.proj:hover, .card.proj:focus-visible, .card.sel { border-color: var(--ink); box-shadow: 0 4px 14px rgba(0,0,0,.08); transform: translateY(-1px); }
   .thumb { position: relative; aspect-ratio: 4 / 5; background: #ececE8; display: flex; align-items: center; justify-content: center; overflow: hidden; }
   .thumb img { width: 100%; height: 100%; object-fit: cover; }
-  .thumb .none { color: var(--muted); font-size: 12px; }
-  .tag { position: absolute; top: 6px; left: 6px; background: rgba(28,28,26,.72); color: #fff; font-size: 10px; padding: 1px 6px; border-radius: 4px; }
-  .tag.r { left: auto; right: 6px; background: var(--doing); color: #1c1c1a; }
+  .thumb .none { color: var(--muted); font-size: var(--fs-xs); }
+  .tag { position: absolute; top: 6px; left: 6px; display: inline-flex; align-items: center; gap: 5px; font-size: var(--fs-label); font-weight: 600; padding: 1px 7px; border-radius: 10px; }
+  .tag.r { left: auto; right: 6px; background: #fff1d6; color: #8a5a00; }   /* Claude is editing it now */
+  .tag.r .dot { width: 6px; height: 6px; }
+  .tag.bad { background: #fde8e6; color: var(--bad); }
   .body { padding: 8px 10px 9px; display: flex; flex-direction: column; gap: 2px; }
-  .name { font-weight: 600; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .meta { color: var(--muted); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .name { font-weight: 600; font-size: var(--fs-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .meta { color: var(--muted); font-size: var(--fs-label); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .pbar { display: grid; gap: 3px; margin-top: 6px; }
   .pstep { min-width: 0; height: 4px; border-radius: 2px; background: var(--todo); }
   .pstep.done { background: var(--good); }
   .pstep.doing { background: var(--doing); animation: pulse 1.4s infinite; }
   .pstep.next { background: #cfcfc8; }
-  .stage { color: var(--muted); font-size: 11px; margin-top: 4px; }
+  .stage { color: var(--muted); font-size: var(--fs-label); margin-top: 4px; }
   .stage .cnt { color: var(--ink); font-weight: 600; }
   .meta2 { display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-top: 3px; }
   .meta2 .stage { margin-top: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .learned { position: absolute; bottom: 6px; right: 6px; font-size: 10px; border-radius: 10px; padding: 1px 7px; background: rgba(255,255,255,.92); color: var(--muted); }
+  .learned { position: absolute; bottom: 6px; right: 6px; font-size: var(--fs-label); border-radius: 10px; padding: 1px 7px; background: rgba(255,255,255,.92); color: var(--muted); }
   .learned.yes { background: #e3f4e8; color: var(--good-ink); }
   .learned.doing { background: #fff1d6; color: #8a5a00; }
   .actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; margin: 4px 0 22px; max-width: 900px; }
@@ -88,11 +99,11 @@
   .action .ico { flex: none; width: 40px; height: 40px; border-radius: 10px; background: var(--accent); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 22px; line-height: 1; }
   .action:hover .ico { box-shadow: 0 2px 8px rgba(47,111,237,.35); }
   .action .title { font-weight: 600; font-size: 15px; }
-  .action .sub { color: var(--muted); font-size: 12.5px; margin-top: 2px; }
+  .action .sub { color: var(--muted); font-size: var(--fs-xs); margin-top: 2px; }
   .row { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; margin-bottom: 10px; }
   .row .k { color: var(--muted); font-size: 12px; }
   .needs { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; }
-  .need { background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--doing); border-radius: var(--radius); padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
+  .need { background: #fffaf0; border: 1px solid #f0d58a; border-radius: var(--radius); padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
   .need .p { font-weight: 600; }
   .btn { border: 1px solid var(--line); background: var(--panel); border-radius: 8px; padding: 7px 14px; cursor: pointer; }
   .btn:hover { border-color: var(--ink); }
@@ -102,12 +113,21 @@
   .btn.small { padding: 4px 10px; font-size: var(--fs-xs); }
   .foot { color: var(--muted); font-size: 12px; margin-top: 40px; }
   .err { color: var(--bad); font-size: 12px; min-height: 16px; }
-  .card, .row, .need, .live { border-color: var(--edge); box-shadow: var(--shadow); }
+  .card, .row, .live { border-color: var(--edge); }
+  .card, .row, .need, .live { box-shadow: var(--shadow); }
 
   /* the project panel */
   .drawer { position: fixed; top: 56px; right: 0; bottom: 0; width: 35%; min-width: 380px; background: var(--panel); border-left: 1px solid var(--line); box-shadow: -8px 0 24px rgba(0,0,0,.06); overflow-y: auto; padding: 20px 22px 28px; z-index: 4; }
   .drawer .x { float: right; border: none; background: none; font-size: 20px; cursor: pointer; color: var(--muted); }
   .drawer h2 { margin-top: 0; }
+  .drawer h2:focus { outline: none; }
+  /* the drawer's one action stays in view at the bottom while the choices scroll */
+  .drawer .sec.go { position: sticky; bottom: -28px; margin: 18px -22px -28px; padding: 12px 22px 16px; background: var(--panel); border-top: 1px solid var(--line); }
+  .drawer .lead { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 4px; }
+  .drawer .lead .st { flex: 1 1 100%; color: var(--ink-2); }
+  .drawer details.again { margin-top: 18px; border-top: 1px solid var(--line); padding-top: 12px; }
+  .drawer details.again > summary { cursor: pointer; font-weight: 600; }
+  .drawer .aside { margin-top: 18px; display: flex; gap: 10px; align-items: center; }
   .sec { margin: 18px 0 0; }
   .sec > .k { color: var(--muted); font-size: 12px; margin-bottom: 6px; font-weight: 600; text-transform: uppercase; letter-spacing: .03em; }
   .opts { display: flex; flex-direction: column; gap: 6px; }
@@ -241,7 +261,6 @@
   .btn.danger { color: var(--bad); border-color: #f0c4bf; }
   .undo-wait { background: #fff4d6; border-radius: 8px; padding: 8px 10px; font-size: 13px; margin-top: 6px; }
   .lp-item { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin-top: 8px; }
-  .lp-warn { background: #fff6e0; border: 1px solid #f0d58a; border-radius: 8px; padding: 10px 12px; font-size: var(--fs-sm); margin-top: 6px; }
   .lp-label { font-weight: 600; font-size: var(--fs-sm); margin-bottom: 6px; }
   .lp-opts { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: var(--fs-xs); align-items: center; }
   .lp-opts label { display: inline-flex; gap: 4px; align-items: center; cursor: pointer; }
@@ -384,7 +403,11 @@
 const STAGE_NAMES = { edit: "Edit", retouch: "Retouch", learn: "Learn", voiceover: "Voiceover", post: "Post" };
 const ADD_NAMES = { cut: "Cut", popups: "Pop-ups and headline", broll: "B-roll", motion: "Animations", music: "Music" };
 const VO_NAMES = { recorded: "Already recorded", after: "Record after the edit", none: "None" };
-let data = null, last = "", filter = "all";   // "all", "needs" or a PHASES id
+const HOME = (() => { try { return JSON.parse(sessionStorage.getItem("home") || "{}"); } catch (e) { return {}; } })();
+let data = null, last = "", filter = HOME.filter || "all";   // "all", "needs" or a PHASES id
+let homeQ = HOME.q || "", homeSort = HOME.sort || "changed";   // Home's search and sort, kept for this tab like the filter
+function saveHome() { sessionStorage.setItem("home", JSON.stringify({ filter, q: homeQ, sort: homeSort })); }
+let drawerFrom = null;   // what opened the drawer (a card, an action), so closing it puts focus back there
 let panel = null;      // {name, info, form}
 let newp = null;       // New from clips: {name, files: [File], folder, form, busy, err, note, capcutOpen}
 let pick = null;       // Edit a CapCut project: {q}
@@ -423,8 +446,9 @@ function stageLine(p) {
 /* The filters follow the progress bar: a project is at the first step it has not finished (Learn is optional and
    never one). Each project is in exactly one of these, in the bar's order. */
 const PHASES = [["unedited", "Not edited"], ["editing", "Claude editing"], ["retouch", "To retouch"],
-  ["voiceover", "Voiceover"], ["post", "To post"], ["posted", "Posted"]];
+  ["voiceover", "To voiceover"], ["post", "To post"], ["posted", "Posted"], ["aside", "Set aside"]];
 function phase(p) {
+  if (p.set_aside) return "aside";
   if (p.job && (p.job.state === "working" || p.job.state === "queued")) return "editing";
   const at = data.stages.filter(s => s !== "learn" && p.stages[s] !== "skipped").find(s => p.stages[s] !== "done");
   if (!at) return "posted";
@@ -432,8 +456,9 @@ function phase(p) {
   return at;
 }
 
+function findQ(name) { const q = homeQ.trim().toLowerCase(); return !q || name.toLowerCase().includes(q); }
 function matches(p) {
-  if (filter === "all") return true;
+  if (filter === "all") return !p.set_aside;   // set aside: only under its own chip
   if (filter === "needs") return !!p.needs_you;
   return phase(p) === filter;
 }
@@ -457,14 +482,17 @@ function card(p) {
   const said = { done: "done", doing: "in progress", todo: "to do" };
   const bar = steps.map(s => `<div class="pstep ${esc(p.stages[s])}${s === next && !steps.some(x => p.stages[x] === "doing") ? " next" : ""}" title="${STAGE_NAMES[s]}: ${said[p.stages[s]] || esc(p.stages[s])}"></div>`).join("");
   const nDone = steps.filter(s => p.stages[s] === "done").length;
-  const tag = p.ai_edit ? `<span class="tag" title="${esc(p.ai_edit)}">Has AI edit</span>` : "";
-  const busy = p.job && (p.job.state === "working" || p.job.state === "queued") ? `<span class="tag r">Editing</span>` : "";
+  // the stage bar already says an edit exists; the thumbnail only carries what the bar can't: a lost original, Claude at work
+  const tag = p.original_missing ? `<span class="tag bad" title="The original CapCut project is gone; only the AI edit is left">Original not found</span>` : "";
+  const busy = p.job && (p.job.state === "working" || p.job.state === "queued") ? `<span class="tag r"><span class="dot"></span>Editing</span>` : "";
   const sel = panel && panel.name === p.name ? " sel" : "";
-  return `<div class="card proj${sel}" data-project="${esc(p.name)}">
+  return `<div class="card proj${sel}" data-project="${esc(p.name)}" role="button" tabindex="0" ${findQ(p.name) ? "" : "hidden"}
+      aria-label="${esc(p.name)}: ${nDone} of ${steps.length}, ${esc(stageLine(p))}${p.original_missing ? ", original not found" : ""}${p.learn_open ? `, ${p.learn_open} to place` : ""}"
+      title="${p.ai_edit ? "AI edit: " + esc(p.ai_edit) : "Not edited yet"}">
     <div class="thumb">${tag}${busy}${learnMark(p)}<img loading="lazy" src="/thumb/${encodeURIComponent(p.name)}" alt="" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'none',textContent:'No preview'}))"></div>
     <div class="body">
       <div class="name" title="${esc(p.name)}">${esc(p.name)}</div>
-      <div class="meta" title="Changed ${ago(p.changed)}">${ago(p.changed)} · ${recipe ? esc(recipe.name) : "No recipe yet"}${p.original_missing ? " · original not found" : ""}</div>
+      <div class="meta" title="Changed ${ago(p.changed)}">${ago(p.changed)} · ${recipe ? esc(recipe.name) : "No recipe yet"}</div>
       <div class="pbar" style="grid-template-columns: repeat(${steps.length}, 1fr)" title="${steps.map(s => STAGE_NAMES[s] + ": " + (said[p.stages[s]] || p.stages[s])).join(" · ")}">${bar}</div>
       <div class="meta2"><div class="stage"><span class="cnt">${nDone} of ${steps.length}</span> · ${esc(stageLine(p))}</div></div>
     </div>
@@ -473,28 +501,40 @@ function card(p) {
 
 function projectsPage() {
   const ps = data.projects;
-  const chips = [["all", "All", ps.length], ["needs", "Needs you", ps.filter(p => p.needs_you).length]]
+  const chips = [["all", "All", ps.filter(p => !p.set_aside).length], ["needs", "Needs you", ps.filter(p => p.needs_you).length]]
     .concat(PHASES.map(([id, label]) => [id, label, ps.filter(p => phase(p) === id).length]))
     .filter(([id, , n]) => n || id === "all" || id === filter);   // an empty stage is no chip
-  const shown = ps.filter(matches);
+  const order = PHASES.map(x => x[0]);
+  const shown = ps.filter(matches).slice().sort(homeSort === "name" ? (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })
+    : homeSort === "stage" ? (a, b) => order.indexOf(phase(a)) - order.indexOf(phase(b)) || b.changed - a.changed : () => 0);
+  const found = shown.filter(p => findQ(p.name)).length;
   const live = data.live ? `<div class="live"><span class="dot"></span>Editing ${esc(data.live.project)} · ${esc(data.live.step)} · <a href="#job/${encodeURIComponent(data.live.job)}">Open</a></div>` : "";
   const needs = data.needs_you.length ? `<div class="needs">${data.needs_you.map(n => `<div class="need">
       <div><div class="p">${esc(n.project)}</div><div class="meta">${esc(n.action)}</div></div>
       <div>${n.job ? `<a class="btn primary" style="text-decoration:none;display:inline-block" href="#job/${encodeURIComponent(n.job)}">${esc(n.action)}</a>` : `<button class="btn primary" data-open="${esc(n.project)}">${esc(n.action)}</button>`}</div>
     </div>`).join("")}</div>`
-    : `<div class="empty">Nothing needs you right now.</div>`;
+    : "";
+  // Learn is optional, so it isn't "Needs you"; it still waits, so it is said here, quieter, with a way there
+  const optional = ps.filter(p => p.learn_open && p.job && !p.set_aside);
+  const opt = optional.length ? `<div class="optional"><span class="k">Optional</span>${optional.map(p =>
+      `<a href="#job/${encodeURIComponent(p.job.id)}">${plural(p.learn_open, "change")} to place in Learn · ${esc(p.name)}</a>`).join("")}</div>` : "";
+  const needsSec = needs || opt ? `<h2>Needs you</h2>${needs || `<div class="empty">Nothing is blocked on you.</div>`}${opt}` : "";
   return `${live}
     <div class="actions">
       <button class="action" data-newclips><span class="ico">+</span><span><div class="title">New from clips</div><div class="sub">Drop videos and photos, pick a recipe. The app makes the CapCut project and edits it.</div></span></button>
       <button class="action" data-pickproject><span class="ico">✎</span><span><div class="title">Edit a CapCut project</div><div class="sub">Pick a project already in CapCut, even one with only the media imported.</div></span></button>
     </div>
-    <h2>Needs you</h2>${needs}
-    <h2>CapCut projects</h2>
-    <div class="chips">${chips.map(([id, label, n]) => `<button class="chip ${filter === id ? "on" : ""}" data-filter="${id}">${esc(label)}<span class="n">${n}</span></button>`).join("")}</div>
+    ${needsSec}
+    <h2>CapCut projects${needsSec ? "" : `<span class="h2note">· nothing needs you right now</span>`}</h2>
+    <div class="chips" role="group" aria-label="Show projects">${chips.map(([id, label, n]) => `<button class="chip ${filter === id ? "on" : ""}" data-filter="${id}" aria-pressed="${filter === id}">${esc(label)}<span class="n">${n}</span></button>`).join("")}
+      <span class="find">
+        <input type="search" id="hq" placeholder="Search projects  ( / )" aria-label="Search projects by name" value="${esc(homeQ)}">
+        <select id="hsort" aria-label="Sort projects">${[["changed", "Last changed"], ["name", "Name"], ["stage", "Stage"]].map(([k, v]) => `<option value="${k}" ${homeSort === k ? "selected" : ""}>${v}</option>`).join("")}</select>
+      </span></div>
     <div class="grid" style="${panel || newp || pick ? "margin-right:calc(max(35%, 380px) - 28px)" : ""}">
       ${shown.map(card).join("")}
     </div>
-    ${shown.length ? "" : `<p class="empty">No projects here yet.</p>`}`;
+    <p class="empty" id="hnone" ${shown.length && found ? "hidden" : ""}>${shown.length ? `No project here matches “<span id="hqecho">${esc(homeQ)}</span>”.` : "No projects here yet."}</p>`;
 }
 
 /* ------------------------------------------------------------ the project panel */
@@ -505,6 +545,7 @@ function recipeDefaults(id) {
 }
 
 async function openPanel(name) {
+  noteOpener();
   newp = null; pick = null; rdet = null;
   panel = { name, info: null, form: null, err: "", busy: false };
   render();
@@ -523,21 +564,23 @@ async function openPanel(name) {
   drawPanel();
 }
 
-function closePanel() { panel = null; $("#drawer").innerHTML = ""; render(); }
+function closePanel() { panel = null; $("#drawer").innerHTML = ""; render(); backToOpener(); }
 
 function drawPanel() {
-  const el = $("#drawer");
+  const el = $("#drawer"), keep = drawerKeep();
   if (!panel) { el.innerHTML = ""; return; }
   const i = panel.info, f = panel.form;
-  if (!i) { el.innerHTML = `<div class="drawer"><button class="x" data-close>×</button><h2>${esc(panel.name)}</h2><p class="empty">${esc(panel.err || "Reading the project…")}</p></div>`; bindPanel(); return; }
+  if (!i) { el.innerHTML = `<div class="drawer" role="dialog" aria-label="${esc(panel.name)}"><button class="x" data-close aria-label="Close">×</button><h2 tabindex="-1">${esc(panel.name)}</h2><p class="empty">${esc(panel.err || "Reading the project…")}</p></div>`; bindPanel(); drawerRestore(keep); drawerFocus(panel); return; }
   const busy = i.job && (i.job.state === "working" || i.job.state === "queued");
-  const jobLink = i.job ? `<p class="hint">${busy ? "Claude is editing this project." : i.job.state === "waiting" ? "Waiting for you: " + esc(i.job.needs) : "Last edit: " + esc(i.job.state)} <a href="#job/${encodeURIComponent(i.job.id)}">Open the job page</a></p>` : "";
+  const p = data.projects.find(x => x.name === i.name);
+  // a project with a job: the likely errand is the job page, so that leads; a new edit is behind Edit again
+  const lead = i.job ? `<div class="lead"><div class="st">${busy ? "Claude is editing this project."
+      : i.job.state === "waiting" ? "Waiting for you: " + esc(i.job.needs) : p ? esc(stageLine(p)) + (p.learn_open ? ` · ${plural(p.learn_open, "change")} to place in Learn` : "") : "Last edit: " + esc(i.job.state)}</div>
+      <a class="btn primary" style="text-decoration:none" href="#job/${encodeURIComponent(i.job.id)}">Open the job page</a></div>` : "";
+  const aside = p ? `<div class="aside"><button class="btn small" data-aside="${p.set_aside ? "undo" : ""}">${p.set_aside ? "Bring back" : "Set aside"}</button>
+      <span class="hint">${p.set_aside ? "Set aside: it is out of Home's counts." : "Won't finish it? It leaves Home's counts and waits under Set aside."}</span></div>` : "";
   const missing = !i.detect.take && f.media === "take" && i.detect.videos !== 1;
-  el.innerHTML = `<div class="drawer">
-    <button class="x" data-close title="Close">×</button>
-    <h2>${esc(i.name)}</h2>
-    ${jobLink}
-    <div class="sec"><div class="k">Recipe</div><div class="chips" style="margin:0">${data.recipes.map(r => `<button class="chip ${f.recipe === r.id ? "on" : ""}" data-recipe="${r.id}">${esc(r.name)}</button>`).join("")}</div></div>
+  const form = `<div class="sec"><div class="k">Recipe</div><div class="chips" style="margin:0">${data.recipes.map(r => `<button class="chip ${f.recipe === r.id ? "on" : ""}" data-recipe="${r.id}">${esc(r.name)}</button>`).join("")}</div></div>
     <div class="sec"><div class="k">What's in the project</div><div>${esc(i.detect.line)}</div>
       ${missing ? `<div class="hint">No single take found: Claude will treat every clip as footage.</div>` : ""}</div>
     <div class="sec"><div class="k">Voiceover</div><div class="opts">${Object.entries(VO_NAMES).map(([k, v]) => `<label><input type="radio" name="vo" value="${k}" ${f.voiceover === k ? "checked" : ""}> ${v}${k === "recorded" && !i.detect.recorded ? ` <span class="hint">(none in the project yet)</span>` : ""}</label>`).join("")}</div></div>
@@ -550,12 +593,44 @@ function drawPanel() {
       ${catalogField(f)}</div>
     <div class="sec toggle"><div><div style="font-weight:600">Write without asking</div><div class="hint">Claude shows the plan in the chat and writes it. Off: it waits for your OK.</div></div>
       <input type="checkbox" id="go" ${f.go ? "checked" : ""} style="width:18px;height:18px"></div>
-    <div class="sec"><button class="btn primary" id="editbtn" style="width:100%;padding:10px" ${busy || panel.busy || !i.detect.guess ? "disabled" : ""}>${busy ? "Claude is editing…" : panel.busy ? "Starting…" : "Edit in CapCut"}</button>
-      <div class="err">${esc(panel.err)}</div>
-      <div class="hint">Claude writes into a new copy, "${esc(i.name)} - AI edit" (numbered when one exists). Your project and earlier copies are never changed. Close CapCut before it writes; Claude asks if it is open.</div></div>
+    <div class="sec go"><button class="btn primary" id="editbtn" style="width:100%;padding:10px" ${busy || panel.busy || !i.detect.guess ? "disabled" : ""}>${busy ? "Claude is editing…" : panel.busy ? "Starting…" : i.job ? "Edit again in CapCut" : "Edit in CapCut"}</button>
+      <div class="err" role="alert">${esc(panel.err)}</div>
+      <div class="hint">Claude writes into a new copy, "${esc(i.name)} - AI edit" (numbered when one exists). Your project and earlier copies are never changed. Close CapCut before it writes; Claude asks if it is open.</div></div>`;
+  el.innerHTML = `<div class="drawer" role="dialog" aria-label="${esc(i.name)}">
+    <button class="x" data-close aria-label="Close">×</button>
+    <h2 tabindex="-1">${esc(i.name)}</h2>
+    ${lead}
+    ${i.job ? `<details class="again" ${panel.again || panel.err ? "open" : ""}><summary>Edit again in a new copy</summary>${form}</details>` : form}
+    ${aside}
   </div>`;
   bindPanel();
+  drawerRestore(keep);
+  drawerFocus(panel);
 }
+function drawerKeep() {
+  const ae = document.activeElement, d = $("#drawer"), box = $("#drawer .drawer");
+  const at = !ae || !d.contains(ae) ? null : ae.tagName === "H2" ? "h2"
+    : ae.name && ae.type !== "text" && ae.value ? `input[name="${CSS.escape(ae.name)}"][value="${CSS.escape(ae.value)}"]` : focusSel(ae, d);
+  return { at, top: box ? box.scrollTop : 0 };
+}
+function drawerRestore(k) {
+  const box = $("#drawer .drawer");
+  if (box && k.top) box.scrollTop = k.top;
+  const e = k.at && $("#drawer " + k.at);
+  if (e) e.focus({ preventScroll: true });
+}
+function drawerFocus(o, sel) {   // a drawer that just opened takes focus, once, so the keyboard is in it
+  if (!o || o.focused) return;
+  o.focused = true;
+  const t = $("#drawer " + (sel || "h2"));
+  if (t) t.focus({ preventScroll: true });
+}
+function backToOpener() {   // a closed drawer gives focus back to what opened it
+  const s = drawerFrom; drawerFrom = null;
+  const e = s && document.querySelector(s);
+  if (e) e.focus({ preventScroll: true });
+}
+function noteOpener() { drawerFrom = focusSel(document.activeElement) || drawerFrom; }
 
 /* Animations: one style per project (locked after the first edit), and how hard to build */
 function cap(t) { return t ? t[0].toUpperCase() + t.slice(1) : t; }
@@ -632,6 +707,15 @@ function bindPanel() {
   const el = $("#drawer");
   el.querySelectorAll("[data-close]").forEach(b => b.onclick = closePanel);
   if (!panel || !panel.form) return;
+  const ag = el.querySelector("details.again");
+  if (ag) ag.ontoggle = () => { panel.again = ag.open; };
+  const sa = el.querySelector("[data-aside]");
+  if (sa) sa.onclick = async () => {
+    sa.disabled = true;
+    try { await api(`/api/project/${encodeURIComponent(panel.name)}/aside`, { undo: sa.dataset.aside === "undo" }); }
+    catch (e) { panel.err = e.message; }
+    last = ""; await load(); drawPanel();
+  };
   el.querySelectorAll("[data-recipe]").forEach(b => b.onclick = () => {
     readForm();
     const d = recipeDefaults(b.dataset.recipe);
@@ -657,7 +741,8 @@ function bindPanel() {
     file.text().then(t => { s.value = t; readForm(); });
   });
   bindCatalog(el, panel.form, readForm, drawPanel, m => { panel.err = m; });
-  el.querySelector("[data-generate]").onclick = e => { e.preventDefault(); $("#genhint").textContent = "Script writing stays in the chat for now: paste the script here when it is ready."; };
+  const gen = el.querySelector("[data-generate]");
+  if (gen) gen.onclick = e => { e.preventDefault(); $("#genhint").textContent = "Script writing stays in the chat for now: paste the script here when it is ready."; };
   $("#editbtn").onclick = async () => {
     readForm();
     const f = panel.form;
@@ -676,8 +761,8 @@ function bindPanel() {
 
 /* ------------------------------------------------------------ Edit a CapCut project: pick one, then its panel */
 
-function openPick() { panel = null; newp = null; rdet = null; pick = { q: "" }; drawPick(); render(); }
-function closePick() { pick = null; $("#drawer").innerHTML = ""; render(); }
+function openPick() { noteOpener(); panel = null; newp = null; rdet = null; pick = { q: "" }; drawPick(); render(); drawerFocus(pick, "#pq"); }
+function closePick() { pick = null; $("#drawer").innerHTML = ""; render(); backToOpener(); }
 function pickRows() {
   const q = pick.q.trim().toLowerCase();
   return data.projects.filter(p => !p.original_missing && (!q || p.name.toLowerCase().includes(q)));
@@ -686,14 +771,14 @@ function drawPick() {
   const el = $("#drawer");
   if (!pick) { el.innerHTML = ""; return; }
   const rows = pickRows();
-  el.innerHTML = `<div class="drawer">
-    <button class="x" data-pclose title="Close">×</button>
-    <h2>Edit a CapCut project</h2>
+  el.innerHTML = `<div class="drawer" role="dialog" aria-label="Edit a CapCut project">
+    <button class="x" data-pclose aria-label="Close">×</button>
+    <h2 tabindex="-1">Edit a CapCut project</h2>
     <p class="hint">Pick the project. Claude edits a copy of it ("&lt;project&gt; - AI edit"), so your project stays as it is. A project with only the media imported is fine: Claude starts from the media.</p>
     <div class="sec"><input id="pq" style="width:100%;border:1px solid var(--line);border-radius:8px;padding:6px 10px" placeholder="Search your projects" value="${esc(pick.q)}"></div>
     <div class="picklist">${rows.map(p => `<button class="pickrow" data-pick="${esc(p.name)}">
         <img loading="lazy" src="/thumb/${encodeURIComponent(p.name)}" alt="" onerror="this.style.visibility='hidden'">
-        <span><b>${esc(p.name)}</b><span class="hint">${p.bare ? "Only media imported" : "Has a timeline"} · ${p.media} media${p.ai_edit ? " · has an AI edit" : ""} · changed ${ago(p.changed)}</span></span>
+        <span><b>${esc(p.name)}</b><span class="hint">${p.bare ? "Original: media only" : "Original has a timeline"} · ${p.media} media${p.ai_edit ? " · AI edit exists" : ""} · changed ${ago(p.changed)}</span></span>
       </button>`).join("") || `<p class="empty">No project matches.</p>`}</div>
   </div>`;
   el.querySelector("[data-pclose]").onclick = closePick;
@@ -707,10 +792,11 @@ function drawPick() {
 const MEDIA_RE = /\.(mp4|mov|m4v|mkv|avi|mts|jpe?g|png|webp|heic)$/i;
 const VIDEO_RE = /\.(mp4|mov|m4v|mkv|avi|mts)$/i;
 function openNew() {
+  noteOpener();
   panel = null; pick = null; rdet = null;
   newp = { name: "", files: [], folder: "", form: { ...recipeDefaults("vo-vlog-tall"), notes: "", go: true },
            busy: false, err: "", note: "", capcutOpen: false, motion: null };
-  drawNew(); render();
+  drawNew(); render(); drawerFocus(newp);
   api("/api/motion").then(M => {
     if (!newp) return;
     newp.motion = M;
@@ -725,25 +811,27 @@ function newMotionDefaults() {
   f.motion_style = r.motion_style || ((M.suggest || [])[0] || {}).id || M.default_style;
   f.effort = f.effort || M.default_effort;
 }
-function closeNew() { if (newp && newp.busy) return; newp = null; $("#drawer").innerHTML = ""; render(); }
+function closeNew() { if (newp && newp.busy) return; newp = null; $("#drawer").innerHTML = ""; render(); backToOpener(); }
 function mb(n) { return n >= 1e9 ? (n / 1e9).toFixed(1) + " GB" : n >= 1e6 ? Math.round(n / 1e6) + " MB" : Math.max(1, Math.round(n / 1e3)) + " KB"; }
 function plural(n, w) { return `${n} ${w}${n === 1 ? "" : "s"}`; }
 function readNew() {
   if (!newp || !$("#nname")) return;
   newp.name = $("#nname").value; newp.folder = $("#nfolder").value; newp.form.notes = $("#nnotes").value;
   newp.form.add = [...document.querySelectorAll('input[name="nadd"]:checked')].map(x => x.value);
+  newp.form.voiceover = (document.querySelector('input[name="nvo"]:checked') || {}).value || newp.form.voiceover;
+  newp.form.go = $("#ngo").checked;
 }
 function drawNew() {
-  const el = $("#drawer");
+  const el = $("#drawer"), keep = drawerKeep();
   if (!newp) { el.innerHTML = ""; return; }
   const f = newp.form, n = newp.files.length, size = newp.files.reduce((a, x) => a + x.size, 0);
   const vids = newp.files.filter(x => VIDEO_RE.test(x.name)).length;
   const input = `style="width:100%;border:1px solid var(--line);border-radius:8px;padding:6px 10px"`;
-  el.innerHTML = `<div class="drawer">
-    <button class="x" data-nclose title="Close">×</button>
-    <h2>New from clips</h2>
+  el.innerHTML = `<div class="drawer" role="dialog" aria-label="New from clips">
+    <button class="x" data-nclose aria-label="Close">×</button>
+    <h2 tabindex="-1">New from clips</h2>
     <p class="hint">The app makes a new CapCut project with these files in its media panel, then Claude edits it as usual. You never have to open CapCut.</p>
-    <div class="sec"><div class="k">Project name</div><input id="nname" ${input} placeholder="Japan Day 8" value="${esc(newp.name)}"></div>
+    <div class="sec"><div class="k">Project name</div><input id="nname" ${input} placeholder="Name the project, e.g. Japan Day 8" value="${esc(newp.name)}"></div>
     <div class="sec"><div class="k">Videos and photos</div>
       <div id="ndrop" class="dropzone">${n ? `${plural(n, "file")} (${plural(vids, "video")}, ${plural(n - vids, "photo")}), ${mb(size)}` : "Drop videos and photos here, or a whole folder"}
         <div class="hint"><a href="#" data-npick>Choose files</a>${n ? ` · <a href="#" data-nclear>Clear</a>` : ""}</div></div>
@@ -753,16 +841,20 @@ function drawNew() {
       <div class="k" style="margin-top:10px">Or a folder on this computer (the files stay where they are)</div>
       <input id="nfolder" ${input} placeholder="C:\\Users\\you\\Videos\\Japan Day 8" value="${esc(newp.folder)}"></div>
     <div class="sec"><div class="k">Recipe</div><div class="chips" style="margin:0">${data.recipes.map(r => `<button class="chip ${f.recipe === r.id ? "on" : ""}" data-nrecipe="${r.id}">${esc(r.name)}</button>`).join("")}</div></div>
+    <div class="sec"><div class="k">Voiceover</div><div class="opts">${Object.entries(VO_NAMES).map(([k, v]) => `<label><input type="radio" name="nvo" value="${k}" ${f.voiceover === k ? "checked" : ""}> ${v}</label>`).join("")}</div></div>
     <div class="sec"><div class="k">What to add</div><div class="opts">${Object.entries(ADD_NAMES).map(([k, v]) => `<label><input type="checkbox" name="nadd" value="${k}" ${f.add.includes(k) ? "checked" : ""}> ${v}</label>`).join("")}</div></div>
     ${f.add.includes("motion") ? (newp.motion ? motionSection(newp.motion, f) : `<div class="sec"><div class="k">Animation style</div><p class="empty">Loading the styles…</p></div>`) : ""}
     <div class="sec"><div class="k">Notes for Claude</div><textarea id="nnotes" class="drop" rows="3" placeholder="What the video is about, what to open with, a length">${esc(f.notes)}</textarea>
       ${catalogField(f, "A clip_catalog.csv in the folder is picked up on its own.")}</div>
-    <div class="sec">
+    <div class="sec toggle"><div><div style="font-weight:600">Write without asking</div><div class="hint">Claude shows the plan in the chat and writes it. Off: it waits for your OK.</div></div>
+      <input type="checkbox" id="ngo" ${f.go ? "checked" : ""} style="width:18px;height:18px" aria-label="Write without asking"></div>
+    <div class="sec go">
       ${newp.capcutOpen ? `<div class="needs" style="margin-bottom:8px"><div class="need"><div><div class="p">CapCut is open</div><div class="meta">Close CapCut so the app can add the project to its list, then carry on.</div></div></div></div>` : ""}
       <button class="btn primary" id="nmake" style="width:100%;padding:10px" ${newp.busy ? "disabled" : ""}>${newp.busy ? esc(newp.note || "Working…") : newp.capcutOpen ? "CapCut is closed, carry on" : "Make the project and edit it"}</button>
-      <div class="err">${esc(newp.err)}</div></div>
+      <div class="err" role="alert">${esc(newp.err)}</div></div>
   </div>`;
   bindNew();
+  drawerRestore(keep);
 }
 async function entryFiles(entry) {   // a dropped folder: every file inside it
   if (entry.isFile) return new Promise(res => entry.file(f => res([f]), () => res([])));
@@ -1759,11 +1851,16 @@ function rememberJob(id, project) {
   const list = [{ id, project }, ...recentJobs().filter(x => x.id !== id && x.project !== project)].slice(0, 8);
   localStorage.setItem("recent-jobs", JSON.stringify(list));
 }
-function jobPill(x) {   // its state, from the projects list when the page has it
+function jobPill(x) {   // its state, from the projects list; Done only when nothing waits, the job page's rule
   const p = data && data.projects.find(p => p.name === x.project);
-  const st = p && p.job && p.job.id === x.id ? p.job.state : null;
   if (p && p.needs_you) return pill("wait", "Needs you");
-  return st === "working" || st === "queued" ? pill("work", "Working") : st === "done" ? pill("good", "Done") : "";
+  const st = p && p.job && p.job.id === x.id ? p.job.state : null;
+  if (st === "working" || st === "queued") return pill("work", "Working");
+  if (st !== "done") return "";
+  if (p.learn_open) return pill("wait", `${p.learn_open} to place`);
+  if (p.stages.learn === "doing") return pill("work", "Learning…");
+  const doing = ["voiceover", "post"].find(s => p.stages[s] === "doing");
+  return doing ? pill("", STAGE_NAMES[doing] + " in progress") : pill("good", "Done");
 }
 let recentOpen = false;
 function drawHeader(page, curJob) {
@@ -1777,6 +1874,22 @@ function drawHeader(page, curJob) {
   const d = $("#hright details");
   if (d) d.ontoggle = () => { recentOpen = d.open; };
 }
+document.addEventListener("keydown", e => {   // Escape: the Recent menu, then the drawer; a text field lets go first
+  if (e.key !== "Escape") return;
+  const d = $("#hright details[open]");
+  if (d) { d.open = false; recentOpen = false; d.querySelector("summary").focus(); return; }
+  if (route().startsWith("job/")) return;
+  const t = e.target;
+  if (t && t.id === "hq" && t.value) return;   // the search box clears itself
+  if (t && $("#drawer").contains(t) && (t.tagName === "TEXTAREA" || (t.tagName === "INPUT" && t.type === "text" && t.id !== "pq"))) { t.blur(); $("#drawer h2") && $("#drawer h2").focus(); return; }
+  if (newp) closeNew(); else if (panel) closePanel(); else if (pick) closePick();
+});
+document.addEventListener("keydown", e => {   // "/" on Home: the project search
+  if (e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey || route().startsWith("job/")) return;
+  const t = e.target, hq = $("#hq");
+  if (!hq || (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)))) return;
+  e.preventDefault(); hq.focus(); hq.select();
+});
 document.addEventListener("click", e => {   // the Recent menu closes on a pick or a click outside it
   const d = $("#hright details");
   if (d && d.open && (!d.contains(e.target) || e.target.closest(".recent-menu a"))) { d.open = false; recentOpen = false; }
@@ -1784,8 +1897,8 @@ document.addEventListener("click", e => {   // the Recent menu closes on a pick 
 
 // The page redraws on every update: the focused control is found again by its id, or by its data-* attributes inside its
 // Learn item, so keyboard focus stays where it was.
-function focusSel(el) {
-  if (!el || el === document.body || !$("#app").contains(el)) return null;
+function focusSel(el, root) {
+  if (!el || el === document.body || !(root || $("#app")).contains(el)) return null;
   if (el.id) return "#" + CSS.escape(el.id);
   const attrs = Object.entries(el.dataset).map(([k, v]) => `[data-${k.replace(/[A-Z]/g, c => "-" + c.toLowerCase())}="${CSS.escape(v)}"]`).join("");
   if (!attrs) return null;
@@ -1828,10 +1941,26 @@ function render() {
   document.title = "Content Creator Assistant";
   if (!data) { app.innerHTML = `<p class="empty">Loading your CapCut projects…</p>`; return; }
   readCreator();
+  const ae = document.activeElement, keepSel = focusSel(ae), caret = ae && ae.id === "hq" ? [ae.selectionStart, ae.selectionEnd] : null;
   app.innerHTML = (page === "recipes" ? recipesPage() : page === "settings" ? settingsPage() : projectsPage())
     + `<div class="foot">Version ${esc(data.version)}</div>`;
-  app.querySelectorAll("[data-filter]").forEach(b => b.onclick = () => { filter = b.dataset.filter; render(); });
-  app.querySelectorAll("[data-project]").forEach(c => c.onclick = () => openPanel(c.dataset.project));
+  app.querySelectorAll("[data-filter]").forEach(b => b.onclick = () => { filter = b.dataset.filter; saveHome(); render(); });
+  app.querySelectorAll("[data-project]").forEach(c => {
+    c.onclick = () => openPanel(c.dataset.project);
+    c.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openPanel(c.dataset.project); } };
+  });
+  const hq = $("#hq");
+  if (hq) hq.oninput = () => {   // filters the cards in place: no redraw, so typing stays smooth
+    homeQ = hq.value; saveHome();
+    let n = 0;
+    app.querySelectorAll(".card.proj").forEach(c => { const ok = findQ(c.dataset.project); c.hidden = !ok; n += ok; });
+    const none = $("#hnone"), echo = $("#hqecho");
+    if (none) none.hidden = !!n || !app.querySelector(".card.proj");
+    if (echo) echo.textContent = homeQ;
+  };
+  const hs = $("#hsort");
+  if (hs) hs.onchange = () => { homeSort = hs.value; saveHome(); render(); };
+  if (keepSel) { const c = document.querySelector(keepSel); if (c) { c.focus({ preventScroll: true }); if (caret) c.setSelectionRange(...caret); } }
   app.querySelectorAll("[data-open]").forEach(c => c.onclick = () => openPanel(c.dataset.open));
   app.querySelectorAll("[data-newclips]").forEach(c => c.onclick = openNew);
   app.querySelectorAll("[data-pickproject]").forEach(c => c.onclick = openPick);
@@ -1846,7 +1975,13 @@ function render() {
 async function load() {
   let text;
   try { text = await (await fetch("/api/overview")).text(); }
-  catch (e) { if (!route().startsWith("job/")) $("#app").innerHTML = `<p class="empty">Could not reach the app's server.</p>`; return; }
+  catch (e) {
+    if (route().startsWith("job/") || $("#app [data-retry]")) return;
+    $("#app").innerHTML = `<div class="row" role="alert"><b>Can't reach the app's server</b> at ${esc(location.host)}. Is it still running?
+      This page tries again every 5 seconds. <button class="btn small" data-retry>Try now</button></div>`;
+    $("[data-retry]").onclick = () => { last = ""; load(); };
+    return;
+  }
   if (text === last) return;
   last = text; data = JSON.parse(text);
   if (!route().startsWith("job/")) render();

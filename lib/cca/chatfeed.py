@@ -76,9 +76,10 @@ def read_feed(edit, n=300):
     return out
 
 
-def say_user(edit, text, images=None, now=False):
+def say_user(edit, text, images=None, now=False, show=None):
     """The page's chat box: for Claude, and on the feed. images: file names in <edit>/job/images/ the user pasted
-    or attached; Claude gets their full paths to open with Read, the page shows them."""
+    or attached; Claude gets their full paths to open with Read, the page shows them. show: what the page shows
+    instead of text, for a message the app wrote for the user (Learn's long instructions read "Learn my changes")."""
     text, images = (text or "").strip()[:4000], list(images or [])
     if not text and not images:
         return False
@@ -86,10 +87,10 @@ def say_user(edit, text, images=None, now=False):
     said = text + "".join(f"\n  [image the user attached: {d}/{n} (open it with Read)]" for n in images)
     mid = f"{int(time.time() * 1000):x}{os.urandom(2).hex()}"
     _append(Path(edit) / "job" / "chat.jsonl", {"id": mid, "at": round(time.time(), 2), "text": said.strip(),
-                                                "show": text, "images": images})
+                                                "show": show or text, "images": images})
     if now:
         set_state(edit, mid, "now")
-    feed(edit, "user", text, images)
+    feed(edit, "user", show or text, images)
     return mid
 
 
@@ -171,8 +172,16 @@ def queue(edit, recent=4):
     """For the page: every open or working message, then the last few finished ones, oldest first."""
     rows = _rows(Path(edit) / "job")
     gone = {r["id"] for r in [r for r in rows if r["state"] not in OPEN + ("working", "sent")][-recent:]}
-    return [{"id": r["id"], "at": r.get("at"), "text": r.get("show", r.get("text", "")), "images": r.get("images") or [],
-             "state": r["state"]} for r in rows if r["id"] in gone or r["state"] in OPEN + ("working", "sent")]
+    out = [{"id": r["id"], "at": r.get("at"), "text": r.get("show", r.get("text", "")), "images": r.get("images") or [],
+            "state": r["state"]} for r in rows if r["id"] in gone or r["state"] in OPEN + ("working", "sent")]
+    if any(m["state"] == "failed" for m in out):   # the runner says why in the feed: "I stopped: <why>"
+        stops = [f for f in read_feed(edit, 2000) if f.get("kind") == "claude" and f.get("text", "").startswith("I stopped:")]
+        for m in out:
+            if m["state"] == "failed":
+                why = next((f["text"] for f in stops if f.get("at", 0) >= (m["at"] or 0)), None)
+                if why:
+                    m["why"] = why[len("I stopped:"):].strip()
+    return out
 
 
 def waiting(edit):

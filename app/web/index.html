@@ -143,6 +143,7 @@
           padding: 2px 9px; border-radius: 999px; background: var(--soft); color: var(--muted); }
   .pill.good { background: #e3f4e8; color: var(--good-ink); }
   .pill.wait { background: #fff1d6; color: #8a5a00; }
+  .pill.bad { background: #fde8e6; color: var(--bad); }
   .pill.work { background: #e3edff; color: #1d4fb8; }
   .pill.work::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
   .pill.work.live::before { animation: pulse 1.2s infinite; }   /* the one pulse on the job page: Progress, while Claude works */
@@ -410,6 +411,7 @@ function matches(p) {
 function learnMark(p) {
   const st = p.stages.learn;
   if (!p.edited || (st === "todo" && p.stages.retouch !== "done")) return "";   // no hand changes to learn from yet
+  if (p.learn_open) return `<span class="learned doing" title="Learn found changes that wait for you to place them, on the job page">${p.learn_open} to place</span>`;
   if (st === "done") return `<span class="learned yes" title="Your hand changes to this edit were learned into your style">Learned ✓</span>`;
   if (st === "doing") return `<span class="learned doing" title="Learning from your hand changes">Learning…</span>`;
   return `<span class="learned" title="Optional: Learn from my changes on the job page teaches your style from your hand changes">Not learned</span>`;
@@ -884,6 +886,7 @@ function md(text) {
 const ANIM_STATE = { building: "Building", checking: "Fixing", passed: "Ready", failed: "Pop-up instead" };
 const Q_LABEL = { waiting: "Waiting", now: "Sending into the current task", working: "Working on it", sent: "Sent into the task",
   done: "Done", failed: "Failed", cancelled: "Cancelled", stopped: "Stopped and undone" };
+const reqText = m => /^I retouched the AI edit in CapCut\./.test(m.text || "") ? "Learn my changes" : m.text || "(images only)";
 function queuePanel(d) {
   const q = d.queue || [];
   if (!q.length && !d.undo_pending) return null;
@@ -896,13 +899,13 @@ function queuePanel(d) {
     if (m.state === "failed") {   // a failed request stays open: what it was, where the reason is, and a way to send it again
       return `<div class="q-row failed"><div class="q-top"><span class="badge stop">Failed</span><span class="q-btns">
         <button class="btn small" data-say="${esc(m.text || "")}" ${m.text ? "" : "disabled"} title="Send the same words to Claude again${(m.images || []).length ? " (without the images)" : ""}">Send again</button></span></div>
-        <div class="q-text">${esc(m.text || "(images only)")}</div><div class="hint">Claude stopped on this one. Its reason is the last “I stopped” message in the chat.</div></div>`;
+        <div class="q-text">${esc(reqText(m))}</div><div class="hint">${m.why ? `Claude stopped: ${esc(m.why.length > 240 ? m.why.slice(0, 240) + "…" : m.why)}` : "Claude stopped on this one without saying why."}</div></div>`;
     }
     if (!isLive(m)) {   // finished: one quiet line, click to read it all
       const badge = m.state === "stopped" ? "stop" : m.state === "done" ? "ok" : "";
       return `<div class="q-row gone ${qOpen.has(m.id) ? "open" : ""}" data-qopen="${esc(m.id)}" role="button" tabindex="0" aria-expanded="${qOpen.has(m.id)}" title="${qOpen.has(m.id) ? "Click to fold" : "Click to read it all"}">
         <div class="q-top"><span class="badge ${badge}">${Q_LABEL[m.state] || esc(m.state)}</span></div>
-        <div class="q-text">${esc(m.text || "(images only)")}</div></div>`;
+        <div class="q-text">${esc(reqText(m))}</div></div>`;
     }
     const open = m.state === "waiting" || m.state === "now", live = true;
     const pos = m.state === "waiting" ? ` ${++n}` : "";
@@ -914,12 +917,13 @@ function queuePanel(d) {
     if (m.state === "now") btns = `<button class="btn small" data-q="${esc(m.id)}" data-qact="cancel">Cancel</button>`;
     const pics = (m.images || []).length ? ` · ${m.images.length} image${m.images.length > 1 ? "s" : ""}` : "";
     return `<div class="q-row ${esc(m.state)} ${live ? "" : "gone"}"><div class="q-top"><span class="badge ${badge}">${Q_LABEL[m.state] || esc(m.state)}${pos}</span><span class="q-btns">${btns}</span></div>
-      <div class="q-text">${esc(m.text || "(images only)")}<span class="hint">${pics}</span></div></div>`;
+      <div class="q-text">${esc(reqText(m))}<span class="hint">${pics}</span></div></div>`;
   }).join("");
   const wait = d.undo_pending ? `<div class="undo-wait">A stopped request is waiting to be undone. CapCut saves over the project when it closes, so close CapCut fully first. <button class="btn small primary" data-act="undo">Undo now</button></div>` : "";
   const more = hidden ? `<button class="q-more" data-qall>Show ${plural(hidden, "earlier request")}</button>`
     : qShowAll && past.length > 3 ? `<button class="q-more" data-qall>Show only the last 3</button>` : "";
-  return { live, html: `<div class="queue">${errLine("queue")}${wait}${more}${rows}</div>` };
+  const failed = q.filter(m => m.state === "failed").length;
+  return { live, failed, html: `<div class="queue">${errLine("queue")}${wait}${more}${rows}</div>` };
 }
 const toolOpen = new Set();   // folded runs of tool lines the user opened, by the index of their first line
 let qShowAll = false, stepsOpen = null;   // stepsOpen: the job whose finished steps are unfolded
@@ -947,7 +951,8 @@ function animPanel(M, jobDone) {
   const style = M.style_name || M.style;
   const done = M.clips.filter(c => c.state === "passed" || c.state === "failed").length;
   return `<div class="anim">
-    <h3>Animations <span class="hint">${esc(style || "")} · ${esc(M.effort || "")} · ${done} of ${M.clips.length} done</span></h3>
+    <h3>Animations <span class="hint">${esc(style || "")} · ${esc(M.effort || "")} · ${jobDone && done < M.clips.length
+      ? `${M.clips.filter(c => c.state === "passed").length} used · ${M.clips.length - done} not finished` : `${done} of ${M.clips.length} done`}</span></h3>
     ${M.clips.map((c, k) => {
       const live = c.state === "building" || c.state === "checking";
       const stale = live && jobDone;   // the job ended before this clip did
@@ -1244,7 +1249,7 @@ function jobPage(id) {
     </div>
     <div class="gutter" data-gutter="left" role="separator" aria-orientation="vertical" aria-label="Resize the left panel" tabindex="0" title="Drag or use the arrow keys to resize · double-click or Home to reset"></div>
     <div class="stack">
-    ${(q => q ? `<div class="col topcard">${cardHead("Requests", "Your messages. Claude does them one at a time, in order.", q.live ? pill("work", `${q.live} to do`) : pill("", "All done"))}<div class="qpane" id="queuebox">${q.html}</div></div>` : "")(queuePanel(jobData))}
+    ${(q => q ? `<div class="col topcard">${cardHead("Requests", "Your messages. Claude does them one at a time, in order.", q.live ? pill("work", `${q.live} to do`) : q.failed ? pill("bad", `${q.failed} failed`) : pill("", "All done"))}<div class="qpane" id="queuebox">${q.html}</div></div>` : "")(queuePanel(jobData))}
     <div class="col">
       ${cardHead("Chat with Claude", jobData.running ? "Claude is on it. A new message waits its turn in Requests above." : "Type a change or a question: Claude picks it up.", "")}
       <div class="bd" id="feedbox"><div class="feed">${msgs}</div></div>
@@ -1365,7 +1370,8 @@ function bindJob() {
   bindLearn();
   bindPost();
   document.querySelectorAll("[data-act]").forEach(b => b.onclick = async () => {
-    const j = jobData.job;
+    const j = jobData.job, open = (jobData.learn.items || []).filter(x => !x.done).length;
+    if (b.dataset.act === "done" && open && !confirm(`${plural(open, "change")} from Learn ${open > 1 ? "are" : "is"} not placed yet. Close the job anyway?\n\nUnplaced changes stay on this page; nothing goes into your style.`)) return;
     try {
       if (["voiceover", "insert", "post", "facts"].includes(b.dataset.act)) await api(`/api/job/${encodeURIComponent(j.id)}/${b.dataset.act}`, {});
       if (b.dataset.act === "posted") await api(`/api/job/${encodeURIComponent(j.id)}/posted`, { undo: jobData.stages.post === "done" });

@@ -200,6 +200,7 @@ def project_list():
             "needs_you": (j["needs"] if j and j["state"] == "waiting" else None) or st.get("needs_you"),
             "edited": bool(g["copies"]) or stages["edit"] == "done",
             "job": {"id": j["id"], "state": j["state"]} if j else None,
+            "learn_open": recipes.open_count(j["edit"]) if j else 0,   # Learn changes still to place, as the job page shows
         })
     rows.sort(key=lambda r: r["changed"], reverse=True)
     return rows
@@ -561,8 +562,8 @@ def learn_start(job_id):
             return jobs.get(job_id)
         if os.environ.get("CCA_NO_RUNNER") != "1":
             runner.fresh(job_id, "learn")
-        return chat(job_id, LEARN_FOUND.format(copy=copy, edit=ed, out=out[-3000:], job=job_id))
-    return chat(job_id, LEARN_ASK.format(edit=ed, job=job_id))
+        return chat(job_id, LEARN_FOUND.format(copy=copy, edit=ed, out=out[-3000:], job=job_id), show="Learn my changes")
+    return chat(job_id, LEARN_ASK.format(edit=ed, job=job_id), show="Learn my changes")
 
 
 def learn_settle(j):
@@ -627,10 +628,11 @@ def save_chat_images(j, images):
     return names
 
 
-def chat(job_id, text, images=()):
-    """A chat message joins the queue. Claude idle: it starts on it now. Claude busy: it waits its turn."""
+def chat(job_id, text, images=(), show=None):
+    """A chat message joins the queue. Claude idle: it starts on it now. Claude busy: it waits its turn.
+    show: the short label the page shows for a message the app wrote for the user."""
     j = jobs.get(job_id)
-    if not chatfeed.say_user(j["edit"], text, save_chat_images(j, list(images or []))):
+    if not chatfeed.say_user(j["edit"], text, save_chat_images(j, list(images or [])), show=show):
         raise ValueError("Type a message first")
     if runner.alive(j) or undo.pending(j["edit"]):
         return jobs.get(job_id)
@@ -1014,7 +1016,10 @@ def demo():
             assert not any(x["kind"] == "user" for x in last), "no message to Claude"
             run_learn = lambda j: (0, "removed pop-up 'TIP' at 12.0s", "Talk - AI edit")
             learn_start(jt["id"])
-            asked = [x for x in chatfeed.read_feed(jt["edit"], 400) if x["kind"] == "user"][-1]["text"]
+            shown = [x for x in chatfeed.read_feed(jt["edit"], 400) if x["kind"] == "user"][-1]["text"]
+            assert shown == "Learn my changes", shown   # the page shows the label; Claude gets the instructions
+            rows = (Path(jt["edit"]) / "job" / "chat.jsonl").read_text(encoding="utf-8").splitlines()
+            asked = json.loads(rows[-1])["text"]
             assert "Do not run learn again" in asked and "removed pop-up" in asked, asked
         finally:
             run_learn = real_run_learn

@@ -515,6 +515,29 @@ def speech_md(ed, rows):
     print(f"speech.md: {sum(1 for x in out if x.startswith('## '))} clips with someone talking -> {(ed / 'speech.md').as_posix()}")
 
 
+CATALOG_COLS = ("time", "location", "description", "best_moments", "mood", "people", "quality", "notes")
+
+
+def catalog_index(ed):
+    """The user's clip catalog (catalog.csv from the job): {file name, lowercased: one short line of what the clip
+    shows}. A row is found by any cell that names a clip file (its renamed or its original name). Columns the
+    catalog does not have are skipped; a catalog with none of CATALOG_COLS gives every other cell."""
+    import csv, io
+    p = Path(ed) / "catalog.csv"
+    if not p.exists():
+        return {}
+    out = {}
+    for row in csv.DictReader(io.StringIO(p.read_text(encoding="utf-8-sig", errors="replace"))):
+        row = {(k or "").strip().lower(): (v or "").strip() for k, v in row.items() if k}
+        names = [v for v in row.values() if re.search(r"\.(mp4|mov|m4v|mkv|avi|mts|jpe?g|png|heic)$", v, re.I)]
+        keep = [f"{k}: {row[k]}" for k in CATALOG_COLS if row.get(k)] or \
+               [f"{k}: {v}" for k, v in row.items() if v and v not in names and k not in ("preview", "used_in")]
+        line = "; ".join(keep)[:400]
+        for n in names:
+            out[Path(n).name.lower()] = line
+    return out
+
+
 def scout_brief(ed):
     p = Path(ed) / "scout-brief.md"
     return (p.read_text(encoding="utf-8").strip() if p.exists() else "") or job_notes(ed).strip() or "(no brief)"
@@ -537,6 +560,7 @@ def batches(ed, rows, size=15):
     n = max(1, round(len(rows) / size))
     per = -(-len(rows) // n)
     brief = scout_brief(ed)
+    cat = catalog_index(ed)
     for b in range(n):
         part = rows[b * per:(b + 1) * per]
         lines = [f"SHEETS = {(ed / 'footage').as_posix()}", f"TRANSCRIPTS = {(ed / 'transcripts').as_posix()}", "",
@@ -547,7 +571,12 @@ def batches(ed, rows, size=15):
             tf = ed / "transcripts" / f"{stem}.txt"
             talk = "no one talking" if not tf.exists() or noise.get(stem) else f"{stem}.txt"
             lines.append(f"- {p} | {r['duration']:.1f} | {', '.join(listed.get(p, [])) or 'no sheet'} | {talk}")
+            if cat.get(Path(p).name.lower()):
+                lines.append(f"  the user's catalog: {cat[Path(p).name.lower()]}")
         lines += ["", "BRIEF:", brief]
+        if cat:
+            lines += ["", "The user's catalog lines are their own notes on a clip (where, what, best moments): trust "
+                      "them for place names and people, and check the seconds against the sheets."]
         (d / f"batch-{b + 1}.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     print(f"{n} scout batches of about {per} clips -> {d.as_posix()}")
 
@@ -621,7 +650,9 @@ def broll(edit_dir, sources):
     for sh, src in made:
         by.setdefault(Path(src).as_posix(), []).append(sh.name)
     lines = [f"SHEETS = {(ed / 'broll').as_posix()}", "", "FILES (path | its sheets):"]
-    lines += [f"- {v.as_posix()} | {', '.join(by.get(v.as_posix(), []))}" for v in vids]
+    cat = catalog_index(ed)
+    lines += [f"- {v.as_posix()} | {', '.join(by.get(v.as_posix(), []))}"
+              + (f" | the user's catalog: {cat[v.name.lower()]}" if cat.get(v.name.lower()) else "") for v in vids]
     if imgs:
         lines += ["", "IMAGES (open each directly; second is 0):"] + [f"- {i.as_posix()}" for i in imgs]
     lines += ["", f"LINES = {(ed / 'paper-edit.md').as_posix()}"]

@@ -117,9 +117,10 @@ def set_project(project, stages=None, **kw):
 
 # ---------------------------------------------------------------- the job
 
-def create(project, recipe=None, choices=None, script="", notes=""):
+def create(project, recipe=None, choices=None, script="", notes="", catalog="", catalog_name=""):
     """A new job for one project edit. The edit folder is the project's own (kept across jobs, so a second job
-    reuses its transcript); its job/ folder (the page's feed and chat) starts fresh, the old one kept aside."""
+    reuses its transcript); its job/ folder (the page's feed and chat) starts fresh, the old one kept aside.
+    `catalog`: the text of the user's clip catalog (a CSV describing each clip), saved as catalog.csv."""
     now = time.time()
     jid = f"{slug(project)}-{time.strftime('%Y%m%d-%H%M%S', time.localtime(now))}"
     ed = edit_dir(project)
@@ -135,8 +136,13 @@ def create(project, recipe=None, choices=None, script="", notes=""):
     _write(ed / "job" / "job-id.json", {"id": jid})
     if script.strip():
         (ed / "script.md").write_text(script.strip() + "\n", encoding="utf-8")
-    j = {"id": jid, "project": project, "edit": str(ed), "recipe": recipe, "choices": choices or {},
-         "script": bool(script.strip()) or (ed / "script.md").exists(), "notes": notes, "state": "queued",
+    if catalog.strip():
+        (ed / "catalog.csv").write_text(catalog.strip() + "\n", encoding="utf-8")
+    else:   # an earlier job's catalog would describe clips this job may not have
+        (ed / "catalog.csv").unlink(missing_ok=True)
+    j ={"id": jid, "project": project, "edit": str(ed), "recipe": recipe, "choices": choices or {},
+         "script": bool(script.strip()) or (ed / "script.md").exists(), "notes": notes,
+         "catalog": (catalog_name or "catalog.csv") if catalog.strip() else None, "state": "queued",
          "steps": [], "needs": None, "session": str(uuid.uuid4()), "created": round(now, 2), "done_once": False}
     save(j)
     set_project(project, stages={"edit": "doing"}, recipe=recipe, needs_you=None)

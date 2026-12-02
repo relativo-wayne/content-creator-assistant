@@ -23,7 +23,9 @@ A job from the page's **Edit in CapCut** button arrives as a first message namin
 never ask it again:
 
 - `project`, `recipe`, `notes` (the user's own words: they lead every choice), `script` (true: `script.md` is in
-  the edit folder).
+  the edit folder), `catalog` (set: the user's clip catalog is `catalog.csv` in the edit folder, one row per clip with
+  where, what, best moments and notes; the scout prompts already carry each clip's row, so Read it yourself only
+  for the story: the places and their order, the people, the moments the user flagged as hooks or transitions).
 - `choices.media`: `"take"` (one talking take: steps 2-6) or `"all"` (no take: "Every video in the project" in
   place of step 2). `choices.aspect`: `"9:16"` or `"16:9"`.
 - `choices.voiceover`: `"recorded"` (do "Voiceover first"), `"after"` (the user records after the edit: keep 4-8 s
@@ -157,7 +159,8 @@ order and the cut; the user's `instructions=` (story, places, length, where thei
    per batch, all at once, into `scouts.json` and `scouts.md`. A batch with no answer: `python3 "$C" scout
    edits/<name>` runs only the missing ones.
 3. Read `speech.md` (the story, in the user's words) and `scouts.md` (every usable moment, numbered `m1`, `m2`...,
-   with its clip, seconds, score, what it shows and says). The shot order is the story's spine; change it only where
+   with its clip, seconds, score, what it shows and says). With a `catalog.csv`, read it too: its place names, people
+   and notes ("strong hook shot", "works as a transition") are the user's own and lead the order and the hook. The shot order is the story's spine; change it only where
    the instructions or a stronger hook ask. Never Read a sheet or a transcript's JSON yourself.
 4. Write `edits/<name>/selects.json` in story order, one moment a line: `{"m": 12}`, with `"from"`/`"to"` beside it
    only to change its seconds (`{"file", "from", "to"}` still works for a moment no scout listed). Fit the length the user

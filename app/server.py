@@ -356,7 +356,11 @@ def start_job(body):
         choices["effort"] = c.get("effort") if c.get("effort") in motion.EFFORTS else motion.DEFAULT_EFFORT
         choices["change_style"] = bool(locked and want != locked)
         jobs.set_project(name, motion_style=want, motion_effort=choices["effort"])
-    j = jobs.create(name, recipe=r["id"], choices=choices, script=body.get("script") or "", notes=body.get("notes") or "")
+    cat = body.get("catalog") or ""
+    if len(cat) > 2_000_000:
+        raise ValueError("The clip catalog is over 2 MB: attach only the rows for this project's clips")
+    j = jobs.create(name, recipe=r["id"], choices=choices, script=body.get("script") or "", notes=body.get("notes") or "",
+                    catalog=cat, catalog_name=Path(str(body.get("catalog_name") or "")).name)
     if os.environ.get("CCA_NO_RUNNER") != "1":
         runner.spawn(j["id"])
     return j
@@ -601,8 +605,8 @@ def chat(job_id, text, images=()):
 
 
 def retouched(name):
-    """I'm done retouching: the Retouch stage is done, and Learn waits for the user."""
-    jobs.set_project(name, stages={"retouch": "done", "edit": "done"}, needs_you="Learn my changes")
+    """I'm done retouching: the Retouch stage is done. Learn is optional (the user's call), so nothing waits on it."""
+    jobs.set_project(name, stages={"retouch": "done", "edit": "done"}, needs_you=None)
     return state(name)
 
 
@@ -667,6 +671,16 @@ def upload(name, fname, stream, size, handle=None):
     return {"path": str(out)}
 
 
+def folder_catalog(folder):
+    """A clip catalog in a clips folder: clip_catalog.csv, else the one .csv with "catalog" in its name."""
+    if not folder.is_dir():
+        return None
+    if (folder / "clip_catalog.csv").is_file():
+        return folder / "clip_catalog.csv"
+    hits = [p for p in folder.glob("*.csv") if "catalog" in p.name.lower()]
+    return hits[0] if len(hits) == 1 else None
+
+
 def new_from_clips(body):
     """Make the CapCut project from the dropped files (and/or a folder), then start the usual edit job on it."""
     if capcut.capcut_running():
@@ -689,8 +703,13 @@ def new_from_clips(body):
     except SystemExit as e:
         raise ValueError(str(e).replace("ERROR: ", ""))
     c["aspect"] = aspect
+    cat, cat_name = body.get("catalog") or "", body.get("catalog_name") or ""
+    if not cat and body.get("folder"):   # a library folder often has its clip_catalog.csv beside the clips
+        found = folder_catalog(Path(str(body["folder"]).strip().strip('"')))
+        if found:
+            cat, cat_name = found.read_text(encoding="utf-8-sig", errors="replace"), found.name
     j = start_job({"project": made, "recipe": r["id"], "choices": c, "script": body.get("script") or "",
-                   "notes": body.get("notes") or ""})
+                   "notes": body.get("notes") or "", "catalog": cat, "catalog_name": cat_name})
     return {"project": made, "job": j}
 
 
@@ -877,7 +896,7 @@ def demo():
         jobs.done(j["id"])
         retouched("Talk")
         ov = overview()
-        assert ov["needs_you"][0]["action"] == "Learn my changes"
+        assert not ov["needs_you"], "Learn is optional: nothing needs the user"
         assert next(r for r in ov["projects"] if r["name"] == "Talk")["stages"]["retouch"] == "done"
         try:
             start_job({"project": "Gone"})

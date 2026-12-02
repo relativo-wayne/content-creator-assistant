@@ -766,7 +766,7 @@ def save_settings(body):
     if "clips_folder" in body:
         f = (body.get("clips_folder") or "").strip().strip('"')
         if f and not Path(f).parent.is_dir():
-            raise ValueError(f"No folder at {Path(f).parent}. Check the path, or choose it with Browse.")
+            raise ValueError(f"{Path(f).parent} doesn't exist, so {f} can't be made there. Check the path, or choose it with Browse.")
         s["clips_folder"] = f
     home().mkdir(parents=True, exist_ok=True)
     (home() / "settings.json").write_text(json.dumps(s, indent=1), encoding="utf-8")

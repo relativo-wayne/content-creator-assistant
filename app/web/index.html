@@ -116,7 +116,7 @@
   .btn:disabled { opacity: .45; cursor: default; border-color: var(--line); }
   .btn.small { padding: 4px 10px; font-size: var(--fs-xs); }
   .foot { color: var(--muted); font-size: 12px; margin-top: 40px; }
-  .err { color: var(--bad); font-size: 12px; min-height: 16px; }
+  .err { color: var(--bad); font-size: var(--fs-xs); min-height: 16px; }
   .card, .row, .live { border-color: var(--edge); }
   .card, .row, .need, .live { box-shadow: var(--shadow); }
 
@@ -140,7 +140,7 @@
   .card.proj:hover .qaside, .card.proj:focus-within .qaside, .card.proj:focus .qaside { display: block; }
   .bulk { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; margin: -4px 0 14px; font-size: var(--fs-sm); color: var(--ink-2); }
   #toast { position: fixed; left: 24px; bottom: 24px; z-index: 20; display: flex; gap: 14px; align-items: center; padding: 10px 12px 10px 16px;
-           border-radius: var(--radius); background: var(--ink); color: #fff; font-size: var(--fs-sm); box-shadow: 0 8px 24px rgba(0,0,0,.18); }
+           border-radius: var(--radius); background: var(--ink); color: #fff; font-size: var(--fs-sm); box-shadow: var(--shadow); }
   #toast[hidden] { display: none; }
   #toast .btn { background: transparent; color: #fff; border-color: rgba(255,255,255,.45); }
   #toast .btn:hover { border-color: #fff; }
@@ -360,6 +360,10 @@
   .set-path code { flex: 1; min-width: 0; font-size: var(--fs-sm); color: var(--ink-2); overflow-wrap: anywhere; }
   .set-acts { margin-top: 6px; display: flex; gap: 8px; }
   .set-acts:empty { display: none; }
+  h3.set-h { margin: 0; }
+  .set .btn { min-height: 32px; }
+  .set-row .err:empty { min-height: 0; }
+  .set-unsaved { margin-top: 4px; }
   .rd-sec { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
   .rd-k { font-size: var(--fs-xs); font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-2); margin-bottom: 8px; }
   .rd-k .hint { text-transform: none; letter-spacing: 0; font-weight: 400; }
@@ -421,7 +425,7 @@
   .copy { font-size: 11px; padding: 2px 8px; }
   td.vline { position: relative; padding-right: 40px !important; }
   .vcopy { position: absolute; top: 4px; right: 4px; width: 30px; height: 30px; display: flex; align-items: center; justify-content: center; border-radius: 8px;
-           border: 1px solid var(--line); border-radius: 7px; background: #fff; color: var(--accent); cursor: pointer; transition: background .12s, color .12s, border-color .12s; }
+           border: 1px solid var(--line); background: #fff; color: var(--accent); cursor: pointer; transition: background .12s, color .12s, border-color .12s; }
   .vcopy:hover, .vcopy:focus-visible { background: var(--accent); border-color: var(--accent); color: #fff; outline: none; }
   .vcopy.done, .vcopyall.done { background: var(--good); border-color: var(--good); color: #fff; }
   .vall { display: flex; justify-content: flex-end; margin: 6px 0 4px; }
@@ -2052,10 +2056,10 @@ function bindRecipes() {
 /* ---- Settings: where the app reads and keeps files. What is typed survives the 5 s redraw; Save says so, with Undo */
 let setDraft = {}, setErr = {}, setBusy = "";
 const SET_FOLDERS = {
-  broll: { key: "broll_folder", label: "B-roll folder", placeholder: "C:\\Users\\you\\Videos\\B-roll",
+  broll: { key: "broll_folder", label: "B-roll folder", placeholder: "Not set: b-roll comes from project media only", name: "the B-roll folder",
     hint: "Claude looks here for b-roll after the project's own media. Leave it empty to use project media only.",
     cleared: "B-roll folder cleared: b-roll comes from project media only" },
-  clips: { key: "clips_folder", label: "Dropped clips are kept in", placeholder: "C:\\Users\\you\\Videos\\Content Creator Assistant",
+  clips: { key: "clips_folder", label: "Dropped clips are kept in", placeholder: "Not set: uses the default folder", name: "the clips folder",
     hint: "Clips you drop into New from clips are copied here, one folder per project, and CapCut reads them from here. Leave it empty for the default.",
     cleared: "Dropped clips go to the default folder again" },
 };
@@ -2073,17 +2077,18 @@ function settingsPage() {
       <p class="hint" id="set-${k}-hint">${c.hint}${k === "clips" && s.clips_default ? ` Now the default: ${esc(s.clips_folder)}` : ""}</p>
       <form class="set-field" data-setform="${k}">
         <input id="set-${k}" class="rin" value="${esc(v)}" placeholder="${esc(c.placeholder)}" aria-describedby="set-${k}-hint set-${k}-err" ${err ? 'aria-invalid="true"' : ""} spellcheck="false" autocomplete="off">
-        <button type="button" class="btn" id="set-${k}-browse" data-setbrowse="${k}" ${setBusy ? "disabled" : ""}>${setBusy === "pick:" + k ? "Choose in the window…" : "Browse…"}</button>
-        <button type="submit" class="btn primary" id="set-${k}-save" ${dirty && !setBusy ? "" : "disabled"}>${setBusy === k ? "Saving…" : "Save"}</button>
+        <button type="button" class="btn" id="set-${k}-browse" data-setbrowse="${k}" aria-label="Browse for ${c.name}" ${setBusy ? "disabled" : ""}>${setBusy === "pick:" + k ? "Choose in the window…" : "Browse…"}</button>
+        <button type="submit" class="btn primary" id="set-${k}-save" aria-label="Save ${c.name}" ${dirty && !setBusy ? "" : "disabled"}>${setBusy === k ? "Saving…" : "Save"}</button>
       </form>
-      <div class="set-acts">${open ? `<button class="btn small" data-setopen="${k}">Open folder</button>` : ""}</div>
+      <div class="hint set-unsaved" id="set-${k}-unsaved" ${dirty && setBusy !== k ? "" : "hidden"}>Not saved yet · Enter saves, Esc puts it back</div>
+      <div class="set-acts">${open ? `<button class="btn small" data-setopen="${k}" aria-label="Open ${c.name} in File Explorer">Open folder</button>` : ""}</div>
       <div class="err" id="set-${k}-err" role="alert">${esc(err)}</div></div>`;
   };
   return `<h2>Settings</h2>
-    <section class="set" aria-labelledby="set-folders"><div class="set-h" id="set-folders">Folders</div>
+    <section class="set" aria-labelledby="set-folders"><h3 class="set-h" id="set-folders">Folders</h3>
       <div class="set-row"><div class="set-k">CapCut projects</div>
         <p class="hint">Found automatically: the app reads your CapCut projects here and writes its edits next to them.</p>
-        <div class="set-path"><code>${esc(data.drafts)}</code><button class="btn small" data-setcopy="${esc(data.drafts)}">Copy</button><button class="btn small" data-setopen="drafts">Open folder</button></div></div>
+        <div class="set-path"><code>${esc(data.drafts)}</code><button class="btn small" data-setcopy="${esc(data.drafts)}" aria-label="Copy the CapCut projects path">Copy</button><button class="btn small" data-setopen="drafts" aria-label="Open the CapCut projects folder in File Explorer">Open folder</button></div></div>
       ${field("broll")}${field("clips")}
     </section>`;
 }
@@ -2098,7 +2103,7 @@ async function saveFolder(k, value, quiet) {
   setBusy = ""; last = ""; render(); load();
   if (ok && !quiet) {
     const now = savedSetting(k);
-    toast(now ? `${c.label}: ${now.split(/[\\/]/).filter(Boolean).pop()}` : c.cleared,
+    toast(now ? `${c.label}: …\\${now.split(/[\\/]/).filter(Boolean).slice(-2).join("\\")}` : c.cleared,
       async () => { if (await saveFolder(k, prev, true)) toast("Put back as it was"); });
   }
   return ok;
@@ -2256,8 +2261,13 @@ function render() {
   if (page === "recipes") bindRecipes();
   app.querySelectorAll("[data-setform]").forEach(f => {   // Enter saves; Save only lights up when the path changed
     const k = f.dataset.setform, inp = f.querySelector("input"), sv = f.querySelector("[type=submit]");
+    const un = $(`#set-${k}-unsaved`);
+    inp.onkeydown = e => {   // Esc: back to what is saved
+      if (e.key !== "Escape" || inp.value === savedSetting(k)) return;
+      e.preventDefault(); e.stopPropagation(); delete setDraft[k]; setErr[k] = ""; render(); $(`#set-${k}`).focus();
+    };
     inp.oninput = () => {
-      setDraft[k] = inp.value; sv.disabled = inp.value.trim() === savedSetting(k) || !!setBusy;
+      setDraft[k] = inp.value; sv.disabled = inp.value.trim() === savedSetting(k) || !!setBusy; un.hidden = sv.disabled;
       if (setErr[k]) { setErr[k] = ""; $(`#set-${k}-err`).textContent = ""; inp.removeAttribute("aria-invalid"); }
     };
     f.onsubmit = e => { e.preventDefault(); if (!sv.disabled) saveFolder(k, inp.value); };

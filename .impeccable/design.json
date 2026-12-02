@@ -1,0 +1,137 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-03T00:00:00Z",
+  "title": "Design System: Content Creator Assistant",
+  "extensions": {
+    "colorMeta": {
+      "bench-grey": { "role": "neutral", "displayName": "Bench Grey", "canonical": "#ecece7", "tonalRamp": ["#262622", "#3d3d39", "#6b6b66", "#a3a39c", "#c9c9c3", "#d9d9d2", "#ecece7", "#fafaf8"] },
+      "ink": { "role": "neutral", "displayName": "Ink", "canonical": "#1c1c1a", "tonalRamp": ["#1c1c1a", "#2a2a27", "#3d3d39", "#55554f", "#6b6b66", "#8d8d87", "#b5b5ae", "#e4e4df"] },
+      "action-blue": { "role": "primary", "displayName": "Action Blue", "canonical": "#2f6fed", "tonalRamp": ["#0f2a66", "#1d4fb8", "#2f6fed", "#5b8ef2", "#8db1f6", "#bcd2fa", "#e3edff", "#f3f7ff"] },
+      "working-amber": { "role": "secondary", "displayName": "Working Amber", "canonical": "#f0a020", "tonalRamp": ["#4a3000", "#8a5a00", "#a36a00", "#f0a020", "#f5bd5e", "#f9d79a", "#fff1d6", "#fff8ea"] },
+      "done-green": { "role": "secondary", "displayName": "Done Green", "canonical": "#1f8a4c", "tonalRamp": ["#0b3a1f", "#145f34", "#1f8a4c", "#3ea56a", "#73c294", "#b9e2c5", "#e3f4e8", "#f3faf5"] },
+      "danger-red": { "role": "secondary", "displayName": "Danger Red", "canonical": "#c0392b", "tonalRamp": ["#4d1510", "#86271d", "#c0392b", "#d6645a", "#e8b4ae", "#f0c4bf", "#fde8e6", "#fef4f3"] },
+      "hook-yellow": { "role": "tertiary", "displayName": "Hook Yellow", "canonical": "#f4c70f", "tonalRamp": ["#4d3e00", "#8a7000", "#c9a200", "#f4c70f", "#f7d74f", "#fae58f", "#fdf2c7", "#fefae8"] }
+    },
+    "typographyMeta": {
+      "title": { "displayName": "Title", "purpose": "Panel, column and recipe titles; the brand." },
+      "body": { "displayName": "Body", "purpose": "Default text, chat, buttons." },
+      "small": { "displayName": "Small", "purpose": "Card names, queue rows, script lines." },
+      "caption": { "displayName": "Caption", "purpose": "Meta, hints, small buttons, errors." },
+      "label": { "displayName": "Label", "purpose": "Uppercase section headings inside panels and status pills." },
+      "mono": { "displayName": "Mono", "purpose": "Inline code in chat." }
+    },
+    "shadows": [
+      { "name": "card", "value": "0 1px 2px rgba(0,0,0,.05), 0 4px 14px rgba(0,0,0,.05)", "purpose": "Every card, column and live strip at rest." },
+      { "name": "card-hover", "value": "0 6px 18px rgba(0,0,0,.08)", "purpose": "Openable cards on hover or when selected, with a 1px rise." },
+      { "name": "floating", "value": "0 10px 30px rgba(0,0,0,.12)", "purpose": "Menus over content (Recent)." },
+      { "name": "drawer", "value": "-8px 0 24px rgba(0,0,0,.06)", "purpose": "Left edge of the project panel." },
+      { "name": "action-glow", "value": "0 0 0 3px rgba(47,111,237,.18), 0 6px 16px rgba(47,111,237,.12)", "purpose": "Action cards on hover and focus." }
+    ],
+    "motion": [
+      { "name": "pulse", "value": "opacity 1 to .35, 1.2-1.4s, infinite", "purpose": "Only what is live: the working dot, current step, current stage segment." },
+      { "name": "hover-lift", "value": "transform translateY(-1px), .12s", "purpose": "Cards and action cards you can open." },
+      { "name": "state", "value": ".12s on border-color, background, box-shadow", "purpose": "Hover and selected changes." }
+    ],
+    "breakpoints": [
+      { "name": "drawer-min", "value": "380px" },
+      { "name": "content-max", "value": "1240px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The one solid ink button per panel, e.g. Edit in CapCut.",
+      "html": "<button class=\"ds-btn-primary\">Edit in CapCut</button>",
+      "css": ".ds-btn-primary { font: 14px/1.45 'Segoe UI', system-ui, sans-serif; background: #1c1c1a; color: #fff; border: 1px solid #1c1c1a; border-radius: 8px; padding: 7px 14px; cursor: pointer; } .ds-btn-primary:hover { background: #000; } .ds-btn-primary:focus-visible { outline: 2px solid #2f6fed; outline-offset: 2px; }"
+    },
+    {
+      "name": "Button",
+      "kind": "button",
+      "refersTo": "button",
+      "description": "Default white button with a hairline border.",
+      "html": "<button class=\"ds-btn\">Mark as done</button>",
+      "css": ".ds-btn { font: 14px/1.45 'Segoe UI', system-ui, sans-serif; background: #fff; color: #1c1c1a; border: 1px solid #e4e4df; border-radius: 8px; padding: 7px 14px; cursor: pointer; } .ds-btn:hover { border-color: #1c1c1a; } .ds-btn:focus-visible { outline: 2px solid #2f6fed; outline-offset: 2px; }"
+    },
+    {
+      "name": "Action Card",
+      "kind": "custom",
+      "refersTo": "action-card",
+      "description": "Big blue entry point on Home.",
+      "html": "<button class=\"ds-action\"><span class=\"ds-action-ico\">+</span><span><span class=\"ds-action-t\">New from clips</span><span class=\"ds-action-s\">Drop videos and photos, pick a recipe. The app makes the CapCut project and edits it.</span></span></button>",
+      "css": ".ds-action { display: flex; gap: 14px; align-items: center; text-align: left; width: 100%; max-width: 420px; padding: 14px 16px; border: 1.5px solid #2f6fed; border-radius: 10px; background: #f3f7ff; color: #1c1c1a; font: 14px/1.45 'Segoe UI', system-ui, sans-serif; cursor: pointer; transition: background .12s, box-shadow .12s, transform .12s; } .ds-action:hover, .ds-action:focus-visible { background: #e3edff; box-shadow: 0 0 0 3px rgba(47,111,237,.18), 0 6px 16px rgba(47,111,237,.12); transform: translateY(-1px); outline: none; } .ds-action-ico { flex: none; width: 40px; height: 40px; border-radius: 10px; background: #2f6fed; color: #fff; display: flex; align-items: center; justify-content: center; font-size: 22px; } .ds-action-t { display: block; font-weight: 600; font-size: 15px; } .ds-action-s { display: block; color: #6b6b66; font-size: 12.5px; margin-top: 2px; }"
+    },
+    {
+      "name": "Filter Chips",
+      "kind": "chip",
+      "refersTo": "filter-chip",
+      "description": "Project grid filters with counts; selected inverts to ink.",
+      "html": "<div class=\"ds-chips\"><button class=\"ds-chip on\">All <span>28</span></button><button class=\"ds-chip\">Not edited <span>12</span></button><button class=\"ds-chip\">To retouch <span>11</span></button></div>",
+      "css": ".ds-chips { display: flex; gap: 8px; flex-wrap: wrap; } .ds-chip { font: 14px/1.45 'Segoe UI', system-ui, sans-serif; border: 1px solid #e4e4df; background: #fff; color: #1c1c1a; border-radius: 999px; padding: 5px 12px; cursor: pointer; } .ds-chip span { color: #6b6b66; margin-left: 4px; } .ds-chip:hover { border-color: #1c1c1a; } .ds-chip.on { background: #1c1c1a; border-color: #1c1c1a; color: #fff; } .ds-chip.on span { color: #bbb; } .ds-chip:focus-visible { outline: 2px solid #2f6fed; outline-offset: 2px; }"
+    },
+    {
+      "name": "Project Card",
+      "kind": "card",
+      "refersTo": "project-card",
+      "description": "4:5 thumbnail, name, meta and the stage bar.",
+      "html": "<div class=\"ds-pcard\" tabindex=\"0\"><div class=\"ds-thumb\"><span class=\"ds-tag\">Has AI edit</span></div><div class=\"ds-pbody\"><div class=\"ds-name\">LastJapanMtTakao</div><div class=\"ds-meta\">5 h ago · Voiceover Vlog</div><div class=\"ds-bar\"><i class=\"d\"></i><i class=\"d\"></i><i class=\"d\"></i><i class=\"w\"></i></div><div class=\"ds-meta\">3 of 4 · Post in progress</div></div></div>",
+      "css": ".ds-pcard { width: 170px; font: 14px/1.45 'Segoe UI', system-ui, sans-serif; background: #fff; border: 1px solid #d9d9d2; border-radius: 10px; overflow: hidden; box-shadow: 0 1px 2px rgba(0,0,0,.05), 0 4px 14px rgba(0,0,0,.05); cursor: pointer; transition: border-color .12s, box-shadow .12s, transform .12s; } .ds-pcard:hover, .ds-pcard:focus-visible { border-color: #1c1c1a; box-shadow: 0 4px 14px rgba(0,0,0,.08); transform: translateY(-1px); outline: none; } .ds-thumb { position: relative; aspect-ratio: 4/5; background: #ececE8; } .ds-tag { position: absolute; top: 6px; left: 6px; background: rgba(28,28,26,.72); color: #fff; font-size: 10px; padding: 1px 6px; border-radius: 4px; } .ds-pbody { padding: 8px 10px 9px; } .ds-name { font-weight: 600; font-size: 13px; } .ds-meta { color: #6b6b66; font-size: 11px; } .ds-bar { display: grid; grid-template-columns: repeat(4, 1fr); gap: 3px; margin: 6px 0 4px; } .ds-bar i { height: 4px; border-radius: 2px; background: #e4e4df; } .ds-bar i.d { background: #1f8a4c; } .ds-bar i.w { background: #f0a020; }"
+    },
+    {
+      "name": "Status Pills",
+      "kind": "custom",
+      "refersTo": "status-pill-working",
+      "description": "Job state on tinted pills: working, waiting, done.",
+      "html": "<div class=\"ds-pills\"><span class=\"ds-pill work\">Working</span><span class=\"ds-pill wait\">Waiting for you</span><span class=\"ds-pill good\">Done</span></div>",
+      "css": ".ds-pills { display: flex; gap: 8px; } .ds-pill { display: inline-flex; align-items: center; gap: 6px; font: 700 11px/1.3 'Segoe UI', system-ui, sans-serif; letter-spacing: .02em; padding: 2px 9px; border-radius: 999px; } .ds-pill.work { background: #e3edff; color: #1d4fb8; } .ds-pill.work::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; animation: ds-pulse 1.2s infinite; } .ds-pill.wait { background: #fff1d6; color: #8a5a00; } .ds-pill.good { background: #e3f4e8; color: #1f8a4c; } @keyframes ds-pulse { 50% { opacity: .35; } } @media (prefers-reduced-motion: reduce) { .ds-pill.work::before { animation: none; } }"
+    },
+    {
+      "name": "Text Field",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Notes and chat fields; dashed when it accepts a drop.",
+      "html": "<textarea class=\"ds-input\" rows=\"2\" placeholder=\"Notes for Claude\"></textarea>",
+      "css": ".ds-input { width: 100%; max-width: 360px; font: 14px/1.45 'Segoe UI', system-ui, sans-serif; color: #1c1c1a; border: 1px solid #e4e4df; border-radius: 8px; padding: 8px 10px; background: #fff; resize: vertical; } .ds-input:focus { outline: none; border-color: #2f6fed; } .ds-input::placeholder { color: #6b6b66; }"
+    },
+    {
+      "name": "Header Navigation",
+      "kind": "nav",
+      "refersTo": "nav",
+      "description": "Text tabs with an ink underline on the active one.",
+      "html": "<nav class=\"ds-nav\"><a class=\"on\" href=\"#\">Home</a><a href=\"#\">Recipes</a><a href=\"#\">Settings</a></nav>",
+      "css": ".ds-nav { display: flex; height: 56px; background: #fff; border-bottom: 1px solid #e4e4df; font: 500 14px/1.45 'Segoe UI', system-ui, sans-serif; } .ds-nav a { display: inline-flex; align-items: center; padding: 0 12px; color: #6b6b66; text-decoration: none; border-bottom: 2px solid transparent; } .ds-nav a:hover { color: #1c1c1a; background: #f0f0ec; } .ds-nav a.on { color: #1c1c1a; border-bottom-color: #1c1c1a; font-weight: 600; } .ds-nav a:focus-visible { outline: 2px solid #2f6fed; outline-offset: -2px; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Editing Bench",
+    "overview": "A quiet, tidy workbench next to CapCut. The tools are plain so the work stands out: video thumbnails, Claude's live steps, and the one thing that needs you. The bench is a warm light grey; every working surface sits on it as a white card with a hairline edge and a faint shadow. Text is near-black, set small and dense in the system font, because there is one expert user on a laptop screen who knows every term.\n\nColour is mostly a signal, not decoration. Blue is where you act. Amber means Claude is working or something waits on you. Green means done or learned. Red means cut, stop or delete. The thumbnails carry the rest of the colour, and the few decorative exceptions (the hook preview's black and yellow, which mirrors on-video text) are kept rare.\n\nMotion is small and functional: a soft pulse on anything live, a 1px lift on hover for cards you can open, and nothing that plays on its own.",
+    "keyCharacteristics": [
+      "Warm grey bench, white cards, hairline borders, one soft shadow.",
+      "Dense, small type in Segoe UI; hierarchy from weight, not size.",
+      "Status colour (blue, amber, green, red) as tinted pills, badges and thin bars.",
+      "Thumbnails in a 4:5 grid are the main visual content.",
+      "Live things pulse; everything else stays still."
+    ],
+    "rules": [
+      { "name": "The Signal Colour Rule", "body": "Blue, amber, green and red each keep one meaning across every screen: act, working/waiting, done, cut/danger. Don't borrow a status colour for decoration. Decorative colour is allowed only where it previews the video itself (the hook card) and stays rare.", "section": "colors" },
+      { "name": "The Tint-and-Ink Rule", "body": "A status label never puts the solid colour behind text. It sits on the pale tint with the matching dark ink (amber tint with amber ink, green tint with done green, blue tint with blue deep).", "section": "colors" },
+      { "name": "The Five Sizes Rule", "body": "Use only the five scale steps (15, 14, 13, 12, 11px). A new heading gets weight or uppercase tracking, not a bigger size. The one exception is the hook preview, which shows the hook at on-video weight (800, 18px).", "section": "typography" },
+      { "name": "The One Lift Rule", "body": "Only things you can open or start lift on hover, and only by 1px. Static content never moves.", "section": "elevation" }
+    ],
+    "dos": [
+      "Do keep the bench grey background with white cards on it, each with the Edge border and the Card shadow.",
+      "Do use the five type sizes (15 / 14 / 13 / 12 / 11px) and make hierarchy from weight and uppercase labels.",
+      "Do show status with tinted pills, badges and thin bars, in the colour that already means that state.",
+      "Do pulse only what is live right now (Claude working, the current step).",
+      "Do let thumbnails and contact sheets be the largest and most colourful things on screen."
+    ],
+    "donts": [
+      "Don't use a status colour (blue, amber, green, red) to mean anything other than its one state.",
+      "Don't put white or dark text directly on solid amber or green; use the tint and its ink.",
+      "Don't add a second primary button to a panel; one ink button per panel.",
+      "Don't make text larger than 15px outside the hook preview.",
+      "Don't animate things that are not live or that you can't open."
+    ]
+  }
+}

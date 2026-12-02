@@ -8,6 +8,12 @@
                                                    gaps left over 0.3 s (each must be a sentence end or a number)
     py cut.py scriptmap <edit_dir>                 script.md line by line: kept, cut or partly cut, and which lines
                                                    carry a pop-up or b-roll (the job page's script panel)
+    py cut.py words <edit_dir|words.json> [<a-b>...] [--find "<words>"]... [--raw]
+                                                   the words (words.json, the cut's clock; --raw: words.raw.json,
+                                                   the take's) whose start is in a-b seconds, a phrase a line with
+                                                   each word's start ("[12-15] 36.12-38.40  Hi@36.12 Japan@36.40"),
+                                                   and each place the --find words are said, with a few words around:
+                                                   instead of searching the JSON by time or by text
     py cut.py demo                                 self-check on a made-up take
 
 transcript.txt: the take as phrases, each with its word numbers and seconds:
@@ -345,6 +351,36 @@ def hear(edit, take, words, lang=None, listen=None):
     return words
 
 
+# ---------------------------------------------------------------- words: a time range or a phrase, read cheaply
+
+def words_list(src, wins=(), finds=(), raw=False):
+    """The lines `cut.py words` prints (see the top)."""
+    p = Path(src)
+    p = p if p.is_file() else p / ("words.raw.json" if raw else "words.json")
+    data = load(p)
+    words = [w for w in (data["words"] if isinstance(data, dict) else data) if w.get("type", "word") == "word"]
+    out = []
+    for a, b in wins:
+        idx = [i for i, w in enumerate(words) if a <= w["start"] <= b]
+        out.append(f"{a:g}-{b:g}:" + ("" if idx else " no words"))
+        sub = [words[i] for i in idx]
+        for x, y in phrases(sub):
+            i0 = idx[x]
+            out.append(f"[{i0}-{idx[y]}] {sub[x]['start']:.2f}-{sub[y]['end']:.2f}  " +
+                       " ".join(f"{w['text']}@{w['start']:.2f}" for w in sub[x:y + 1]))
+    keys = [norm(w["text"]) for w in words]
+    for f in finds:
+        toks = [t for t in (norm(x) for x in f.split()) if t]
+        hits = [i for i in range(len(words) - len(toks) + 1) if toks and keys[i:i + len(toks)] == toks]
+        out.append(f'"{f}": ' + (f"{len(hits)} time(s)" if hits else "not said"))
+        for i in hits:
+            j = i + len(toks) - 1
+            say = lambda ws: " ".join(w["text"] for w in ws)   # noqa: E731
+            ctx = f"{say(words[max(0, i - 4):i])} >{say(words[i:j + 1])}< {say(words[j + 1:j + 5])}"
+            out.append(f"[{i}-{j}] {words[i]['start']:.2f}-{words[j]['end']:.2f}  {ctx.strip()}")
+    return out
+
+
 # ---------------------------------------------------------------- build
 
 def duration(media):
@@ -623,6 +659,14 @@ def demo():
             raise AssertionError("a phrase said twice was guessed")
         except SystemExit as e:
             assert "said 2 times" in str(e)
+        got = words_list(ed, [(0, 1.0)], ["follow me", "nope"])   # the cut's clock: the hook plays first
+        assert got[0] == "0-1:" and got[1].startswith("[0-") and "Pangalawa,@0." in got[1], got
+        assert got[-3] == '"follow me": 1 time(s)' and ">follow me.< Una, ito" in got[-2], got
+        assert got[-1] == '"nope": not said', got
+        got = words_list(ed, [(4.0, 4.7)], ["Una ito"], raw=True)
+        assert got[1] == "[5-7] 4.00-4.80  Una,@4.00 ito@4.35 ay@4.65", got
+        assert got[2] == '"Una ito": 2 time(s)' and got[3].startswith("[0-1] 0.10-0.80  >Una, ito< ay"), got
+        assert words_list(ed, [(99, 100)], [])[0] == "99-100: no words"
     # hear: a word stretched over a false start, speech no word covers, a skipped opening; all on a made-up sound
     W2 = [{"text": t, "start": x, "end": y, "type": "word"} for t, x, y in
           [("managers", 3.0, 3.5), ("48.4", 3.5, 5.3), ("yung", 5.3, 5.5), ("condition.", 5.6, 6.0),
@@ -659,12 +703,20 @@ def main(argv):
         return demo()
     opt = lambda k, d: type(d)(argv.pop(argv.index(k) + 1)) if k in argv else d   # noqa: E731
     lang = argv.pop(argv.index("--lang") + 1) if "--lang" in argv else None
+    finds = []
+    while "--find" in argv:
+        finds.append(argv.pop(argv.index("--find") + 1))
+        argv.remove("--find")
+    raw = "--raw" in argv
     max_pause, floor = opt("--max-pause", 0.3), opt("--floor", -35)
     argv = [a for a in argv if not a.startswith("--")]
     if argv[:1] == ["prep"] and len(argv) == 3:
         return prep(argv[1], argv[2], lang)
     if argv[:1] == ["build"] and len(argv) == 3:
         return build(argv[1], argv[2], max_pause, floor)
+    if argv[:1] == ["words"] and len(argv) >= 2:
+        print("\n".join(words_list(argv[1], [tuple(float(x) for x in w.split("-")) for w in argv[2:]], finds, raw)))
+        return 0
     if argv[:1] == ["scriptmap"] and len(argv) == 2:
         print(json.dumps(script_map(argv[1]), indent=1, ensure_ascii=False))
         return 0

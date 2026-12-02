@@ -301,14 +301,26 @@ from `post.py brief` on the edit folder.
   edits/<name>/stills/<id>.mp4`, then point the `broll` item at that mp4. Hand the PNGs to the scout directly (no `sheets`).
 - Captions are CapCut's caption type (its Captions panel restyles them). No emoji in cards or clips.
 - One video per session: a long session re-reads everything on every step.
+- When something is said, or what is said around a time: `python3 "$X" words edits/<name> <a-b> [--find "<words>"]`
+  (`--raw` for the take's own clock), never a search through `words.json` or `words.raw.json`.
+- Every script's commands and flags are under Files: no `--help`, no reading a script's source to find them.
 
 ## Files
 
 - `scripts/capcut.py`: doctor, projects, media, sounds, copy, sheets, footage, scout, broll, assemble, voiceover, write, learn, check, demo.
-- `../cut/scripts/cut.py`: prep (transcribe, transcript.txt, candidates.md), build (spans.json to the cut), scriptmap.
-- `../cut/scripts/transcribe.py`: local word-timed transcription (faster-whisper), batch (many clips, one model load), setup, doctor.
+- `scripts/capcut.py` flags: `new "<name>" <file|folder>... [--aspect 9:16|16:9]`, `sheets <out_dir> <file|folder>...
+  [--step S]`, `footage <project> <edit_dir> [--no-transcribe] [--no-scout] [--batch N]`, `voiceover <project>
+  <edit_dir> [--script F]`; the rest take `<project>` and/or `<edit_dir>` as written in the steps above.
+- `../cut/scripts/cut.py`: `prep <edit_dir> <take> [--lang tl]` (transcribe, transcript.txt, candidates.md),
+  `build <edit_dir> <take> [--max-pause 0.3] [--floor -35]` (spans.json to the cut), `scriptmap <edit_dir>`,
+  `words <edit_dir|words.json> [<a-b>...] [--find "<words>"]... [--raw]` (the words in a time range, a phrase a line
+  with each word's start, and where a phrase is said, with the words around it).
+- `../cut/scripts/transcribe.py`: `<media> <out.json> [--lang tl] [--script script.md]` (one file), `batch <out_dir>
+  <media>... [--lang tl] [--all]` (many clips, one model load; `<stem>.json` and `<stem>.txt` each; `--all` skips
+  the noise check, for voiceover takes), `relisten <media> <out.json> <a-b>... [--lang tl]`, `setup`, `doctor`.
 - `../../agents/broll-scout.md`, `footage-scout.md`: the scouts (Sonnet), read the sheets so the main session never does.
   `capcut.py footage` and `broll` run them through `../../lib/cca/fanout.py` (all at once, one summary back).
-- `../../lib/cca/jobs.py`: step, wait, done for the page's steps card.
+- `../../lib/cca/jobs.py`: `step <job> "<words>"`, `wait <job> "<what you need>"`, `done <job>`, `stage <job> <stage>
+  <state>`, `check <job> "<text>"`, `checked <job> <n> [undo]` for the page's steps card and checks list.
 - `scripts/templates.json`: CapCut's clip, caption, text and audio shapes (from a 9.6 project, no user paths).
 - `references/plan.md`: `capcut.json`, cue words and framing.

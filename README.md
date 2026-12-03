@@ -4,7 +4,45 @@ Claude edits your CapCut projects for you. It writes the cut, headline and pop-u
 
 You finish and export the video in CapCut as usual. This app never renders an MP4.
 
+![Home: every CapCut project, with the one to carry on with at the top](docs/images/home.png)
+
+> **A personal tool.** I built this for my own videos. The repository is private: I share it with a close friend now and then, and it isn't meant for public use. Expect rough edges and no support beyond asking me.
+
+**New here?** Read the [tutorial](docs/TUTORIAL.md). It walks through one real video from footage to posted, with screenshots of every step.
+
 Version 0.1.0. The plan is in [SPEC.md](SPEC.md).
+
+---
+
+## What it is
+
+A small app that runs on your own computer and opens in your browser. You pick a CapCut project (or drop in a folder of clips) and a **recipe**, the kind of video you make. Then Claude, running through Claude Code on your own Claude plan:
+
+- transcribes your take and cuts the retakes and long pauses;
+- puts the hook first;
+- writes captions, a headline, pop-ups, b-roll, animations and music onto the timeline;
+- writes a voiceover script for the quiet stretches, in your own mix of languages;
+- writes the YouTube, TikTok and Facebook captions, and checks the facts in them.
+
+All of it lands in a copy of your project called **"&lt;project&gt; - AI edit"**. You open it in CapCut, fix whatever you want by hand, and export it as usual.
+
+## Why it's helpful
+
+- **You start from a draft, not a blank timeline.** The slow, repetitive part of an edit (cutting, captioning, placing pop-ups and music) is done before you open CapCut.
+- **Nothing is locked in.** Every addition is a normal CapCut layer, and your original project is never changed. If you don't like something, you move it or delete it.
+- **It learns your taste.** After you retouch, **Learn my changes** compares your copy with what Claude wrote and proposes each difference as a new default. You approve each one, so the next edit needs less fixing.
+- **It catches mistakes before you post.** The voiceover script and the captions come with a list of claims to check: prices, distances, names, words it heard badly. Each is a tick so you don't lose track.
+- **You always know where each video is.** Home shows every project with its five steps (Edit, Retouch, Learn, Voiceover, Post), and picks the one to carry on with.
+
+## How it helped me
+
+I make travel vlogs (a Japan trip: Nagano to Tokyo, Mt Takao), day-in-the-life videos (a day shadowing my mentor in Batangas) and short skits, mostly with a Taglish voiceover.
+
+- **A first cut is waiting for me.** I open CapCut on a draft with the cut, the hook, captions, pop-ups, animations and music already in place, and spend my time on the parts that need my eye.
+- **It picked up my habits.** On my Japan Day 5 vlog, Learn noticed I'd made the animations bigger (52% of the screen instead of 30%), moved them lower and shortened them. Those became the defaults for the next edit, so I stopped making the same fix every time.
+- **It kept my captions honest.** On the Mt Takao vlog, the fact check flagged that "Trail 1 is about 70 minutes" didn't match Fodor's (about 1 h 40 min), and that the price of the bucket hat in the video was something only I could confirm.
+- **Voiceover is less of a chore.** It writes the lines for the quiet stretches in Taglish, lists only the lines I need to say with their times, and puts my takes on the timeline at the right level once I've recorded them.
+- **It gets corrected too.** My first test on the Mt Takao footage came out 3.5 minutes long, against my own 10.9-minute cut, because the default length for horizontal vlogs was too short. That's fixed in the recipe now. Telling it what's off is part of how it gets better.
 
 ---
 
@@ -23,6 +61,8 @@ Each project moves through five steps, shown as a bar at the top of its page:
 3. **Learn**: the app compares your retouched copy with what it wrote, and proposes each change as a new default for next time. Nothing changes until you pick it.
 4. **Voiceover** (optional): Claude writes a voiceover script. You record the takes and add them to the project's media, then **Insert voiceover** puts each take on its line.
 5. **Post**: captions for YouTube, Facebook and TikTok.
+
+The [tutorial](docs/TUTORIAL.md) shows each step with a screenshot.
 
 ---
 

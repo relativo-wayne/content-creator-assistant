@@ -351,7 +351,7 @@ def clips_in_edit(copy_dir, names):
 
 
 def motion_view(j, copy_dir=None):
-    """Each animation clip of the job's edit: its line, state (building, passed, pop-up instead), whether the AI
+    """Each animation clip of the job's edit: its line, state (building, passed, kept after a missed check, pop-up instead), whether the AI
     edit uses it, and its sheet."""
     ed = Path(j["edit"])
     out = []
@@ -362,6 +362,9 @@ def motion_view(j, copy_dir=None):
         cost = motion.load(d / "cost.json") or {}
         state_ = "passed" if g.get("pass") else ("failed" if g and g.get("round", 0) >= g.get("rounds", 1) else
                                                  "checking" if g else "building")
+        r = g.get("render", "")
+        if state_ == "failed" and r and Path(r).exists() and ((g.get("gates") or {}).get("not blank") or [True])[0]:
+            state_ = "kept"   # missed a check but rendered: write places it as it is, not its pop-up
         out.append({"id": d.name, "line": beat.get("line", ""), "chosen": beat.get("chosen") or beat.get("idea", ""),
                     "start": beat.get("start"), "state": state_, "round": g.get("round", 0), "rounds": beat.get("rounds"),
                     "sheet": f"/clip/{j['id']}/{d.name}/sheet.png" if g.get("sheet") else None,
@@ -601,7 +604,9 @@ def learn_view(j):
 
 LEARN_ASK = ("I retouched the AI edit in CapCut. Learn from my changes: run capcut.py learn on the AI-edit copy "
              "(it writes proposals, not the style). For each new rule you see in what I changed, run "
-             "recipes.py propose <edit folder> rule \"<rule>\". Do not save anything to the style or taste yourself: "
+             "recipes.py propose <edit folder> rule \"<rule>\" (a line marked as a tick proposal needs no rule; a rule "
+             "that contradicts one of my rules, from recipes.py taste <recipe>, adds --replaces \"<that rule>\"). "
+             "Do not save anything to the style or taste yourself: "
              "I pick where each change goes on the job page. Then tell me in plain words what you found and run "
              "jobs.py wait <job> \"Review what I learned\".")
 
@@ -609,7 +614,9 @@ LEARN_ASK = ("I retouched the AI edit in CapCut. Learn from my changes: run capc
 LEARN_FOUND = ("I retouched the AI edit in CapCut. The app already ran capcut.py learn on the copy ({copy}): every "
                "setting I changed is a proposal in {edit}/learn.json, and it printed this:\n\n{out}\n\nDo not run "
                "learn again. For each new rule you see in what I changed (a `removed` or `added by hand` line, "
-               "anything no setting covers), run recipes.py propose {edit} rule \"<rule in my words>\". Do not save "
+               "anything no setting covers), run recipes.py propose {edit} rule \"<rule in my words>\". A line marked "
+               "as a tick proposal needs no rule. Read my rules once (the files recipes.py taste {recipe} lists): a new "
+               "rule that contradicts one adds --replaces \"<that rule, word for word>\". Do not save "
                "anything to the style or taste yourself: I pick where each change goes on the job page. Then tell me "
                "in plain words what you found and run jobs.py wait {job} \"Review what I learned\".")
 
@@ -649,7 +656,8 @@ def learn_start(job_id):
         jobs.set_project(j["project"], learn_checked={"at": round(time.time(), 2), "found": len(items) or None})
         if os.environ.get("CCA_NO_RUNNER") != "1":
             runner.fresh(job_id, "learn")
-        return chat(job_id, LEARN_FOUND.format(copy=copy, edit=ed, out=out[-3000:], job=job_id), show="Learn my changes")
+        return chat(job_id, LEARN_FOUND.format(copy=copy, edit=ed, out=out[-3000:], job=job_id,
+                                               recipe=j.get("recipe") or "free-form"), show="Learn my changes")
     return chat(job_id, LEARN_ASK.format(edit=ed, job=job_id), show="Learn my changes")
 
 

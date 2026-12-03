@@ -4,8 +4,10 @@
     py recipes.py list                         the recipes
     py recipes.py show <id>                    a recipe with its style as an edit sees it (shared + its own)
     py recipes.py taste <id>                   the taste rules an edit of this recipe reads (shared, then its own)
-    py recipes.py propose <edit_dir> rule "<rule>" [--recipe <id>]   a taste rule learned from a retouch, for the
-                                               user to place (every video, some recipes, or skip) on the job page
+    py recipes.py propose <edit_dir> rule "<rule>" [--replaces "<old rule>"] [--recipe <id>]   a taste rule learned
+                                               from a retouch, for the user to place (every video, some recipes, or
+                                               skip) on the job page; --replaces names the rule it contradicts, which
+                                               comes out wherever the new one goes
     py recipes.py proposals <edit_dir>         what is waiting for the user's choice
     py recipes.py decide <edit_dir> <n> all|<recipe ids>|skip   place one: every video, some recipes, or nowhere
     py recipes.py demo                         self-check
@@ -23,9 +25,18 @@ The layers, in the app's data folder (~/.content-creator-assistant, CCA_HOME ove
 A style is {role: {field: value}} plus a few single values (card_hold, font, music...). Roles end in _tall (9:16)
 or _wide (16:9) where a shape needs its own look; the plain role is the start for both shapes.
 
-Learning never saves by itself. capcut.py learn (style) and `propose` (taste rules) write proposals to
-<edit_dir>/learn.json; the job page shows each with a choice: every video (the shared layer, and the same key is
-taken out of every recipe's overrides so all of them really get it), chosen recipes (their overrides), or skip.
+Learning never saves by itself. capcut.py learn (style, and the parts the user took out or put in) and `propose`
+(taste rules) write proposals to <edit_dir>/learn.json; the job page shows each with a choice: every video (the
+shared layer, and the same key is taken out of every recipe's overrides so all of them really get it), chosen
+recipes (their overrides), or skip.
+
+What decides what, so nothing learned can contradict anything else:
+    whether a part is in the edit   the job's ticks (cut, popups, broll, motion, music), which start from the
+                                    recipe's "add". Learn changes a part's tick ("tick" proposals: the user removed
+                                    every one, or added it by hand); a taste rule never turns a part on or off
+    how a part looks and sounds     the shared style, the recipe's overrides on top ("style" proposals)
+    everything else                 the taste rules, the recipe's own after the shared ones ("rule" proposals; a
+                                    new rule that contradicts an old one replaces it)
 """
 import copy
 import json
@@ -49,6 +60,9 @@ DEFAULTS = [
     {"id": "free-form", "name": "Free-form", "aspect": "9:16", "media": "take", "voiceover": "none", "add": ["cut"]},
 ]
 ATOMIC = ("font", "cta_sound", "music", "music_tall", "music_wide")   # change as one value, never field by field
+ADDS = ["cut", "popups", "broll", "motion", "music"]   # the parts an edit can have: the job's ticks, in page order
+PART_NAMES = {"cut": "Cut", "popups": "Headline, pop-ups and CTA", "broll": "B-roll and photos",
+              "motion": "Animations", "music": "Music"}
 SKIP_KEYS = ("learned_from",)
 ROLE_NAMES = {"headline": "Headline", "popup": "Pop-up", "label": "Price label", "cta": "CTA", "captions": "Captions",
               "motion": "Animation", "volumes": "Volume of", "fit": "Text fit", "card_hold": "Cards stay up",
@@ -115,7 +129,12 @@ def _same(a, b):
         return False
     if a["kind"] == "style" and b["kind"] == "style":
         return a["key"] == b["key"] and (a["field"] is None or b["field"] is None or a["field"] == b["field"])
-    return a["kind"] != "style" and b["kind"] != "style" and a.get("rule") == b.get("rule")
+    if a["kind"] == "tick" or b["kind"] == "tick":
+        return a["kind"] == b["kind"] == "tick" and a["part"] == b["part"]
+    if a["kind"] == "style" or b["kind"] == "style":
+        return False
+    rules = lambda u: {x for x in (u.get("rule"), u.get("old")) if x}   # noqa: E731 (a swap touches both rules)
+    return bool(rules(a) & rules(b))
 
 
 def _newer(rows, i):
@@ -389,6 +408,42 @@ def _put_override(r, key, field, value):
         o.setdefault(key, {})[field] = copy.deepcopy(value)
 
 
+def set_tick(rid, part, on, learned_from=None, label=None):
+    """Whether a new edit of this recipe starts with the part ticked (its "add"). True when it changed (and logged,
+    with how Revert puts it back), False when the recipe already had it so."""
+    r = get(rid)
+    if not r or part not in ADDS:
+        raise ValueError(f"No recipe '{rid}'" if not r else f"No part '{part}'")
+    add = list(r.get("add") or [])
+    had = part in add
+    if had == bool(on):
+        return False
+    r["add"] = [a for a in ADDS if a in add and a != part or a == part and on] + [a for a in add if a not in ADDS]
+    _write(folder() / f"{rid}.json", r)
+    log(rid, label or f"{PART_NAMES[part]} {'ticked' if on else 'unticked'} when a new edit starts", learned_from,
+        undo={"kind": "tick", "part": part, "had": had})
+    return True
+
+
+def has_rule(target, rule):
+    p = home() / "taste.md" if target == "all" else folder() / f"{target}.taste.md"
+    return p.exists() and f"- {rule.strip()}" in [x.strip() for x in p.read_text(encoding="utf-8").splitlines()]
+
+
+def _shared_rule_line(rule, add):
+    """Take a rule line out of the shared taste.md (add False), or put it back under Learned (add True)."""
+    p = home() / "taste.md"
+    lines = p.read_text(encoding="utf-8").splitlines() if p.exists() else ["# My editing taste"]
+    if add:
+        if f"- {rule}" not in [x.strip() for x in lines]:
+            if "## Learned" not in lines:
+                lines += ["", "## Learned"]
+            lines.append(f"- {rule}")
+    else:
+        lines = [x for x in lines if x.strip() != f"- {rule}"]
+    p.write_text("\n".join(lines).rstrip() + "\n", encoding="utf-8")
+
+
 def _rule_lines(rid, rule, add):
     p = folder() / f"{rid}.taste.md"
     lines = p.read_text(encoding="utf-8").splitlines() if p.exists() else [f"# {get(rid)['name']}: its own rules"]
@@ -449,6 +504,15 @@ def revert(rid, i):
         _rule_lines(rid, u["rule"], add=False)
     elif u["kind"] == "rule_add":
         _rule_lines(rid, u["rule"], add=True)
+    elif u["kind"] == "rule_swap":   # a rule that replaced another: the new one out, the old one back
+        _rule_lines(rid, u["rule"], add=False)
+        if u.get("had_old"):
+            _rule_lines(rid, u["old"], add=True)
+    elif u["kind"] == "tick":
+        add = list(r.get("add") or [])
+        r["add"] = [a for a in ADDS if a in add and a != u["part"] or a == u["part"] and u["had"]] + \
+            [a for a in add if a not in ADDS]
+        _write(folder() / f"{rid}.json", r)
     row["reverted"] = time.strftime("%Y-%m-%d %H:%M")
     _log_path(rid).write_text("".join(json.dumps(x, ensure_ascii=False) + "\n" for x in rows), encoding="utf-8")
     log(rid, f"reverted: {plain(row['change'])}")
@@ -648,11 +712,33 @@ def propose_style(edit, recipe, learned_from, before, after, was=None):
     return [x for x in items if not x.get("done")]
 
 
-def propose_rule(edit, rule, recipe=None, learned_from=None):
+def propose_tick(edit, part, on, why, recipe=None, learned_from=None):
+    """A part the user took out of the edit, all of it (on False), or put in by hand (on True): whether new edits
+    start with it ticked. Replaces an unanswered one for the same part from an earlier learn. Returns its number."""
+    if part not in ADDS:
+        raise ValueError(f"No part '{part}'")
+    data = proposals(edit)
+    recipe = recipe or data.get("recipe")
+    data["items"] = [x for x in data["items"] if x.get("done") or not (x["kind"] == "tick" and x["part"] == part)]
+    n = max([x["n"] for x in data["items"]] + [0]) + 1
+    data["items"].append({"n": n, "kind": "tick", "part": part, "on": bool(on), "why": why,
+                          "label": f"{PART_NAMES[part]}: {'ticked' if on else 'unticked'} when a new edit starts "
+                                   f"({why}; you can still tick it on any edit)",
+                          "suggest": [recipe] if recipe else ["all"]})
+    data["recipe"] = data.get("recipe") or recipe
+    data["from"] = data.get("from") or learned_from
+    _save_proposals(edit, data)
+    return n
+
+
+def propose_rule(edit, rule, recipe=None, learned_from=None, replaces=None):
     data = proposals(edit)
     recipe = recipe or data.get("recipe")
     n = max([x["n"] for x in data["items"]] + [0]) + 1
-    data["items"].append({"n": n, "kind": "rule", "rule": rule.strip(), "label": f"New rule: {rule.strip()}",
+    old = (replaces or "").strip().removeprefix("- ").strip() or None
+    data["items"].append({"n": n, "kind": "rule", "rule": rule.strip(), **({"replaces": old} if old else {}),
+                          "label": f"Replace the rule “{old}” with: {rule.strip()}" if old
+                          else f"New rule: {rule.strip()}",
                           "suggest": [recipe] if recipe else ["all"]})
     data["recipe"] = data.get("recipe") or recipe
     data["from"] = data.get("from") or learned_from
@@ -668,7 +754,38 @@ def decide(edit, n, targets):
         raise ValueError("That change was already decided")
     targets = ["all"] if "all" in targets else [t for t in targets if get(t)]
     undo = []   # how undecide takes it back out: a recipe's log row (Revert), or what the shared layer had
+    if it["kind"] == "tick":   # a part's tick lives in each recipe: "every video" is every recipe
+        for t in (ids() if targets == ["all"] else targets):
+            i = len(_rows(t))
+            if set_tick(t, it["part"], it["on"], data.get("from"), it["label"].split(" (")[0]):
+                undo.append({"t": t, "i": i})
+        if targets == ["all"]:
+            log("all", f"{it['label'].split(' (')[0]}: every recipe", data.get("from"))
+        it.update(done=True, applied_to=targets or "skipped", at=time.strftime("%Y-%m-%d %H:%M"), undo=undo)
+        _save_proposals(edit, data)
+        return it
+    old = it.get("replaces") if it["kind"] == "rule" else None
     for t in targets:
+        if old and t == "all":   # the new rule goes to every video: the old one comes out of every layer
+            gone = [x for x in ["all"] + ids() if has_rule(x, old)]
+            for x in gone:
+                if x == "all":
+                    _shared_rule_line(old, add=False)
+                else:
+                    _rule_lines(x, old, add=False)
+                    log(x, f"removed the rule (replaced for every video): {old}", data.get("from"))
+            add_rule("all", it["rule"], data.get("from"))
+            undo.append({"t": "all", "replaced_in": gone})
+            continue
+        if old:   # one recipe: the old rule comes out of it; a shared one stays for the others (the recipe's wins)
+            had = has_rule(t, old)
+            undo.append({"t": t, "i": len(_rows(t))})
+            if had:
+                _rule_lines(t, old, add=False)
+            _rule_lines(t, it["rule"], add=True)
+            log(t, f"rule: {it['rule']} (replaces: {old})", data.get("from"),
+                undo={"kind": "rule_swap", "rule": it["rule"], "old": old, "had_old": had})
+            continue
         if t == "all" and it["kind"] == "style":
             k, f = it["key"], it["field"]
             sh = shared_style()
@@ -742,6 +859,12 @@ def undecide(edit, n):
             if p.exists():
                 lines = [x for x in p.read_text(encoding="utf-8").splitlines() if x.strip() != f"- {it['rule']}"]
                 p.write_text("\n".join(lines).rstrip() + "\n", encoding="utf-8")
+            for x in u.get("replaced_in") or []:   # the rule it replaced goes back where it was
+                if x == "all":
+                    _shared_rule_line(it["replaces"], add=True)
+                elif get(x):
+                    _rule_lines(x, it["replaces"], add=True)
+                    log(x, f"put back the rule: {it['replaces']}")
             log("all", f"reverted: rule: {it['rule']}")
     for x in ("done", "applied_to", "at", "undo"):
         it.pop(x, None)
@@ -865,6 +988,38 @@ def demo():
         assert all(x["group"] and x["item"] for x in d["looks"])
         assert plain("Captions (16:9) height on screen: -0.475, higher (was -0.652)") == \
             "Captions (16:9) height on screen: 26% from the bottom, higher (was 17%)"
+        # a part the user took out: its tick, never a rule. One recipe, then every recipe, and both undo
+        n = propose_tick(ed, "music", False, "you removed the music")
+        assert propose_tick(ed, "music", False, "you removed the music") == n, "an unanswered one is replaced"
+        assert sum(1 for x in proposals(ed)["items"] if x["kind"] == "tick" and not x.get("done")) == 1
+        decide(ed, n, ["talking-head"])
+        assert "music" not in get("talking-head")["add"] and "music" in get("vo-vlog-tall")["add"]
+        assert get("talking-head")["add"] == ["cut", "popups", "broll", "motion"], "page order kept"
+        undecide(ed, n)
+        assert get("talking-head")["add"] == ["cut", "popups", "broll", "motion", "music"]
+        decide(ed, n, ["all"])
+        assert not any("music" in get(r).get("add", []) for r in ids())
+        undecide(ed, n)
+        assert "music" in get("vo-vlog-wide")["add"] and "music" not in get("free-form")["add"], "each back as it was"
+        # a rule that contradicts an old one replaces it, in the layer it goes to; undo puts the old one back
+        _shared_rule_line("Background music on", add=True)
+        _rule_lines("vo-vlog-wide", "Background music on", add=True)
+        r = propose_rule(ed, "No background music under talking heads", replaces="- Background music on")
+        assert proposals(ed)["items"][-1]["label"].startswith("Replace the rule “Background music on”")
+        decide(ed, r, ["talking-head"])
+        assert "No background music under talking heads" in detail("talking-head")["rules"]
+        assert has_rule("all", "Background music on"), "a shared rule stays for the other recipes"
+        undecide(ed, r)
+        assert "No background music under talking heads" not in detail("talking-head")["rules"]
+        decide(ed, r, ["all"])
+        assert not has_rule("all", "Background music on") and not has_rule("vo-vlog-wide", "Background music on")
+        assert has_rule("all", "No background music under talking heads")
+        undecide(ed, r)
+        assert has_rule("all", "Background music on") and has_rule("vo-vlog-wide", "Background music on")
+        assert not has_rule("all", "No background music under talking heads")
+        assert _same({"kind": "tick", "part": "music"}, {"kind": "tick", "part": "music"})
+        assert not _same({"kind": "tick", "part": "music"}, {"kind": "rule_drop", "rule": "x"})
+        assert _same({"kind": "rule_swap", "rule": "new", "old": "old"}, {"kind": "rule_add", "rule": "old"})
     print("recipes demo ok")
     return 0
 
@@ -886,8 +1041,9 @@ def main(argv):
     if argv[:1] == ["propose"] and len(argv) >= 4 and argv[2] == "rule":
         rest = argv[3:]
         rid = rest.pop(rest.index("--recipe") + 1) if "--recipe" in rest else None
-        rest = [x for x in rest if x != "--recipe"]
-        print("proposal", propose_rule(argv[1], " ".join(rest), rid))
+        old = rest.pop(rest.index("--replaces") + 1) if "--replaces" in rest else None
+        rest = [x for x in rest if x not in ("--recipe", "--replaces")]
+        print("proposal", propose_rule(argv[1], " ".join(rest), rid, replaces=old))
         return 0
     if argv[:1] == ["proposals"] and len(argv) == 2:
         for x in proposals(argv[1])["items"]:

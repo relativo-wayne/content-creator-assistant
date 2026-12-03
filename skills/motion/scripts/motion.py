@@ -16,7 +16,7 @@ the app's engine folder).
                                              effort's: clip-builder or clip-builder-fast; Strong adds the
                                              clip-reviewer and a rebuild with its fixes while rounds are left),
                                              waits for all of them, then finish. Minutes: run it in the background
-    py motion.py finish <edit_dir>           sum up, record time and tokens, a pop-up for each clip that failed
+    py motion.py finish <edit_dir>           sum up, record time and tokens, a pop-up for each clip that never rendered
     py motion.py stats [--json]              the user's own averages per style and effort
     py motion.py proof <style> [--template|--fast|--strong]   the style's proof clip from its proof line
                                              (--template: its Fast template, checked at once)
@@ -985,7 +985,7 @@ def finish(edit):
     edit = Path(edit)
     beats = load(edit / "motion" / "beats.json") or {}
     costs = agent_costs(edit)
-    done, failed = [], []
+    done, kept, failed = [], [], []   # kept: missed a check but rendered, so it goes in as it is
     plan_path = edit / "capcut.json"
     plan = load(plan_path) or {}
     pops = plan.setdefault("popups", [])
@@ -1007,8 +1007,11 @@ def finish(edit):
             old = [ln for ln in old if f'"build": "{build}"' not in ln]
             sp.write_text("".join(ln + "\n" for ln in old) + json.dumps({**row, "build": build}, ensure_ascii=False)
                           + "\n", encoding="utf-8")
+        r = g.get("render", "")
         if g.get("pass"):
             done.append(row)
+        elif r and Path(r).exists() and ((g.get("gates") or {}).get("not blank") or [True])[0]:
+            kept.append(row)   # every animation that was made stays (capcut.py write places it, not its pop-up)
         else:
             failed.append(row)
             text = beat.get("fallback") or ""
@@ -1016,16 +1019,16 @@ def finish(edit):
                 pops.append({"word": beat["word"], "nth": beat.get("nth", 1), "text": text, "from_motion": d.name})
     if failed and plan_path.exists():
         save(plan_path, plan)
-    if done and plan_path.exists() and not plan.get("motion"):
+    if (done or kept) and plan_path.exists() and not plan.get("motion"):
         plan["motion"] = True
         save(plan_path, plan)
     summary = {"style": beats.get("style"), "effort": beats.get("effort"), "passed": [r["clip"] for r in done],
-               "failed": [r["clip"] for r in failed], "at": time.time()}
+               "kept": [r["clip"] for r in kept], "failed": [r["clip"] for r in failed], "at": time.time()}
     save(edit / "motion" / "summary.json", summary)
-    for r in done + failed:
-        print(f"{r['clip']}: {'passed' if r['pass'] else 'FAILED, pop-up instead'} in {r['rounds']} round(s)"
+    for r in done + kept + failed:
+        print(f"{r['clip']}: {'passed' if r['pass'] else 'missed a check, kept as it is' if r in kept else 'FAILED, no render, pop-up instead'} in {r['rounds']} round(s)"
               + (f", {r['minutes']} min" if r["minutes"] else "") + (f", {r['tokens'] // 1000}k tokens" if r["tokens"] else ""))
-    print(f"{len(done)} clip(s) ready for write, {len(failed)} replaced by a pop-up")
+    print(f"{len(done) + len(kept)} clip(s) ready for write ({len(kept)} missed a check), {len(failed)} replaced by a pop-up")
     return 0
 
 
@@ -1127,9 +1130,17 @@ def demo():
         assert check(d2) == 1
         g2 = load(d2 / "gates.json")["gates"]
         assert not g2["words"][0] and not g2["readable"][0], g2
+        assert Path(load(d2 / "gates.json")["render"]).exists(), "it missed a check but rendered"
         finish(ed)
         plan = load(ed / "capcut.json")
-        assert plan["motion"] is True and plan["popups"][0]["from_motion"] == "02-bad", plan
+        assert plan["motion"] is True and not plan.get("popups"), "a clip that rendered is kept, no pop-up"
+        assert load(ed / "motion" / "summary.json")["kept"] == ["02-bad"]
+        g2 = load(d2 / "gates.json")
+        Path(g2["render"]).rename(d2 / "renders" / "gone.mp4")   # never rendered: its pop-up instead
+        finish(ed)
+        plan = load(ed / "capcut.json")
+        assert plan["popups"][0]["from_motion"] == "02-bad" and load(ed / "motion" / "summary.json")["failed"] == ["02-bad"], plan
+        (d2 / "renders" / "gone.mp4").rename(g2["render"])
         row = load(d / "cost.json")
         assert row["pass"] and row["style"] == DEFAULT_STYLE and row["effort"] == "fast"
         finish(ed)

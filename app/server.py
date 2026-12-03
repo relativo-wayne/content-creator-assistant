@@ -170,7 +170,7 @@ def groups():
 def latest_jobs():
     out = {}
     for j in jobs.all_jobs():   # newest first: the first one seen per project is its latest
-        if j["project"] not in out and j["state"] == "waiting" and not runner.alive(j):
+        if j["project"] not in out and j["state"] in ("waiting", "done") and not runner.alive(j):
             j = learn_settle(j)   # a review whose changes are all placed no longer needs the user
         out.setdefault(j["project"], j)
     return out
@@ -214,8 +214,9 @@ def project_list():
             "stages": stages,
             "needs_you": (j["needs"] if j and j["state"] == "waiting" else None) or st.get("needs_you"),
             "edited": bool(g["copies"]) or stages["edit"] == "done",
-            "job": {"id": j["id"], "state": j["state"]} if j else None,
+            "job": {"id": j["id"], "state": j["state"], "updated": j.get("updated")} if j else None,
             "learn_open": recipes.open_count(j["edit"]) if j else 0,   # Learn changes still to place, as the job page shows
+            "checks_open": sum(not c["done"] for c in j.get("checks") or []) if j else 0,   # still to check in CapCut
             "set_aside": bool(st.get("set_aside")),   # the user won't finish it: out of Home's counts, under its own chip
         })
     rows.sort(key=lambda r: r["changed"], reverse=True)
@@ -407,6 +408,8 @@ def start_job(body):
     cat = body.get("catalog") or ""
     if len(cat) > 2_000_000:
         raise ValueError("The clip catalog is over 2 MB: attach only the rows for this project's clips")
+    if state(name).get("set_aside"):
+        jobs.set_project(name, set_aside=False)
     j = jobs.create(name, recipe=r["id"], choices=choices, script=body.get("script") or "", notes=body.get("notes") or "",
                     catalog=cat, catalog_name=Path(str(body.get("catalog_name") or "")).name)
     if os.environ.get("CCA_NO_RUNNER") != "1":
@@ -542,7 +545,7 @@ def insert_start(job_id):
         raise ValueError("Write the voiceover script first")
     if os.environ.get("CCA_NO_RUNNER") != "1":
         runner.fresh(job_id, "insert")
-    return chat(job_id, INSERT_ASK.format(edit=Path(j["edit"]).as_posix(), job=job_id))
+    return chat(job_id, INSERT_ASK.format(edit=Path(j["edit"]).as_posix(), job=job_id), show="Insert my voiceover")
 
 
 def post_start(job_id, body):
@@ -656,6 +659,8 @@ def learn_settle(j):
     if j["state"] == "waiting" and "learned" in (j.get("needs") or "").lower() and recipes.open_count(j["edit"]) == 0:
         jobs.set_project(j["project"], stages={"learn": "done"}, needs_you=None)
         return jobs.done(j["id"])
+    if j["state"] == "done" and (jobs.project_state(j["project"]).get("stages") or {}).get("learn") == "doing"             and recipes.open_count(j["edit"]) == 0:   # Learn's session ended with nothing left to place
+        jobs.set_project(j["project"], stages={"learn": "done"})
     return j
 
 
@@ -1032,6 +1037,9 @@ class Handler(BaseHTTPRequestHandler):
             m = re.match(r"^/api/job/([^/]+)/recipe$", path)
             if m:
                 return self.js(recipe_from_job(m.group(1), body))
+            m = re.match(r"^/api/job/([^/]+)/checked$", path)
+            if m:
+                return self.js(jobs.checked(m.group(1), body.get("n"), body.get("done", True)))
             m = re.match(r"^/api/job/([^/]+)/learn(/start|/undo)?$", path)
             if m:
                 return self.js(learn_start(m.group(1)) if m.group(2) == "/start" else

@@ -309,6 +309,21 @@ def words_of(edit):
     return [w for w in (load(Path(edit) / "words.json") or []) if w.get("type", "word") == "word"]
 
 
+def missing_cues(words, beats):
+    """["'<cue>' (<beat id>; closest said: a, b)"] for every word, until and build word that word_at would not find
+    anywhere in the cut."""
+    import difflib
+    said = {norm(w["text"]) for w in words}
+    out = []
+    for b in beats:
+        for cue in [b.get("word"), b.get("until")] + [s.get("word") for s in b.get("build") or []]:
+            c = norm(cue or "")
+            if cue and not (c in said or (c and any(c in s for s in said))):
+                near = difflib.get_close_matches(c, said, n=3, cutoff=0.5)
+                out.append(f"'{cue}' ({b.get('id') or b.get('word')}" + (f"; closest said: {', '.join(near)}" if near else "") + ")")
+    return list(dict.fromkeys(out))
+
+
 def word_at(words, cue, nth=1, after=0.0):
     hits = [w for w in words if norm(w["text"]) == norm(cue) and w["start"] >= after - 1e-6]
     if not hits:
@@ -350,6 +365,9 @@ def brief(edit, force=False):
     if not words:
         raise SystemExit("ERROR: no words.json in the edit folder (cut first)")
     total = max(words[-1]["end"], float(beats.get("video_end") or 0))   # a proof video runs on past its line
+    gone = missing_cues(words, beats["beats"])
+    if gone:   # every cue at once, with the words said that come closest, so one fix of beats.json is enough
+        raise SystemExit("ERROR: not in the cut (words.json): " + "; ".join(gone))
     starts = []
     for b in beats["beats"]:
         w = word_at(words, b["word"], b.get("nth", 1))
@@ -1087,6 +1105,10 @@ def demo():
             raise AssertionError("a cue word not in the cut")
         except SystemExit:
             pass
+        got = missing_cues(words_of(ed), [{"id": "x", "word": "exportz", "until": "nowhere",
+                                           "build": [{"word": "imports"}, {"word": "exportz"}]}])
+        assert len(got) == 2 and got[0].startswith("'exportz' (x; closest said: exports") and "'nowhere'" in got[1], got
+        assert missing_cues(words_of(ed), [{"word": "exports", "build": [{"word": "imports"}]}]) == []
         d = ed / "motion" / "01-gap"
         html = DEMO_CLIP.replace("{{I0}}", str(b["build"][0]["i"])).replace("{{I1}}", str(b["build"][1]["i"]))
         (d / "index.html").write_text(fill(html, b, get_style(DEFAULT_STYLE)), encoding="utf-8")

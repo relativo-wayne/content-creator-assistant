@@ -159,7 +159,7 @@ def demo():
 
 if __name__ == "__main__":
     a = sys.argv[1:]
-    if not a:
+    if not a or "--help" in a or "-h" in a:
         sys.exit(__doc__)
     if a[0] == "measure":
         for f in a[1:]:

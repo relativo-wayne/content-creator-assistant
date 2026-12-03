@@ -132,7 +132,7 @@ def command(j, prompt, resume):
                   "--permission-mode", "acceptEdits",
                   "--add-dir", str(jobs.home()),
                   "--settings", json.dumps({"permissions": {"allow": allow_rules()}}),
-                  "--disallowedTools", "AskUserQuestion",
+                  "--disallowedTools", ",".join(["AskUserQuestion", "WebSearch", *claudecmd.UNUSED_TOOLS]),
                   "--output-format", "stream-json", "--verbose"]
     cmd += ["--resume", j["session"]] if resume else ["--session-id", j["session"]]
     return cmd + [prompt]

@@ -8,6 +8,7 @@
   :root {
     --bg: #ecece7; --panel: #ffffff; --ink: #1c1c1a; --ink-2: #3d3d39; --muted: #6b6b66; --line: #e4e4df; --soft: #f0f0ec;
     --edge: #d9d9d2; --head: #fafaf8;
+    --amber-tint: #fff1d6; --amber-ink: #8a5a00; --amber-line: #f0d58a; --amber-hover: #ffe6b3;
     --accent: #2f6fed; --done: #1f8a4c; --doing: #f0a020; --todo: #e4e4df; --skip: #c9c9c3; --bad: #c0392b; --bad-line: #f0c4bf; --good: #1f8a4c; --good-ink: #18723e;
     --radius: 10px; --shadow: 0 1px 2px rgba(0,0,0,.05), 0 4px 14px rgba(0,0,0,.05);
     /* one type scale: panel title > section title > body > small text > labels */
@@ -62,9 +63,25 @@
   .chips input[type="search"] { width: 220px; border: 1px solid var(--edge); border-radius: 999px; padding: 5px 12px; background: var(--panel); }
   .chips select { border: 1px solid var(--edge); border-radius: 999px; padding: 5px 10px; background: var(--panel); }
   main.withdrawer { max-width: none; margin: 0; padding-right: calc(max(35%, 380px) + 20px); }   /* an open drawer takes its room, nothing hides under it */
+  .grp-h { font-size: var(--fs-sm); font-weight: 600; color: var(--muted); margin: 22px 0 10px; }
+  .grp:not(:has(.card.proj:not([hidden]))) { display: none; }   /* a search that hides every posted card hides the group */
+  .grid.posted .thumb img { filter: saturate(.55); }
+  .grid.posted .card.proj:hover .thumb img, .grid.posted .card.proj:focus-visible .thumb img { filter: none; }
+  .upn .when { color: var(--muted); font-size: var(--fs-xs); }
+  .upnext { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px; }
+  .upn { display: flex; align-items: center; gap: 10px; padding: 10px 12px; background: var(--panel); border: 1px solid var(--line);
+         border-radius: var(--radius); color: var(--ink); text-decoration: none; min-width: 0; }
+  .upn { transition: border-color .12s, box-shadow .12s; }
+  .upn:hover, .upn:focus-visible { border-color: var(--ink); box-shadow: 0 4px 14px rgba(0,0,0,.08); outline: none; }
+  .upn img, .upn .none { flex: none; width: 40px; height: 40px; border-radius: 6px; object-fit: cover; background: var(--todo); }
+  .upn .t { min-width: 0; flex: 1; }
+  .upn .p { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .upn .w { color: var(--ink-2); font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .upn .w b { color: var(--amber-ink); font-weight: 600; }
+  .upn .go { flex: none; color: var(--accent); font-size: var(--fs-sm); font-weight: 600; }
   .optional { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: baseline; margin-top: 10px; font-size: var(--fs-sm); }
   .optional .k { color: var(--muted); font-size: var(--fs-label); font-weight: 700; text-transform: uppercase; letter-spacing: .06em; }
-  .optional a { color: #8a5a00; font-weight: 600; text-decoration: none; }
+  .optional a { color: var(--amber-ink); font-weight: 600; text-decoration: none; }
   .optional a:hover { text-decoration: underline; }
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(156px, 1fr)); gap: 12px; }
   .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; display: flex; flex-direction: column; }
@@ -75,7 +92,7 @@
   .thumb img { width: 100%; height: 100%; object-fit: cover; }
   .thumb .none { color: var(--muted); font-size: var(--fs-xs); }
   .tag { position: absolute; top: 6px; left: 6px; display: inline-flex; align-items: center; gap: 5px; font-size: var(--fs-label); font-weight: 600; padding: 1px 7px; border-radius: 10px; }
-  .tag.r { left: auto; right: 6px; background: #fff1d6; color: #8a5a00; }   /* Claude is editing it now */
+  .tag.r { left: auto; right: 6px; background: var(--amber-tint); color: var(--amber-ink); }   /* Claude is editing it now */
   .tag.r .dot { width: 6px; height: 6px; }
   .tag.bad { background: #fde8e6; color: var(--bad); }
   .tag.quiet { background: rgba(255,255,255,.92); color: var(--muted); }
@@ -91,11 +108,23 @@
   .stage { color: var(--muted); font-size: var(--fs-label); margin-top: 4px; }
   .stage .cnt { color: var(--ink); font-weight: 600; }
   .meta2 { display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-top: 3px; }
+  .meta2 .stage.open { color: var(--ink-2); }
+  .meta2 .stage b { color: var(--amber-ink); font-weight: 600; }
   .meta2 .stage { margin-top: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .learned { position: absolute; bottom: 6px; right: 6px; font-size: var(--fs-label); border-radius: 10px; padding: 1px 7px; background: rgba(255,255,255,.92); color: var(--muted); }
   .learned.yes { background: #e3f4e8; color: var(--good-ink); }
-  .learned.doing { background: #fff1d6; color: #8a5a00; }   /* waits on you */
+  .learned.doing { background: var(--amber-tint); color: var(--amber-ink); }   /* waits on you */
   .learned.work { background: #e3edff; color: #1d4fb8; }     /* Claude is on it: blue, as the header's Working */
+  /* Home's top band: what waits (Needs you, Up next) leads; starting something new is the side column */
+  .home-top.split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 340px); gap: 0 32px; align-items: start; }
+  .home-top.split .ht-main > h2:first-child, .home-top.split .ht-side > h2:first-child { margin-top: 4px; }
+  .home-top.split .actions { grid-template-columns: 1fr; gap: 10px; margin: 0; max-width: none; }
+  .home-top.split .action { padding: 12px 14px; }
+  @media (max-width: 1100px) {   /* one column: the side column stacks under, its two actions side by side again */
+    .home-top.split { grid-template-columns: 1fr; }
+    .home-top.split .ht-side > h2:first-child { margin-top: 28px; }
+    .home-top.split .actions { grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); max-width: 900px; }
+  }
   .actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; margin: 4px 0 22px; max-width: 900px; }
   .action { display: flex; gap: 14px; align-items: center; text-align: left; width: 100%; padding: 14px 16px; border: 1.5px solid var(--accent); border-radius: var(--radius); background: #f3f7ff; color: var(--ink); font: inherit; cursor: pointer; transition: background .12s, box-shadow .12s, transform .12s; }
   .action:hover, .action:focus-visible { background: #e3edff; box-shadow: 0 0 0 3px rgba(47,111,237,.18), 0 6px 16px rgba(47,111,237,.12); transform: translateY(-1px); outline: none; }
@@ -107,7 +136,7 @@
   .row { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; margin-bottom: 10px; }
   .row .k { color: var(--muted); font-size: 12px; }
   .needs { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; }
-  .need { background: #fffaf0; border: 1px solid #f0d58a; border-radius: var(--radius); padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
+  .need { background: #fffaf0; border: 1px solid var(--amber-line); border-radius: var(--radius); padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
   .need .p { font-weight: 600; }
   .btn { border: 1px solid var(--line); background: var(--panel); border-radius: 8px; padding: 7px 14px; cursor: pointer; }
   .btn:hover { border-color: var(--ink); }
@@ -166,12 +195,22 @@
   .job { display: grid; grid-template-columns: var(--job-left, clamp(340px, 26vw, 440px)) 12px minmax(280px, 1fr) 12px var(--job-right, 320px); gap: 2px; height: calc(100vh - 56px - 24px - 31px - 16px); }   /* header, top padding, crumbs, bottom padding: no page scroll */
   .job.noscript { grid-template-columns: var(--job-left, clamp(340px, 26vw, 440px)) 12px minmax(280px, 1fr); }
   /* a done job: everything left to do is in Results, so Results takes the free width and the chat a fixed one */
-  .job.done { grid-template-columns: minmax(480px, 1fr) 12px min(var(--job-mid, 360px), 520px) 12px min(var(--job-right, 260px), 320px); }
+  .job.done { grid-template-columns: minmax(480px, 1fr) 12px min(var(--job-mid, 360px), 440px) 12px min(var(--job-right, 260px), 320px); }
   .job.done.noscript { grid-template-columns: minmax(480px, 1fr) 12px min(var(--job-mid, 440px), 560px); }
+  @media (max-width: 1200px) {   /* a small window: no column keeps a width that pushes the page sideways */
+    .job.done { grid-template-columns: minmax(380px, 1fr) 12px min(var(--job-mid, 360px), 34%) 12px min(var(--job-right, 260px), 22%); }
+    .job.done.noscript { grid-template-columns: minmax(380px, 1fr) 12px min(var(--job-mid, 440px), 42%); }
+  }
   .hd-right .marks { margin-top: 0; flex-wrap: nowrap; }
-  .to-place { display: block; width: 100%; margin-top: 6px; padding: 6px 10px; border: 0; border-radius: 8px; background: #fff1d6; color: #8a5a00;
+  .to-place { display: block; width: 100%; margin-top: 6px; padding: 6px 10px; border: 0; border-radius: 8px; background: var(--amber-tint); color: var(--amber-ink);
               font: inherit; font-size: var(--fs-sm); font-weight: 600; text-align: left; cursor: pointer; }
-  .to-place:hover { background: #ffe6b3; }
+  .to-place:hover { background: var(--amber-hover); }
+  .to-check { margin-top: 6px; padding: 6px 6px 4px; border-radius: 8px; background: var(--amber-tint); color: var(--amber-ink); max-height: 168px; overflow: auto; }
+  .tc-h { font-size: var(--fs-sm); font-weight: 600; padding: 0 4px 2px; }
+  .tc-row { display: flex; gap: 8px; align-items: flex-start; width: 100%; padding: 4px; border: 0; border-radius: 6px; background: none;
+            font: inherit; font-size: var(--fs-sm); color: var(--ink); text-align: left; cursor: pointer; }
+  .tc-row:hover { background: var(--amber-hover); }
+  .tc-box { flex: none; width: 15px; height: 15px; margin-top: 2px; border: 1.5px solid var(--amber-ink); border-radius: 4px; background: #fff; }
   .gutter { cursor: col-resize; position: relative; touch-action: none; }
   .gutter::after { content: ""; position: absolute; top: 50%; left: 50%; width: 4px; height: 40px; margin: -20px 0 0 -2px; border-radius: 2px; background: var(--line); transition: background .12s, height .12s; }
   .gutter:hover::after, body.resizing .gutter::after { background: var(--accent); height: 64px; margin-top: -32px; }
@@ -185,7 +224,7 @@
   .pill { display: inline-flex; align-items: center; gap: 6px; flex: none; font-size: var(--fs-label); font-weight: 700; letter-spacing: .02em;
           padding: 2px 9px; border-radius: 999px; background: var(--soft); color: var(--muted); }
   .pill.good { background: #e3f4e8; color: var(--good-ink); }
-  .pill.wait { background: #fff1d6; color: #8a5a00; }
+  .pill.wait { background: var(--amber-tint); color: var(--amber-ink); }
   .pill.bad { background: #fde8e6; color: var(--bad); }
   .pill.work { background: #e3edff; color: #1d4fb8; }
   .pill.work::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
@@ -193,7 +232,7 @@
   .col .bd { padding: 14px 16px; overflow-y: auto; flex: 1; min-height: 0; }
   /* sections inside a panel (Animations, What I learned, Voiceover script, Post): one look */
   .anim, .learn, .vo, .post { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
-  .anim > h3, .learn > h3, .vo > h3, .post > h3 { margin: 0 0 8px; font-size: var(--fs-xs); font-weight: 700; text-transform: uppercase;
+  .anim > h3, .learn > h3, .vo > h3, .post > h3 { margin: 0 0 8px; font-size: var(--fs-label); font-weight: 700; text-transform: uppercase;
     letter-spacing: .06em; color: var(--ink-2); display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; }
   .anim > h3 .hint, .learn > h3 .hint, .vo > h3 .hint, .post > h3 .hint, .post > h3 .badge { text-transform: none; letter-spacing: 0; font-weight: 400; }
   .steps { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 10px; }
@@ -215,11 +254,13 @@
   .mdt th, .mdt td { border: 1px solid var(--line); padding: 4px 8px; text-align: left; vertical-align: top; background: #fff; }
   .mdt th { background: #fafaf8; }
   .msg.user { background: var(--ink); color: #fff; align-self: flex-end; }
+  .msg.user .hint, .msg.user summary { color: rgba(255,255,255,.75); }
+  .msg.stopped { background: var(--amber-tint); color: var(--amber-ink); border: 1px solid var(--amber-line); align-self: stretch; max-width: none; }
   .msg.tool { align-self: flex-start; color: var(--muted); font-size: var(--fs-xs); padding: 0 12px; }
   .msg.tool::before { content: "› "; }
   .msg.tool .mt { display: inline; }
   .tools { align-self: flex-start; display: flex; flex-direction: column; gap: 4px; }
-  .tools-run { align-self: flex-start; background: none; border: 0; padding: 0 12px; color: var(--muted); font-size: var(--fs-xs); cursor: pointer; text-align: left; }
+  .tools-run { align-self: flex-start; background: none; border: 0; padding: 4px 12px; margin: -4px 0; min-height: 24px; color: var(--muted); font-size: var(--fs-xs); cursor: pointer; text-align: left; }
   .tools-run:hover { color: var(--ink); }
   .done-banner { margin-top: 8px; padding: 6px 6px 6px 10px; border-radius: 8px; background: #e3f4e8; color: var(--ink); font-size: var(--fs-sm); }
   .db-row { display: flex; align-items: center; gap: 6px; }
@@ -230,7 +271,7 @@
   .db-next { margin: 2px 0 0 22px; color: var(--ink-2); font-size: var(--fs-xs); }
   .marks { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
   .hd-right { display: inline-flex; align-items: center; gap: 10px; flex: none; }
-  .an-more { background: none; border: 0; padding: 0; color: var(--accent); font-size: var(--fs-xs); cursor: pointer; }
+  .an-more { background: none; border: 0; padding: 5px 0; margin: -5px 0; color: var(--accent); font-size: var(--fs-xs); cursor: pointer; }
   @media (prefers-reduced-motion: reduce) { .dot, .pill.work.live::before, .pstep.doing { animation: none; } }
   .chatbox { border-top: 1px solid var(--line); padding: 10px; display: flex; gap: 8px; align-items: flex-end; }
   .chatbox textarea { min-height: 40px; max-height: 160px; }
@@ -273,10 +314,10 @@
   .q-text { margin-top: 4px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; word-break: break-word; }
   .q-btns { display: flex; gap: 6px; align-items: center; }
   .q-btns .link { background: none; border: 0; padding: 0; color: var(--muted); font-size: 12px; text-decoration: underline; cursor: pointer; }
-  .badge.doing { background: #fff1d6; color: #8a5a00; }
+  .badge.doing { background: var(--amber-tint); color: var(--amber-ink); }
   .badge.stop { background: #fde8e6; color: var(--bad); }
   .btn.danger { color: var(--bad); border-color: var(--bad-line); }
-  .undo-wait { background: #fff4d6; border-radius: 8px; padding: 8px 10px; font-size: 13px; margin-top: 6px; }
+  .undo-wait { background: var(--amber-tint); border-radius: 8px; padding: 8px 10px; font-size: 13px; margin-top: 6px; }
   .lp-item { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin-top: 8px; }
   .lp-label { font-weight: 600; font-size: var(--fs-sm); margin-bottom: 6px; }
   .lp-opts { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: var(--fs-xs); align-items: center; }
@@ -285,7 +326,9 @@
   .lp-all { font-weight: 600; }
   .lp-or { color: var(--muted); }
   .lp-btns { display: flex; gap: 6px; margin-top: 8px; }
-  .lp-done { margin-top: 10px; font-size: var(--fs-xs); opacity: .75; display: grid; gap: 2px; }
+  .lp-done { margin-top: 10px; font-size: var(--fs-xs); color: var(--ink-2); display: grid; gap: 2px; }
+  .lp-dest { font-weight: 700; color: var(--ink); margin-top: 6px; }
+  .lp-dest:first-child { margin-top: 0; }
   .mstyles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
   .mstyle { text-align: left; border: 1px solid var(--line); border-radius: 10px; padding: 8px; background: transparent; cursor: pointer; color: inherit; font: inherit; }
   .mstyle.on { border-color: var(--accent, #2f6fed); box-shadow: 0 0 0 2px var(--accent, #2f6fed) inset; }
@@ -302,13 +345,14 @@
   .nr-g { display: flex; flex-direction: column; gap: 4px; }
   .nr-k { font-size: var(--fs-label); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); white-space: nowrap; line-height: 1.3; }
   .nr-btns { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .nr-why { order: 99; flex-basis: 100%; }
   .nr-more { position: relative; }
   .nr-more > summary { list-style: none; }
   .nr-more > summary::-webkit-details-marker { display: none; }
   .nr-menu { position: absolute; bottom: calc(100% + 4px); left: 0; z-index: 5; display: flex; flex-direction: column; gap: 4px; padding: 6px;
              background: var(--panel); border: 1px solid var(--edge); border-radius: 8px; box-shadow: var(--shadow); white-space: nowrap; }
   .nr-menu .btn { text-align: left; }
-  .steps-more { background: none; border: 0; padding: 0; color: #2459c9; font-size: var(--fs-xs); cursor: pointer; }   /* accent, darkened to pass 4.5:1 on the head */
+  .steps-more { background: none; border: 0; padding: 5px 0; margin: -5px 0; color: #2459c9; font-size: var(--fs-xs); cursor: pointer; }   /* accent, darkened to pass 4.5:1 on the head */
   .steps-more:hover { text-decoration: underline; }
   .pchip { display: inline-flex; align-items: center; gap: 6px; font: inherit; font-size: var(--fs-xs); padding: 4px 10px 4px 6px; border-radius: 999px;
            border: 1px solid var(--line); background: #fff; color: var(--ink); cursor: pointer; }
@@ -341,7 +385,7 @@
   .rgroup + .rgroup { margin-top: 10px; }
   .rgroup-h { font-size: var(--fs-xs); font-weight: 700; color: var(--ink-2); margin-bottom: 2px; }
   .creator-hint { max-width: 65ch; }
-  .namewarn { color: #8a5a00; margin-top: 4px; }
+  .namewarn { color: var(--amber-ink); margin-top: 4px; }
   .rconfirm { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-weight: 600; }
   .run-top { display: flex; align-items: center; gap: 10px; }
   .run-acts { display: flex; gap: 8px; margin-top: 8px; }
@@ -368,6 +412,12 @@
   .rd-k { font-size: var(--fs-xs); font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-2); margin-bottom: 8px; }
   .rd-k .hint { text-transform: none; letter-spacing: 0; font-weight: 400; }
   .rd-l { display: block; font-size: var(--fs-xs); font-weight: 600; color: var(--muted); margin: 10px 0 4px; }
+  .chips.flush { margin: 0; }
+  .k.block { display: block; }
+  .k.block.gap { margin-top: 10px; }
+  .btn.wide { width: 100%; padding: 10px; }
+  .check-lg { width: 18px; height: 18px; }
+  .pq-aside { margin-top: 6px; }
   .rin { width: 100%; border: 1px solid var(--edge); border-radius: 8px; padding: 6px 10px; font-size: var(--fs-body); }
   .rd-save { display: flex; gap: 8px; align-items: center; margin-top: 14px; }
   .rlist { margin: 0; padding-left: 18px; font-size: var(--fs-sm); display: grid; gap: 3px; }
@@ -388,7 +438,7 @@
   .sline.mark .t { color: var(--muted); font-size: var(--fs-label); font-weight: 700; text-transform: uppercase; letter-spacing: .06em; }
   .badges { display: flex; gap: 4px; flex-wrap: wrap; }
   .badge { font-size: 11px; border-radius: 4px; padding: 1px 6px; background: var(--soft); color: var(--muted); }
-  .badge.pop { background: #fff4d6; color: #7a5600; }
+  .badge.pop { background: var(--amber-tint); color: var(--amber-ink); }
   .badge.roll { background: #e3edff; color: #1d4fb8; }
   .badge.cut { background: #fde8e6; color: var(--bad); }
   .crumbs { margin-bottom: 12px; font-size: var(--fs-sm); color: var(--muted); }
@@ -412,11 +462,11 @@
   .pc { border: 1px solid var(--line); background: #fff; border-radius: 8px; padding: 10px 12px; margin-top: 8px; }
   .pc-hd { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
   .pc-hd b { font-size: var(--fs-sm); flex: 1; }
-  .pc-txt { white-space: pre-wrap; font-size: var(--fs-sm); background: #fafaf8; border-radius: 6px; padding: 8px 10px; margin-top: 4px; }
+  .pc-txt { white-space: pre-wrap; font-size: var(--fs-sm); background: #fafaf8; border-radius: 6px; padding: 8px 10px; margin-top: 4px; max-width: 72ch; }
   .pc-txt.clamp { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; padding-bottom: 0; border-bottom: 8px solid #fafaf8; }   /* the border keeps the space; padding would show a third line */
   .pc-fold { margin-top: 4px; }
   .r-jump { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
-  .r-j { font: inherit; font-size: var(--fs-xs); color: var(--ink-2); background: none; border: 1px solid var(--line); border-radius: 999px; padding: 2px 8px; cursor: pointer; }
+  .r-j { font: inherit; font-size: var(--fs-xs); color: var(--ink-2); background: none; border: 1px solid var(--line); border-radius: 999px; padding: 2px 8px; min-height: 24px; cursor: pointer; }
   .r-j:hover { border-color: var(--ink); color: var(--ink); }
   .r-j span { color: inherit; opacity: .75; margin-left: 2px; }
   .pc-k { font-size: var(--fs-xs); color: var(--muted); margin-top: 8px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
@@ -431,7 +481,7 @@
   .vall { display: flex; justify-content: flex-end; margin: 6px 0 4px; }
   .vcopyall { display: inline-flex; align-items: center; gap: 6px; color: var(--accent); border-color: var(--accent); font-weight: 600; }
   .vcopyall:hover { background: var(--accent); color: #fff; }
-  .facts { font-size: var(--fs-sm); display: grid; gap: 4px; margin-top: 6px; max-width: 68ch; }
+  .facts { font-size: var(--fs-sm); display: grid; gap: 4px; margin-top: 6px; max-width: 58ch; }
   .facts .f-ok { color: var(--good-ink); } .facts .f-check { color: #a36a00; } .facts .f-wrong { color: var(--bad); }
   .post-btns { display: flex; gap: 6px; margin-top: 10px; flex-wrap: wrap; }
 </style>
@@ -552,8 +602,8 @@ function card(p) {
   const tag = flags.length ? `<span class="tag ${flags[0][2]}" title="${esc(flags.map(f => f[1]).join(" "))}">${esc(flags[0][0])}</span>` : "";
   const busy = p.job && (p.job.state === "working" || p.job.state === "queued") ? `<span class="tag r"><span class="dot"></span>Editing</span>` : "";
   const sel = panel && panel.name === p.name ? " sel" : "";
-  return `<div class="card proj${sel}" data-project="${esc(p.name)}" role="button" tabindex="0" ${findQ(p.name) ? "" : "hidden"}
-      aria-label="${esc(p.name)}: ${nDone} of ${steps.length}, ${esc(stageLine(p))}${flags.map(f => ", " + f[0].toLowerCase()).join("")}${p.learn_open ? `, ${p.learn_open} to place` : ""}. S to ${p.set_aside ? "bring back" : "set aside"}"
+  return `<div class="card proj${sel}" data-project="${esc(p.name)}" ${p.job ? `data-job="${esc(p.job.id)}"` : ""} role="button" tabindex="0" ${findQ(p.name) ? "" : "hidden"}
+      aria-label="${esc(p.name)}: ${nDone} of ${steps.length}, ${esc(stageLine(p))}${flags.map(f => ", " + f[0].toLowerCase()).join("")}${p.learn_open ? `, ${p.learn_open} to place` : ""}${p.checks_open ? `, ${p.checks_open} to check in CapCut` : ""}.${p.job ? " Enter opens the job page, Space the project." : ""} S to ${p.set_aside ? "bring back" : "set aside"}"
       title="${p.ai_edit ? "AI edit: " + esc(p.ai_edit) : "Not edited yet"}">
     <div class="thumb">${tag}${busy}${learnMark(p)}${busy ? "" : `<button class="qaside" data-qaside="${esc(p.name)}" data-undo="${p.set_aside ? 1 : ""}" tabindex="-1"
         title="${p.set_aside ? "Bring it back into Home's counts" : "Won't finish it? Hide it from Home's counts (S)"}">${p.set_aside ? "Bring back" : "Set aside"}</button>`}<img loading="lazy" src="/thumb/${encodeURIComponent(p.name)}" alt="" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'none',textContent:'No preview'}))"></div>
@@ -561,7 +611,7 @@ function card(p) {
       <div class="name" title="${esc(p.name)}">${esc(p.name)}</div>
       <div class="meta" title="Changed ${esc(fullDate(p.changed))}">${ago(p.changed)} · ${recipe ? esc(recipe.name) : "No recipe yet"}</div>
       <div class="pbar" style="grid-template-columns: repeat(${all.length}, 1fr)" title="${all.map(s => STAGE_NAMES[s] + ": " + (said[p.stages[s]] || p.stages[s])).join(" · ")}">${bar}</div>
-      <div class="meta2"><div class="stage">${esc(stageLine(p))}</div></div>
+      <div class="meta2"><div class="stage ${live ? "open" : ""}">${esc(stageLine(p))}${p.checks_open ? ` · <b>${p.checks_open} to check</b>` : ""}</div></div>
     </div>
   </div>`;
 }
@@ -589,13 +639,21 @@ function projectsPage() {
   const optional = ps.filter(p => p.learn_open && p.job && !p.set_aside);
   const opt = optional.length ? `<div class="optional"><span class="k">Optional</span>${optional.map(p =>
       `<a href="#job/${encodeURIComponent(p.job.id)}">${plural(p.learn_open, "change")} to place in Learn · ${esc(p.name)}</a>`).join("")}</div>` : "";
+  const WHAT = { retouch: "Retouch it in CapCut", voiceover: "Voiceover", post: "Captions and post" };
+  const going = ps.filter(p => !p.set_aside && !p.needs_you && p.job && WHAT[phase(p)]).sort((a, b) => b.changed - a.changed);
+  const upnext = going.length ? `<h2>Up next<span class="h2note">· ${plural(going.length, "project")} part-way</span></h2><div class="upnext">${going.slice(0, 6).map(p =>
+      `<a class="upn" href="#job/${encodeURIComponent(p.job.id)}" aria-label="${esc(p.name)}: ${esc(stageLine(p))}${p.checks_open ? `, ${p.checks_open} to check in CapCut` : ""}. Open the job page">
+        <img loading="lazy" src="/thumb/${encodeURIComponent(p.name)}" alt="" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'none'}))">
+        <span class="t"><div class="p" title="${esc(p.name)}">${esc(p.name)}</div><div class="w">${esc(stageLine(p))}${p.checks_open ? ` · <b>${p.checks_open} to check</b>` : ""}</div>${p.job.updated ? `<div class="when" title="${esc(fullDate(p.job.updated))}">Job updated ${ago(p.job.updated)}</div>` : ""}</span><span class="go" aria-hidden="true">Open ›</span></a>`).join("")}</div>` : "";
   const needsSec = needs || opt ? `<h2>Needs you</h2>${needs || `<div class="empty">Nothing is blocked on you.</div>`}${opt}` : "";
   return `<h1 class="sr-only">Home: your CapCut projects</h1><button class="btn small skip" data-skipgrid>Skip to the projects</button>${live}
+    <div class="home-top ${needsSec || upnext ? "split" : ""}">${needsSec || upnext ? `<div class="ht-main">${needsSec}${upnext}</div>` : ""}
+    <div class="ht-side">${needsSec || upnext ? `<h2>Start a new edit</h2>` : ""}
     <div class="actions">
-      <button class="action" data-newclips><span class="ico">+</span><span><div class="title">New from clips</div><div class="sub">Drop videos and photos, pick a recipe. The app makes the CapCut project and edits it.</div></span></button>
-      <button class="action" data-pickproject><span class="ico">✎</span><span><div class="title">Edit a CapCut project</div><div class="sub">Pick a project already in CapCut, even one with only the media imported.</div></span></button>
+      <button class="action" data-newclips><span class="ico"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span><span><div class="title">New from clips</div><div class="sub">Drop videos and photos, pick a recipe. The app makes the CapCut project and edits it.</div></span></button>
+      <button class="action" data-pickproject><span class="ico"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z"/><path d="m13.5 6.5 4 4"/></svg></span><span><div class="title">Edit a CapCut project</div><div class="sub">Pick a project already in CapCut, even one with only the media imported.</div></span></button>
     </div>
-    ${needsSec}
+    </div></div>
     <h2>CapCut projects${needsSec ? "" : `<span class="h2note">· nothing needs you right now</span>`}</h2>
     <div class="chips" role="group" aria-label="Show projects">${chips.map(([id, label, n]) => `<button class="chip ${filter === id ? "on" : ""}" data-filter="${id}" aria-pressed="${filter === id}">${esc(label)}<span class="n">${n}</span></button>`).join("")}
       <span class="find">
@@ -604,9 +662,10 @@ function projectsPage() {
       </span></div>
     ${filter !== "aside" && deadNames.length > 1 ? `<div class="bulk"><span>${deadNames.length} projects can't be edited: every file they use was moved or deleted.</span>
       <button class="btn small" data-asideall>Set all ${deadNames.length} aside</button></div>` : ""}
-    <div class="grid">
-      ${shown.map(card).join("")}
-    </div>
+    ${filter === "all" && shown.some(p => phase(p) === "posted") && shown.some(p => phase(p) !== "posted")
+      ? `<div class="grid">${shown.filter(p => phase(p) !== "posted").map(card).join("")}</div>
+         <div class="grp"><h3 class="grp-h">Posted · ${shown.filter(p => phase(p) === "posted").length}</h3><div class="grid posted">${shown.filter(p => phase(p) === "posted").map(card).join("")}</div></div>`
+      : `<div class="grid">${shown.map(card).join("")}</div>`}
     <p class="empty" id="hnone" ${shown.length && found ? "hidden" : ""}>${shown.length ? `No project here matches “<span id="hqecho">${esc(homeQ)}</span>”.` : "No projects here yet."}</p>`;
 }
 
@@ -655,7 +714,7 @@ function drawPanel() {
   const missing = !i.detect.take && f.media === "take" && i.detect.videos > 1;
   const off = i.detect.offline || 0;
   const nothing = (!i.detect.videos && !i.detect.photos) || !!(p && p.offline && !p.usable);   // no file Claude can read: nothing to edit
-  const form = `<div class="sec"><div class="k">Recipe</div><div class="chips" style="margin:0">${data.recipes.map(r => `<button class="chip ${f.recipe === r.id ? "on" : ""}" data-recipe="${r.id}">${esc(r.name)}</button>`).join("")}</div></div>
+  const form = `<div class="sec"><div class="k">Recipe</div><div class="chips flush">${data.recipes.map(r => `<button class="chip ${f.recipe === r.id ? "on" : ""}" data-recipe="${r.id}">${esc(r.name)}</button>`).join("")}</div></div>
     <div class="sec"><div class="k">What's in the project</div><div>${esc(i.detect.line)}</div>
       ${missing ? `<div class="hint">No single take found: Claude will treat every clip as footage.</div>` : ""}
       ${off ? `<div class="err">${plural(off, "file")} this project uses ${off === 1 ? "was" : "were"} moved or deleted. Relink ${off === 1 ? "it" : "them"} in CapCut${nothing ? " first" : ", or Claude edits without " + (off === 1 ? "it" : "them")}.</div>` : ""}
@@ -669,8 +728,8 @@ function drawPanel() {
     <div class="sec"><div class="k">Notes for Claude</div><textarea id="notes" class="drop" rows="3" placeholder="Anything Claude should know: the hook, what to cut, a length">${esc(f.notes)}</textarea>
       ${catalogField(f)}</div>
     <div class="sec toggle"><div><div style="font-weight:600">Write without asking</div><div class="hint">Claude shows the plan in the chat and writes it. Off: it waits for your OK.</div></div>
-      <input type="checkbox" id="go" ${f.go ? "checked" : ""} style="width:18px;height:18px"></div>
-    <div class="sec go"><button class="btn primary" id="editbtn" style="width:100%;padding:10px" ${busy || panel.busy || !i.detect.guess || nothing ? "disabled" : ""}>${busy ? "Claude is editing…" : panel.busy ? "Starting…" : nothing ? "Nothing to edit yet" : i.job ? "Edit again in CapCut" : "Edit in CapCut"}</button>
+      <input type="checkbox" id="go" ${f.go ? "checked" : ""} class="check-lg"></div>
+    <div class="sec go"><button class="btn primary wide" id="editbtn" ${busy || panel.busy || !i.detect.guess || nothing ? "disabled" : ""}>${busy ? "Claude is editing…" : panel.busy ? "Starting…" : nothing ? "Nothing to edit yet" : i.job ? "Edit again in CapCut" : "Edit in CapCut"}</button>
       <div class="err" role="alert">${esc(panel.err)}</div>
       <div class="hint">Claude writes into a new copy, "${esc(i.name)} - AI edit" (numbered when one exists). Your project and earlier copies are never changed. Close CapCut before it writes; Claude asks if it is open.</div></div>`;
   el.innerHTML = `<div class="drawer" role="dialog" aria-label="${esc(i.name)}">
@@ -834,24 +893,26 @@ function bindPanel() {
 
 function openPick() { noteOpener(); panel = null; newp = null; rdet = null; pick = { q: "" }; drawPick(); render(); drawerFocus(pick, "#pq"); }
 function closePick() { pick = null; $("#drawer").innerHTML = ""; render(); backToOpener(); }
-function pickRows() {   // projects Claude can start an edit on: the original is there, a file is left, not set aside
+function pickRows() {   // projects Claude can start an edit on: the original is there, a file is left; set aside only in a search
   const q = pick.q.trim().toLowerCase();
-  return data.projects.filter(p => !p.original_missing && !p.set_aside && !(p.offline && !p.usable) && (!q || p.name.toLowerCase().includes(q)));
+  return data.projects.filter(p => !p.original_missing && !(p.offline && !p.usable) && (q ? p.name.toLowerCase().includes(q) : !p.set_aside));
 }
 function drawPick() {
   const el = $("#drawer");
   if (!pick) { el.innerHTML = ""; return; }
-  const rows = pickRows();
+  const rows = pickRows(), asideN = data.projects.filter(p => p.set_aside && !p.original_missing && !(p.offline && !p.usable)).length;
   el.innerHTML = `<div class="drawer" role="dialog" aria-label="Edit a CapCut project">
     <button class="x" data-pclose aria-label="Close">×</button>
     <h2 tabindex="-1">Edit a CapCut project</h2>
     <p class="hint">Pick the project. Claude edits a copy of it ("&lt;project&gt; - AI edit"), so your project stays as it is. A project with only the media imported is fine: Claude starts from the media.</p>
-    <div class="sec"><input id="pq" type="search" aria-label="Search your projects" style="width:100%;border:1px solid var(--line);border-radius:8px;padding:6px 10px" placeholder="Search your projects" value="${esc(pick.q)}"></div>
-    ${[["Not edited yet", rows.filter(p => !p.edited)], ["Edited before: a new copy", rows.filter(p => p.edited)]].filter(([, r]) => r.length).map(([head, r]) =>
+    <div class="sec"><input id="pq" type="search" aria-label="Search your projects, set-aside ones too" class="rin" placeholder="Search your projects, set-aside ones too" value="${esc(pick.q)}">
+      ${!pick.q.trim() && asideN ? `<div class="hint pq-aside">${plural(asideN, "set-aside project")} not listed: search to find ${asideN === 1 ? "it" : "them"}.</div>` : ""}</div>
+    ${[["Not edited yet", rows.filter(p => !p.set_aside && !p.edited)], ["Edited before: a new copy", rows.filter(p => !p.set_aside && p.edited)],
+       ["Set aside: an edit brings it back to Home", rows.filter(p => p.set_aside)]].filter(([, r]) => r.length).map(([head, r]) =>
       `<div class="sec"><div class="k">${head} (${r.length})</div><div class="picklist">${r.map(p => `<button class="pickrow" data-pick="${esc(p.name)}">
         <img loading="lazy" src="/thumb/${encodeURIComponent(p.name)}" alt="" onerror="this.style.visibility='hidden'">
         <span><b>${esc(p.name)}</b><span class="hint">${p.bare ? "Original: media only" : "Original has a timeline"} · ${p.media} media · changed ${ago(p.changed)}</span></span>
-      </button>`).join("")}</div></div>`).join("") || `<p class="empty">${pick.q.trim() ? "No project matches." : "No project to start an edit on: set-aside projects and ones whose files are all offline are left out."}</p>`}
+      </button>`).join("")}</div></div>`).join("") || `<p class="empty">${pick.q.trim() ? "No project matches, set-aside ones included." : "No project to start an edit on: ones whose files are all offline are left out, and set-aside ones show when you search."}</p>`}
   </div>`;
   el.querySelector("[data-pclose]").onclick = closePick;
   const q = $("#pq");
@@ -898,31 +959,31 @@ function drawNew() {
   if (!newp) { el.innerHTML = ""; return; }
   const f = newp.form, n = newp.files.length, size = newp.files.reduce((a, x) => a + x.size, 0);
   const vids = newp.files.filter(x => VIDEO_RE.test(x.name)).length;
-  const input = `style="width:100%;border:1px solid var(--line);border-radius:8px;padding:6px 10px"`;
+  const input = `class="rin"`;
   el.innerHTML = `<div class="drawer" role="dialog" aria-label="New from clips">
     <button class="x" data-nclose aria-label="Close">×</button>
     <h2 tabindex="-1">New from clips</h2>
     <p class="hint">The app makes a new CapCut project with these files in its media panel, then Claude edits it as usual. You never have to open CapCut.</p>
-    <div class="sec"><label class="k" for="nname" style="display:block">Project name</label><input id="nname" ${input} placeholder="Name the project, e.g. Japan Day 8" value="${esc(newp.name)}"></div>
+    <div class="sec"><label class="k block" for="nname">Project name</label><input id="nname" ${input} placeholder="Name the project, e.g. Japan Day 8" value="${esc(newp.name)}"></div>
     <div class="sec"><div class="k">Videos and photos</div>
       <div id="ndrop" class="dropzone">${n ? `${plural(n, "file")} (${plural(vids, "video")}, ${plural(n - vids, "photo")}), ${mb(size)}` : "Drop videos and photos here, or a whole folder"}
         <div class="hint"><a href="#" data-npick>Choose files</a>${n ? ` · <a href="#" data-nclear>Clear</a>` : ""}</div></div>
       <input type="file" id="nfiles" multiple accept="video/*,image/*" style="display:none">
       ${n ? `<div class="hint">${newp.files.slice(0, 6).map(x => esc(x.name)).join(", ")}${n > 6 ? ` and ${n - 6} more` : ""}</div>
       <div class="hint">Dropped files are copied to ${esc((data.settings || {}).clips_folder || "your Videos folder")}\\${esc(newp.name || "(project name)")}, where CapCut reads them.</div>` : ""}
-      <label class="k" for="nfolder" style="display:block;margin-top:10px">Or a folder on this computer (the files stay where they are)</label>
+      <label class="k block gap" for="nfolder">Or a folder on this computer (the files stay where they are)</label>
       <input id="nfolder" ${input} placeholder="C:\\Users\\you\\Videos\\Japan Day 8" value="${esc(newp.folder)}"></div>
-    <div class="sec"><div class="k">Recipe</div><div class="chips" style="margin:0">${data.recipes.map(r => `<button class="chip ${f.recipe === r.id ? "on" : ""}" data-nrecipe="${r.id}">${esc(r.name)}</button>`).join("")}</div></div>
+    <div class="sec"><div class="k">Recipe</div><div class="chips flush">${data.recipes.map(r => `<button class="chip ${f.recipe === r.id ? "on" : ""}" data-nrecipe="${r.id}">${esc(r.name)}</button>`).join("")}</div></div>
     <div class="sec"><div class="k">Voiceover</div><div class="opts">${Object.entries(VO_NAMES).map(([k, v]) => `<label><input type="radio" name="nvo" value="${k}" ${f.voiceover === k ? "checked" : ""}> ${v}</label>`).join("")}</div></div>
     <div class="sec"><div class="k">What to add</div><div class="opts">${Object.entries(ADD_NAMES).map(([k, v]) => `<label><input type="checkbox" name="nadd" value="${k}" ${f.add.includes(k) ? "checked" : ""}> ${v}</label>`).join("")}</div></div>
     ${f.add.includes("motion") ? (newp.motion ? motionSection(newp.motion, f) : `<div class="sec"><div class="k">Animation style</div><p class="empty">Loading the styles…</p></div>`) : ""}
     <div class="sec"><div class="k">Notes for Claude</div><textarea id="nnotes" class="drop" rows="3" placeholder="What the video is about, what to open with, a length">${esc(f.notes)}</textarea>
       ${catalogField(f, "A clip_catalog.csv in the folder is picked up on its own.")}</div>
     <div class="sec toggle"><div><div style="font-weight:600">Write without asking</div><div class="hint">Claude shows the plan in the chat and writes it. Off: it waits for your OK.</div></div>
-      <input type="checkbox" id="ngo" ${f.go ? "checked" : ""} style="width:18px;height:18px" aria-label="Write without asking"></div>
+      <input type="checkbox" id="ngo" ${f.go ? "checked" : ""} class="check-lg" aria-label="Write without asking"></div>
     <div class="sec go">
       ${newp.capcutOpen ? `<div class="needs" style="margin-bottom:8px"><div class="need"><div><div class="p">CapCut is open</div><div class="meta">Close CapCut so the app can add the project to its list, then carry on.</div></div></div></div>` : ""}
-      <button class="btn primary" id="nmake" style="width:100%;padding:10px" ${newp.busy ? "disabled" : ""}>${newp.busy ? esc(newp.note || "Working…") : newp.capcutOpen ? "CapCut is closed, carry on" : "Make the project and edit it"}</button>
+      <button class="btn primary wide" id="nmake" ${newp.busy ? "disabled" : ""}>${newp.busy ? esc(newp.note || "Working…") : newp.capcutOpen ? "CapCut is closed, carry on" : "Make the project and edit it"}</button>
       <div class="err" role="alert">${esc(newp.err)}</div></div>
   </div>`;
   bindNew();
@@ -1024,7 +1085,8 @@ function jobStatus(j, aiEdit, learnOpen, stages) {   // {pill, line}: where the 
     const next = stages && stages.retouch !== "done" ? `<div class="db-next">Next: retouch it in CapCut, then Learn my changes.</div>` : "";
     // a Learn change waiting gets its own amber row under the banner, so the pill can just say Done
     const place = learnOpen ? `<button class="to-place" data-jump="r-learn">${plural(learnOpen, "change")} to place in Learn ›</button>` : "";
-    return { pill: pill("good", "Done"),
+    const toCheck = (j.checks || []).filter(c => !c.done).length;   // Done only when nothing waits in CapCut either
+    return { pill: toCheck ? pill("wait", `${toCheck} to check`) : pill("good", "Done"),
       line: `<div class="done-banner"><div class="db-row">${CHECK_ICON}<span class="db-k">In CapCut as</span><b title="${esc(name)}. Every layer can be changed there.">${esc(name)}</b><button class="btn small" data-copyname="${esc(name)}">Copy name</button></div>${next}</div>${place}` };
   }
   if (j.state === "waiting") return { pill: pill("wait", "Waiting for you"), line: esc(j.needs || "Reply to Claude") };
@@ -1036,6 +1098,25 @@ document.addEventListener("click", async e => {
   if (!b) return;
   try { await navigator.clipboard.writeText(b.dataset.copyname); b.textContent = "Copied"; setTimeout(() => { b.textContent = "Copy name"; }, 1200); }
   catch (err) { b.textContent = "Couldn't copy"; }
+});
+
+function checksBox(j) {   // what Claude says is still off in the copy, until you tick it: never only in the chat
+  const open = (j.checks || []).filter(c => !c.done);
+  if (!open.length) return "";
+  return `<div class="to-check" role="group" aria-labelledby="tc-h"><div class="tc-h" id="tc-h">Still to check in CapCut · ${open.length}</div>${open.map(c =>
+    `<button class="tc-row" data-checked="${c.n}" title="Tick when you have looked at it in CapCut"><span class="tc-box" aria-hidden="true"></span><span>${esc(c.text)}</span></button>`).join("")}</div>`;
+}
+document.addEventListener("click", async e => {
+  const b = e.target.closest && e.target.closest("[data-checked]");
+  if (!b || !jobData) return;
+  const jid = jobData.job.id, n = +b.dataset.checked, text = ((jobData.job.checks || []).find(c => c.n === n) || {}).text || "";
+  const set = async done => {
+    try { await api(`/api/job/${encodeURIComponent(jid)}/checked`, { n, done }); }
+    catch (err) { toast(err.message); }
+    jobLast = ""; loadJob(jid);
+  };
+  await set(true);
+  toast(`Checked: ${text.length > 48 ? text.slice(0, 47) + "…" : text}`, () => set(false));
 });
 
 function waitAction(j) {
@@ -1097,7 +1178,8 @@ function queuePanel(d) {
   // a failed request is open until a later one finishes; after that it is history ("Failed earlier"), not a red flag
   const lastDone = Math.max(0, ...q.filter(m => m.state === "done").map(m => m.at || 0));
   const isOpenFail = m => m.state === "failed" && (m.at || 0) >= lastDone;
-  const past = q.filter(m => !isLive(m)), hidden = qShowAll ? 0 : Math.max(0, past.length - 3);
+  const quiet = !q.some(isLive) && !q.some(isOpenFail) && !d.undo_pending;
+  const past = q.filter(m => !isLive(m)), keep = quiet ? 1 : 3, hidden = qShowAll ? 0 : Math.max(0, past.length - keep);
   const hide = new Set(past.slice(0, hidden).map(m => m.id));
   const live = q.filter(isLive).length;
   const rows = q.filter(m => !hide.has(m.id)).map(m => {
@@ -1126,9 +1208,9 @@ function queuePanel(d) {
   }).join("");
   const wait = d.undo_pending ? `<div class="undo-wait">A stopped request is waiting to be undone. CapCut saves over the project when it closes, so close CapCut fully first. <button class="btn small primary" data-act="undo">Undo now</button></div>` : "";
   const more = hidden ? `<button class="q-more" data-qall>Show ${plural(hidden, "earlier request")}</button>`
-    : qShowAll && past.length > 3 ? `<button class="q-more" data-qall>Show only the last 3</button>` : "";
+    : qShowAll && past.length > keep ? `<button class="q-more" data-qall>Show only the last ${keep === 1 ? "one" : keep}</button>` : "";
   const failed = q.filter(isOpenFail).length;
-  return { live, failed, html: `<div class="queue">${errLine("queue")}${wait}${more}${rows}</div>` };
+  return { live, failed, quiet, html: `<div class="queue">${errLine("queue")}${wait}${more}${rows}</div>` };
 }
 let nrMoreOpen = false;   // the Run again menu, kept open across the page's refreshes
 document.addEventListener("toggle", e => { if (e.target.classList && e.target.classList.contains("nr-more")) nrMoreOpen = e.target.open; }, true);
@@ -1223,12 +1305,12 @@ function animPanel(M, jobDone) {
       const label = stale ? "Dropped" : jobDone && used(c) ? "Used" : ANIM_STATE[c.state] || c.state;
       const sheet = c.sheet && (!jobDone || used(c) || open);   // only what reached CapCut shows its sheet unasked
       const badge = used(c) ? "ok" : live && !stale ? "doing" : "";
-      const status = [live && !stale && c.round ? `round ${c.round} of ${c.rounds}` : "", !used(c) && c.fails.length ? `${stale ? "the job ended before it passed" : c.state === "failed" ? "missed" : "fixing"}: ${esc(c.fails.join(", "))}` : ""].filter(Boolean).join(" · ");
+      const status = [live && !stale && !used(c) && c.round ? `round ${c.round} of ${c.rounds}` : "", !used(c) && c.fails.length ? `${stale ? "the job ended before it passed" : c.state === "failed" ? "missed" : "fixing"}: ${esc(c.fails.join(", "))}` : ""].filter(Boolean).join(" · ");
       const more = [esc(c.chosen), c.minutes ? `${c.minutes} min` : "", c.tokens ? `${tok(c.tokens)} tokens` : ""].filter(Boolean).join(" · ");
       return `<div class="an-row">
       <div class="an-top"><span class="badge ${badge}">${label}</span>
         <span class="an-line">“${esc(c.line.length > 70 ? c.line.slice(0, 70) + "…" : c.line)}”</span></div>
-      <div class="hint">${status ? status + " · " : ""}<button class="an-more" data-anopen="${esc(key)}" aria-expanded="${open}">${open ? "Hide details" : "Details"}</button>${jobDone && !used(c) && !d0.running
+      <div class="hint">${status ? status + " · " : ""}<button class="an-more" data-anopen="${esc(key)}" aria-expanded="${open}">${open ? "Hide details" : "Details"}</button>${jobDone && !used(c) && !d0.running && (d0.stages || {}).post !== "done"
         ? ` · <button class="an-more" data-say="${esc(`Build the animation for the line “${c.line}” again, then put it on its line in the AI edit.`)}" title="Sends this to Claude in the chat">Ask Claude to build it again</button>` : ""}</div>
       ${open ? `<div class="hint">${more}</div>` : ""}
       ${sheet ? `<a href="${c.sheet}?r=${c.round}" target="_blank" title="Open the contact sheet"><img class="an-sheet" src="${c.sheet}?r=${c.round}" alt="Contact sheet: ${esc(c.line.slice(0, 60))}"></a>` : ""}
@@ -1271,10 +1353,22 @@ function whenText(t) {   // "at 11:42" today, "on 2 Dec at 11:42" before
   const d = new Date(t * 1000), now = new Date(), hm = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
   return d.toDateString() === now.toDateString() ? `at ${hm}` : `on ${d.toLocaleDateString([], { day: "numeric", month: "short" })} at ${hm}`;
 }
-function placedLine(done) {
-  const skipped = done.filter(it => it.applied_to === "skipped").length, placed = done.length - skipped;
-  return !skipped ? "All changes placed: they are in your style." : !placed ? "All changes skipped: nothing went into your style."
-    : `Every change answered: ${placed} in your style, ${skipped} skipped.`;
+function lpGroups(done, rs) {   // placed changes under where they went: every video, each recipe, skipped
+  const dest = it => it.applied_to === "skipped" ? "skipped" : it.applied_to.join(",");
+  const keys = [...new Set(done.map(dest))].sort((a, b) => (a === "skipped") - (b === "skipped") || (b === "all") - (a === "all"));
+  return keys.map(k => {
+    const rows = done.filter(it => dest(it) === k);
+    const name = k === "skipped" ? "Skipped" : k.split(",").map(t => t === "all" ? "Every video" : whereName(t, rs)).join(", ");
+    return `<div class="lp-dest">${esc(name)} (${rows.length})</div>${rows.map(it => `<div>${k === "skipped" ? `<span class="hint" aria-label="Skipped">–</span>` : "✓"} ${esc(it.label)}${
+      it.undo || it.applied_to === "skipped" ? ` · <button class="an-more" data-lpundo="${it.n}" aria-label="Undo: ${esc(it.label)}">Undo</button>` : ""}</div>`).join("")}`;
+  }).join("");
+}
+function placedLine(done, rs) {   // "All changes placed: 6 for every video, 9 in Voiceover Vlog (Horizontal)"
+  const n = {};
+  done.forEach(it => (it.applied_to === "skipped" ? ["skipped"] : it.applied_to).forEach(t => { n[t] = (n[t] || 0) + 1; }));
+  const parts = Object.entries(n).filter(([t]) => t !== "skipped").map(([t, k]) => t === "all" ? `${k} for every video` : `${k} in ${whereName(t, rs)}`);
+  if (n.skipped) parts.push(`${n.skipped} skipped`);
+  return (n.skipped === done.length ? "All changes skipped: " : n.skipped ? "Every change answered: " : "All changes placed: ") + parts.join(", ") + ".";
 }
 function learnPanel(L) {
   const chk = L && L.checked && L.checked.found === 0 ? `<div class="hint" style="margin-top:6px">Checked again ${whenText(L.checked.at)}: nothing new you changed by hand.</div>` : "";
@@ -1302,10 +1396,9 @@ function learnPanel(L) {
     ${open.map(row).join("")}
     ${open.length ? `<div class="hint" style="margin-top:8px">Nothing goes into your style until you press Apply. The ticks are where it goes${L.recipe ? ` (suggested: ${esc(whereName(L.recipe, rs))})` : ""}; “Every video” changes the shared style every recipe starts from.</div>
       ${open.length > 1 ? `<div class="lp-btns"><button class="btn small primary" data-lp-all ${ready ? "" : "disabled"}>Apply all ${ready} as ticked</button><button class="btn small" data-lp-skipall>Skip all</button></div>` : ""}`
-      : L.items.length ? `<div class="hint">${placedLine(done)}</div>` : ""}${chk}
+      : L.items.length ? `<div class="hint">${placedLine(done, rs)}</div>` : ""}${chk}
     ${done.length ? `<button class="an-more" data-lphist aria-expanded="${lpHistOpen}" style="margin-top:8px">${lpHistOpen ? "Hide placed changes" : `${plural(done.length, "change")} placed ›`}</button>
-      ${lpHistOpen ? `<div class="lp-done">${done.some(it => !it.undo && it.applied_to !== "skipped") ? `<div class="hint">Changes placed before Undo existed can be changed on the Recipes page.</div>` : ""}${done.map(it => `<div>${it.applied_to === "skipped" ? `<span class="hint" aria-label="Skipped">–</span>` : "✓"} ${esc(it.label)} → ${it.applied_to === "skipped" ? "skipped" : it.applied_to.map(t => esc(whereName(t, rs))).join(", ")}${
-        it.undo || it.applied_to === "skipped" ? ` <button class="an-more" data-lpundo="${it.n}" aria-label="Undo: ${esc(it.label)}">Undo</button>` : ""}</div>`).join("")}</div>` : ""}` : ""}
+      ${lpHistOpen ? `<div class="lp-done">${done.some(it => !it.undo && it.applied_to !== "skipped") ? `<div class="hint">Changes placed before Undo existed can be changed on the <a href="#recipes">Recipes page</a>.</div>` : ""}${lpGroups(done, rs)}</div>` : ""}` : ""}
   </div>`;
 }
 async function learnUndo(jid, ns) {   // take placed or skipped changes back: they wait in Learn again
@@ -1404,7 +1497,7 @@ document.addEventListener("click", async e => {
 /* Post: saved cards, each with a copy button and its own Write again */
 let hookIdx = 0;
 const copyBuf = [];
-function copyBtn(text, what) { copyBuf.push(text || ""); return `<button class="btn small copy" data-copy="${copyBuf.length - 1}"${what ? ` aria-label="Copy ${esc(what)}"` : ""}>Copy</button>`; }
+function copyBtn(text, what, label) { copyBuf.push(text || ""); return `<button class="btn small copy" data-copy="${copyBuf.length - 1}"${what ? ` aria-label="Copy ${esc(what)}"` : ""}>${label || "Copy"}</button>`; }
 function againBtn(card, busy) {
   const prev = (jobData.post.previous || []).includes(card)
     ? `<button class="btn small copy" data-restore="${card}" ${busy ? "disabled" : ""} title="Swap this card with the version the last rewrite replaced. Click again to swap back.">Previous version</button>` : "";
@@ -1424,17 +1517,23 @@ function postPanel(P) {
   copyBuf.length = 0;
   let html = `<div class="post"><h3>Post ${c.posted ? `<span class="badge ok">posted</span>` : ""}</h3>`;
   html += shown.map(([k, t]) => taskLine(t, TASK_WHAT(k, t))).join("");
+  const factsFirst = !c.posted && (c.facts || []).some(f => f.status !== "ok");   // check these before you post
+  const factsCard = () => {
+    const mark = { ok: "✓", check: "?", wrong: "✗" };
+    return `<div class="pc" id="r-facts" tabindex="-1"><div class="pc-hd"><b role="heading" aria-level="4">${factsFirst ? "Facts to check before you post" : "Facts"}</b></div><div class="facts">${c.facts.map(f => `<div class="f-${esc(f.status)}">${mark[f.status] || "·"} ${esc(f.claim)}${f.note ? ` <span class="hint">: ${esc(f.note)}</span>` : ""}</div>`).join("")}</div></div>`;
+  };
+  if (factsFirst) html += factsCard();
   const hooks = c.hooks || [];
   if (hooks.length) {
     hookIdx = (hookIdx % hooks.length + hooks.length) % hooks.length;
     const h = hooks[hookIdx], pick = (c.pick || []).includes(hookIdx);
-    html += `<div class="pc"><div class="pc-hd"><b>On-screen hook</b>${copyBtn(h.text, "the hook")}${againBtn("hooks", busy)}</div>
+    html += `<div class="pc"><div class="pc-hd"><b role="heading" aria-level="4">On-screen hook</b>${copyBtn(h.text, "the hook")}${againBtn("hooks", busy)}</div>
       <div class="pc-hook">${esc(h.text)}</div>
       <div class="pc-flip"><button class="btn small copy" data-hook="-1" aria-label="Previous hook">‹</button><span>${hookIdx + 1} of ${hooks.length}${h.angle ? " · " + esc(h.angle) : ""}${pick ? ` · <b>recommended</b>` : ""}</span><button class="btn small copy" data-hook="1" aria-label="Next hook">›</button></div></div>`;
   }
   const y = c.youtube;
   if (y) {
-    html += `<div class="pc"><div class="pc-hd"><b>YouTube</b>${againBtn("youtube", busy)}</div>
+    html += `<div class="pc"><div class="pc-hd"><b role="heading" aria-level="4">YouTube</b>${copyBtn([y.title, y.description, y.tags].filter(Boolean).join("\n\n"), "the YouTube title, description and tags", "Copy all")}${againBtn("youtube", busy)}</div>
       <div class="pc-k">Title ${copyBtn(y.title, "the YouTube title")}</div><div class="pc-txt">${esc(y.title)}</div>
       ${(y.backups || []).length ? `<button class="an-more pc-fold" data-pcfold="yt-backups" aria-expanded="${pcOpen.has("yt-backups")}">${pcOpen.has("yt-backups") ? "Hide backup titles" : `${plural(y.backups.length, "backup title")} ›`}</button>
         ${pcOpen.has("yt-backups") ? y.backups.map(b => `<div class="pc-k"><span>${esc(b)}</span>${copyBtn(b, "this backup title")}</div>`).join("") : ""}` : ""}
@@ -1442,12 +1541,9 @@ function postPanel(P) {
       ${y.tags ? `<div class="pc-k">Tags ${copyBtn(y.tags, "the YouTube tags")}</div>${foldTxt("yt-tags", y.tags)}` : ""}</div>`;
   }
   for (const [k, n] of [["tiktok", "TikTok"], ["facebook", "Facebook"]]) {
-    if (c[k]) html += `<div class="pc"><div class="pc-hd"><b>${n} caption</b>${copyBtn(c[k], `the ${n} caption`)}${againBtn(k, busy)}</div>${foldTxt(k, c[k])}</div>`;
+    if (c[k]) html += `<div class="pc"><div class="pc-hd"><b role="heading" aria-level="4">${n} caption</b>${copyBtn(c[k], `the ${n} caption`)}${againBtn(k, busy)}</div>${foldTxt(k, c[k])}</div>`;
   }
-  if ((c.facts || []).length) {
-    const mark = { ok: "✓", check: "?", wrong: "✗" };
-    html += `<div class="pc"><div class="pc-hd"><b>Facts</b></div><div class="facts">${c.facts.map(f => `<div class="f-${esc(f.status)}">${mark[f.status] || "·"} ${esc(f.claim)}${f.note ? ` <span class="hint">: ${esc(f.note)}</span>` : ""}</div>`).join("")}</div></div>`;
-  }
+  if ((c.facts || []).length && !factsFirst) html += factsCard();
   if (Object.keys(c).length) html += `<div class="post-btns"><button class="btn small" data-act="facts" ${busy ? "disabled" : ""}>Check facts</button></div>`;
   return html + `</div>`;
 }
@@ -1536,6 +1632,8 @@ function jobPage(id) {
     voiceover: "", post: ["hooks", "youtube", "tiktok", "facebook"].filter(k => P[k] && (!Array.isArray(P[k]) || P[k].length)).length || "" };
   const resultsSub = panels.length > 1 ? `<nav class="r-jump" aria-label="Jump to">${panels.map(([s]) => `<button class="r-j" data-jump="r-${s}">${jumpName[s]}${jumpCount[s] !== "" ? `<span>${jumpCount[s]}</span>` : ""}</button>`).join("")}</nav>`
     : panels.length ? `${jumpName[panels[0][0]]}` : "What Claude made for this edit";
+  const toCheck = ((P.facts || []).filter(f => f.status !== "ok")).length;   // facts still to check get their own jump
+  const resultsNav = toCheck && panels.length > 1 && stages.post !== "done" && !P.posted ? resultsSub.replace("</nav>", `<button class="r-j" data-jump="r-facts">Facts<span>${toCheck} to check</span></button></nav>`) : resultsSub;
   const retouchDone = stages.retouch === "done";
   // two kinds of buttons: work Claude does for you, and marks you set to track where the video is
   const posted = stages.post === "done", jobDone = j.state === "done";
@@ -1548,7 +1646,7 @@ function jobPage(id) {
         : chip("done", false, "Job done", "Tick to close this job: Claude stops waiting on it", false)}
     </div>`;
   // the one primary: the stage that is next, unless a Learn change waits (that decision is in Results)
-  const primary = learnOpen ? "" : current === "learn" && retouchDone ? "learn" : current === "post" ? (Object.keys(jobData.post.cards || {}).length ? "" : "post") : current === "voiceover" ? (jobData.voiceover.script ? "insert" : "voiceover") : "";
+  const primary = learnOpen ? "" : current === "learn" && j.done_once ? "learn" : current === "post" ? (Object.keys(jobData.post.cards || {}).length ? "" : "post") : current === "voiceover" ? (jobData.voiceover.script ? "insert" : "voiceover") : "";
   const nextRow = `<div class="nextrow">${errLine("act")}
     <div class="nr-btns" role="group" aria-label="Ask Claude">
       <button class="btn small" data-act="learn" ${j.done_once && !jobData.running ? "" : "disabled"} title="Claude reads what you changed by hand in the AI edit; you pick where each change goes">${stages.learn === "done" ? "Learn again" : "Learn my changes"}</button>
@@ -1566,14 +1664,20 @@ function jobPage(id) {
   const next = `<div class="nextrow">${errLine("act")}
     <div class="nr-btns" role="group" aria-label="Ask Claude">
       ${primaryRerun || ""}${firsts.join("")}
+      ${jobData.voiceover.order === "after" && !jobData.voiceover.script ? `<span class="hint nr-why">Insert voiceover opens once the script is written</span>` : ""}
       ${rerunsFolded.length ? `<details class="nr-more" ${nrMoreOpen ? "open" : ""}><summary class="btn small" aria-label="Run again: ${rerunsFolded.length} more">Run again ▾</summary><div class="nr-menu">${rerunsFolded.join("")}</div></details>` : ""}
       ${saveRecipeUI(j)}
     </div>
   </div>`;
-  const imgs = m => (m.images || []).length ? `<div class="imgs">${m.images.map(n => { const u = `/chatimg/${encodeURIComponent(j.id)}/${encodeURIComponent(n)}`; return `<a href="${u}" target="_blank"><img src="${u}" alt="Attached image"></a>`; }).join("")}</div>` : "";
-  const appSaid = m => m.kind === "user" && /^I retouched the AI edit in CapCut\./.test(m.text || "");   // the app's own long ask
-  const one = m => `<div class="msg ${esc(m.kind)}">${imgs(m)}${m.kind === "claude" ? md(m.text)
-    : appSaid(m) ? `<div class="mt">Learn my changes</div><details class="hint"><summary>What the app sent Claude</summary>${esc(m.text)}</details>`
+  const imgs = m => (m.images || []).length ? `<div class="imgs">${m.images.map((n, k) => { const u = `/chatimg/${encodeURIComponent(j.id)}/${encodeURIComponent(n)}`; return `<a href="${u}" target="_blank" rel="noopener" aria-label="Image ${k + 1} of ${m.images.length}${m.kind === "user" ? " you sent" : ""}, opens in a new tab"><img src="${u}" alt="" loading="lazy"></a>`; }).join("")}</div>` : "";
+  // the app's own long asks, from before the page showed a short name for them
+  const appSaid = m => m.kind !== "user" ? "" : /^I retouched the AI edit in CapCut\./.test(m.text || "") ? "Learn my changes"
+    : /^I recorded my voiceover takes/.test(m.text || "") ? "Insert my voiceover" : "";
+  // the runner's note on why Claude stopped, and the CLI's own limit line
+  const stopped = m => m.kind === "claude" && /^(I stopped: |You've hit your (session|usage|weekly) limit)/.test(m.text || "");
+  const one = m => stopped(m) ? `<div class="msg stopped" role="note"><b>Claude stopped.</b> ${esc(m.text.replace(/^I stopped: /, "").replace(/([^.!?])\s*$/, "$1."))}${/limit/i.test(m.text) ? " Send any message after that to carry on." : ""}</div>`
+    : `<div class="msg ${esc(m.kind)}">${imgs(m)}${m.kind === "claude" ? md(m.text)
+    : appSaid(m) ? `<div class="mt">${appSaid(m)}</div><details class="hint"><summary>What the app sent Claude</summary>${esc(m.text)}</details>`
     : m.text ? `<div class="mt">${esc(m.kind === "tool" ? toolText(m.text) : m.text)}</div>` : ""}</div>`;
   // two or more tool lines in a row fold into one line: what Claude says stays visible, what it ran is a click away
   const feedParts = [];
@@ -1595,18 +1699,19 @@ function jobPage(id) {
       <div class="badges">${s.status === "cut" ? `<span class="badge cut">cut</span>` : s.status === "partly" ? `<span class="badge cut">partly cut</span>` : s.status === "not said" ? `<span class="badge">not in the take</span>` : ""}${s.popup ? `<span class="badge pop" title="${esc(s.popup)}">pop-up: ${esc(s.popup.slice(0, 28))}</span>` : ""}${s.broll ? `<span class="badge roll">b-roll</span>` : ""}</div>
     </div>`).join("")}</div></div>` : "";
   return `<button class="btn small skip" data-skipchat>Skip to the chat box (/)</button><div class="crumbs"><a href="#projects">Home</a> › ${esc(j.project)}</div>
+  <h1 class="sr-only">Job: ${esc(j.project)}</h1>
   <div class="job ${script.length ? "" : "noscript"} ${jobDone ? "done" : ""}">
     <div class="stack">
     <div class="col topcard">
-      ${(s => cardHead("Progress", s.line + (waitAction(j) ? `<div class="wa">${waitAction(j)}</div>` : "") + (jobDone ? "" : marks),
+      ${(s => cardHead("Progress", s.line + checksBox(j) + (waitAction(j) ? `<div class="wa">${waitAction(j)}</div>` : "") + (jobDone ? "" : marks),
         `<span class="hd-right">${jobDone ? marks : ""}${j.state === "done" && j.steps.length ? `<button class="steps-more" data-steps aria-expanded="${!folded}">${folded ? plural(j.steps.length, "step") : "Hide steps"}</button>` : ""}${s.pill}</span>`))(jobStatus(j, jobData.ai_edit, learnOpen, stages))}
       ${steps ? `<div class="bd" id="stepsbd">${steps}</div>` : ""}
     </div>
-    ${(r => r ? `<div class="col results">${cardHead("Results", resultsSub)}<div class="bd" id="leftbd">${r}</div>${next}</div>` : `<div class="col nores">${next}</div>`)(results)}
+    ${(r => r ? `<div class="col results">${cardHead("Results", resultsNav)}<div class="bd" id="leftbd">${r}</div>${next}</div>` : `<div class="col nores">${next}</div>`)(results)}
     </div>
     <div class="gutter" data-gutter="${jobDone ? "mid" : "left"}" role="separator" aria-orientation="vertical" aria-label="${jobDone ? "Resize the chat panel" : "Resize the left panel"}" tabindex="0" title="Drag or use the arrow keys to resize · double-click or Home to reset"></div>
     <div class="stack">
-    ${(q => q ? `<div class="col topcard">${cardHead("Requests", "Your messages. Claude does them one at a time, in order.", q.live ? pill("work", `${q.live} to do`) : q.failed ? pill("bad", `${q.failed} failed`) : jobDone ? "" : pill("", "All done"))}<div class="qpane" id="queuebox">${q.html}</div></div>` : "")(queuePanel(jobData))}
+    ${(q => q ? `<div class="col topcard">${cardHead("Requests", q.quiet ? "" : "Your messages. Claude does them one at a time, in order.", q.live ? pill("work", `${q.live} to do`) : q.failed ? pill("bad", `${q.failed} failed`) : jobDone ? "" : pill("", "All done"))}<div class="qpane" id="queuebox">${q.html}</div></div>` : "")(queuePanel(jobData))}
     <div class="col">
       ${cardHead("Chat with Claude", jobData.running ? "Claude is on it. A new message waits its turn in Requests above." : "Type a change or a question: Claude picks it up. Press / to jump here, L for Learn.", "")}
       <div class="bd" id="feedbox" tabindex="0" role="log" aria-label="Chat history. Alt with up or down moves between folded actions."><div class="feed">${msgs}</div></div>
@@ -1760,7 +1865,7 @@ function recipesPage() {
   const input = `class="rin"`;
   const n = cform.files.length;
   const used = id => data.projects.filter(p => p.recipe === id).length;
-  return `<h2>Recipes</h2><p class="empty">Each recipe keeps its own house style and taste rules, and learns from its own edits. Click one to see it, rename it, describe it, copy it or delete it.</p>
+  return `<h1 class="sr-only">Recipes</h1><h2>Recipes</h2><p class="empty">Each recipe keeps its own house style and taste rules, and learns from its own edits. Click one to see it, rename it, describe it, copy it or delete it.</p>
     <div class="rgrid" role="group" aria-label="Recipes. Arrow keys move between them.">${data.recipes.map(r => `<button class="rcard ${rdet && rdet.id === r.id ? "sel" : ""}" data-ropen="${esc(r.id)}" ${rdet && rdet.id === r.id ? 'aria-current="true"' : ""}>
       <div class="rc-top"><span class="rc-name">${esc(r.name)}</span>${recipeKind(r)}</div>
       ${r.description ? `<div class="rc-desc">${esc(r.description)}</div>` : ""}
@@ -1777,16 +1882,16 @@ function recipesPage() {
     <div class="row">
       <p class="hint creator-hint" style="margin-top:0">Give their @handle, links, or videos you saved. A handle alone gets their 3 newest TikToks. The app measures their pace, pauses and music; Claude (Sonnet) reads their text look from the frames.</p>
       <p class="hint creator-hint">The recipe keeps what the CapCut edit can use: text looks, sizes and heights, pacing rules, music volume and an animation style.</p>
-      <div class="sec"><label class="k" for="chandle" style="display:block">Creator</label><input id="chandle" ${input} placeholder="@handle or a link to their profile" value="${esc(cform.handle)}"></div>
-      <div class="sec"><div class="k" id="cbase-l">Start from</div><div class="chips" style="margin:0" role="group" aria-labelledby="cbase-l">${data.recipes.filter(r => !r.creator).map(r => `<button class="chip ${cform.base === r.id ? "on" : ""}" data-cbase="${r.id}" aria-pressed="${cform.base === r.id}">${esc(r.name)}</button>`).join("")}</div>
+      <div class="sec"><label class="k block" for="chandle">Creator</label><input id="chandle" ${input} placeholder="@handle or a link to their profile" value="${esc(cform.handle)}"></div>
+      <div class="sec"><div class="k" id="cbase-l">Start from</div><div class="chips flush" role="group" aria-labelledby="cbase-l">${data.recipes.filter(r => !r.creator).map(r => `<button class="chip ${cform.base === r.id ? "on" : ""}" data-cbase="${r.id}" aria-pressed="${cform.base === r.id}">${esc(r.name)}</button>`).join("")}</div>
         <div class="hint">The new recipe takes this one's shape, voiceover and "What to add" ticks.</div></div>
-      <div class="sec"><label class="k" for="clinks" style="display:block">Links to their videos or profile (optional, one per line)</label>
+      <div class="sec"><label class="k block" for="clinks">Links to their videos or profile (optional, one per line)</label>
         <textarea id="clinks" rows="2" placeholder="https://www.tiktok.com/@handle/video/...">${esc(cform.links)}</textarea></div>
       <div class="sec"><div class="k">Or videos you saved (optional)</div>
         <div id="cdrop" class="dropzone">${n ? `${n} video${n > 1 ? "s" : ""}: ${cform.files.map(f => esc(f.name)).join(", ")}` : "Drop their videos here"}
           <div class="hint"><a href="#" data-cpick>Choose files</a>${n ? ` · <a href="#" data-cclear>Clear</a>` : ""}</div></div>
         <input type="file" id="cfiles" multiple accept="video/*" style="display:none">
-        <label class="k" for="cfolder" style="display:block;margin-top:10px">Or a folder with their videos</label>
+        <label class="k block gap" for="cfolder">Or a folder with their videos</label>
         <input id="cfolder" ${input} placeholder="C:\\Users\\you\\Videos\\creator" value="${esc(cform.folder)}"></div>
       <button class="btn primary" id="cmake" ${cform.busy ? "disabled" : ""}>${cform.busy ? esc(cform.note || "Working…") : "Make the recipe"}</button>
       <div class="err" role="alert">${esc(cform.err)}</div>
@@ -1858,7 +1963,7 @@ function drawRecipe() {
   const keep = drawerKeep();
   const d = rdet.d, f = rdet.f, input = `class="rin"`;
   if (!d) { el.innerHTML = `<div class="drawer rdrawer" role="dialog" aria-label="Recipe"><button class="x" data-rclose aria-label="Close">×</button><div class="rd-head"><h2 tabindex="-1">Recipe</h2></div><p class="empty">${esc(rdet.err || "Reading the recipe…")}</p></div>`; bindRecipeDrawer(); drawerRestore(keep); return; }
-  const seg = (k, label, opts) => `<div class="rd-l" id="rl-${k}">${label}</div><div class="chips" style="margin:0" role="group" aria-labelledby="rl-${k}">${Object.entries(opts).map(([v, t]) =>
+  const seg = (k, label, opts) => `<div class="rd-l" id="rl-${k}">${label}</div><div class="chips flush" role="group" aria-labelledby="rl-${k}">${Object.entries(opts).map(([v, t]) =>
     `<button class="chip ${f[k] === v ? "on" : ""}" data-rset="${k}" data-v="${v}" aria-pressed="${f[k] === v}">${esc(t)}</button>`).join("")}</div>`;
   const from = d.kind === "creator" ? `Made from @${esc((d.creator || {}).handle || "a creator")}'s videos.` : d.kind === "edit" ? `Made from the edit ${esc((d.made_from || {}).edit || "")}.` : d.kind === "built-in" ? "Comes with the app." : (d.made_from || {}).recipe ? "A copy of another recipe." : "";
   const n = d.projects.length, dirty = recipeDirty(), clash = nameClash(f.name, f.aspect);
@@ -1898,7 +2003,7 @@ function drawRecipe() {
       <div class="rd-l" id="rl-add">What to add</div><div class="opts" role="group" aria-labelledby="rl-add">${Object.entries(ADD_NAMES).map(([k, v]) => `<label><input type="checkbox" name="radd" value="${k}" ${f.add.includes(k) ? "checked" : ""}> ${v}</label>`).join("")}</div>
       ${d.motion_style ? `<div class="hint" style="margin-top:6px">Animation style: <b>${esc(d.motion_style)}</b></div>` : ""}</div>
 
-    <div class="rd-sec"><div class="rd-k">Used by</div>${n ? `<div class="chips" style="margin:0">${d.projects.map(p => `<button class="chip" data-ropenp="${esc(p)}">${esc(p)}</button>`).join("")}</div>` : `<p class="hint">No project yet.</p>`}</div>
+    <div class="rd-sec"><div class="rd-k">Used by</div>${n ? `<div class="chips flush">${d.projects.map(p => `<button class="chip" data-ropenp="${esc(p)}">${esc(p)}</button>`).join("")}</div>` : `<p class="hint">No project yet.</p>`}</div>
 
     <div class="rd-sec"><div class="rd-k">Copy</div>
       ${rdet.dup ? `<div class="sr-form"><input id="rdupname" ${input} value="${esc(rdet.dup.name)}" maxlength="60" aria-label="Name of the copy"><button class="btn small primary" data-rdupgo ${rdet.busy ? "disabled" : ""}>Make the copy</button><button class="btn small" data-rdupx>Cancel</button></div>`
@@ -2084,7 +2189,7 @@ function settingsPage() {
       <div class="set-acts">${open ? `<button class="btn small" data-setopen="${k}" aria-label="Open ${c.name} in File Explorer">Open folder</button>` : ""}</div>
       <div class="err" id="set-${k}-err" role="alert">${esc(err)}</div></div>`;
   };
-  return `<h2>Settings</h2>
+  return `<h1 class="sr-only">Settings</h1><h2>Settings</h2>
     <section class="set" aria-labelledby="set-folders"><h3 class="set-h" id="set-folders">Folders</h3>
       <div class="set-row"><div class="set-k">CapCut projects</div>
         <p class="hint">Found automatically: the app reads your CapCut projects here and writes its edits next to them.</p>
@@ -2126,9 +2231,10 @@ function jobPill(x) {   // its state, from the projects list; Done only when not
   if (st === "working" || st === "queued") return pill("work", "Working");
   if (st !== "done") return "";
   if (p.learn_open) return pill("wait", `${p.learn_open} to place`);
+  if (p.checks_open) return pill("wait", `${p.checks_open} to check`);
   if (p.stages.learn === "doing") return pill("work", "Learning…");
   const line = stageLine(p);   // the card's own line: "Next: voiceover", "Retouch in progress", "Posted"
-  return line === "Posted" ? pill("good", "Done") : pill("", esc(line));
+  return line === "Posted" ? pill("good", "Done") : pill("", esc(`Done · ${line.charAt(0).toLowerCase()}${line.slice(1)}`));
 }
 let recentOpen = false;
 function drawHeader(page, curJob) {
@@ -2218,7 +2324,8 @@ function render() {
   app.querySelectorAll("[data-project]").forEach(c => {
     c.onclick = () => openPanel(c.dataset.project);
     c.onkeydown = e => {
-      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openPanel(c.dataset.project); }
+      if (e.key === "Enter" && c.dataset.job) { e.preventDefault(); location.hash = "#job/" + encodeURIComponent(c.dataset.job); }
+      else if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openPanel(c.dataset.project); }
       else if ((e.key === "s" || e.key === "S") && !e.ctrlKey && !e.metaKey && !e.altKey) {   // S: set aside (or bring back), next card takes focus
         const q = c.querySelector("[data-qaside]");
         if (!q) return;

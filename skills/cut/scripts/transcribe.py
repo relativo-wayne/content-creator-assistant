@@ -2,7 +2,7 @@
 """Word-timed transcription of a take or a clip, free and local (faster-whisper).
 
     py transcribe.py <media> <out.json> [--lang tl] [--script script.md]
-    py transcribe.py batch <out_dir> <media>... [--lang tl]
+    py transcribe.py batch <out_dir> <media>... [--lang tl] [--all]
                                  every clip of a footage-only edit in one run (the model loads once): for each
                                  clip with sound <out_dir>/<stem>.json (the words) and <stem>.txt (its phrases,
                                  "m:ss.s text" a line, what a reader needs), and <out_dir>/index.json: per clip its
@@ -11,7 +11,8 @@
                                  Whisper under 60% sure (wind and crowd come out as a few words of Nynorsk,
                                  Russian or Korean). The language is checked first (a second a clip), so a clip
                                  that is only noise is never transcribed and gets no files. Clips with no sound
-                                 are left out.
+                                 are left out. --all transcribes every clip with sound, each exactly as
+                                 `transcribe.py <media> <out.json>` would (no noise check): voiceover takes.
     py transcribe.py relisten <media> <out.json> <a-b>... [--lang tl]
                                  each window (seconds) of the media transcribed on its own, the model loaded once:
                                  {"a-b": [words in the media's seconds]}. cut.py prep uses it where the whole-take
@@ -263,9 +264,10 @@ def noise_of(meta, n_words):
     return p < NOISE_PROB or lang not in SPEECH_LANGS
 
 
-def batch(out_dir, files, lang=None):
+def batch(out_dir, files, lang=None, keep_all=False):
     """Every clip with sound, cached ones copied, the rest through one loaded model. Writes <stem>.json, <stem>.txt
-    and index.json in out_dir; returns 0, or 4 when transcription is not set up."""
+    and index.json in out_dir; returns 0, or 4 when transcription is not set up. keep_all: no noise check, so each
+    clip comes out as transcribe() makes it (same model call, same cache entry): every take of a voiceover."""
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     files = [Path(f) for f in files]
@@ -275,7 +277,7 @@ def batch(out_dir, files, lang=None):
         cache = home() / "cache" / "transcripts" / f"{cache_key(f, lang, '')}.json"
         if cache.exists():
             shutil.copyfile(cache, out_dir / f"{f.stem}.json")
-        elif not cache.with_suffix(".noise.json").exists():
+        elif keep_all or not cache.with_suffix(".noise.json").exists():
             todo.append(f)
     if todo:
         if not has_whisper():
@@ -283,7 +285,8 @@ def batch(out_dir, files, lang=None):
                 print("ERROR: transcription is not set up: run  py transcribe.py setup", file=sys.stderr)
                 return 4
             args = [str(venv_python()), str(Path(__file__).resolve()), "batch", str(out_dir)] + [str(f) for f in todo]
-            r = subprocess.run(args + (["--lang", lang] if lang else []), stdout=subprocess.DEVNULL)
+            r = subprocess.run(args + (["--lang", lang] if lang else []) + (["--all"] if keep_all else []),
+                               stdout=subprocess.DEVNULL)
             if r.returncode:
                 return r.returncode
         else:
@@ -299,7 +302,7 @@ def batch(out_dir, files, lang=None):
                     raw = Path(t) / "a.pcm"
                     extract(f, raw)
                     heard = None
-                    if not lang:   # the language first (a second): a clip that is only noise is not transcribed
+                    if not lang and not keep_all:   # the language first (a second): a clip that is only noise is not transcribed
                         audio = np.frombuffer(raw.read_bytes(), dtype=np.int16).astype(np.float32) / 32768.0
                         if len(audio) < 1600:
                             continue
@@ -321,7 +324,7 @@ def batch(out_dir, files, lang=None):
         jf = out_dir / f"{f.stem}.json"
         nf = home() / "cache" / "transcripts" / f"{cache_key(f, lang, '')}.noise.json"
         if not jf.exists():
-            if nf.exists():   # heard as noise before it was transcribed: no words, no file
+            if nf.exists() and not keep_all:   # heard as noise before it was transcribed: no words, no file
                 h = json.loads(nf.read_text(encoding="utf-8"))
                 index[f.stem] = {"language": h.get("language"), "prob": h.get("prob"), "words": 0, "noise": True}
             continue
@@ -370,7 +373,7 @@ def main(argv):
         wins = [w for w in argv[3:] if w != "--lang"]
         return relisten(argv[1], argv[2], [tuple(float(x) for x in w.split("-")) for w in wins], lang)
     if argv[:1] == ["batch"] and len(argv) >= 3:
-        return batch(argv[1], [a for a in argv[2:] if a != "--lang"], lang)
+        return batch(argv[1], [a for a in argv[2:] if a not in ("--lang", "--all")], lang, "--all" in argv)
     script = argv.pop(argv.index("--script") + 1) if "--script" in argv else None
     argv = [a for a in argv if a not in ("--lang", "--script")]
     if len(argv) != 2:

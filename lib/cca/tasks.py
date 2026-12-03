@@ -101,7 +101,7 @@ def command(j, text):
     return base + ["-p", "--model", os.environ.get("CCA_TASK_MODEL", "sonnet"), "--plugin-dir", str(ROOT), *claudecmd.LEAN,
                    "--permission-mode", "acceptEdits", "--add-dir", str(jobs.home()),
                    "--settings", json.dumps({"permissions": {"allow": allow}}),
-                   "--disallowedTools", "AskUserQuestion", "--output-format", "stream-json", "--verbose", text]
+                   "--disallowedTools", ",".join(["AskUserQuestion", *claudecmd.UNUSED_TOOLS]), "--output-format", "stream-json", "--verbose", text]
 
 
 def output_ok(j, kind, started):

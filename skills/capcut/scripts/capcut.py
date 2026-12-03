@@ -838,6 +838,24 @@ def sound_material(name_or_path, lib, edit_dir=None):
     return mat
 
 
+STILL_EXT = (".png", ".jpg", ".jpeg", ".webp")
+
+
+def still_clip(path, edit_dir):
+    """A photo or screenshot as the 4 s clip CapCut takes (it probes every overlay as video): edits/<name>/stills/
+    <stem>.mp4, made once and remade only when the image is newer. Any other file comes back as it is."""
+    p = Path(path)
+    if p.suffix.lower() not in STILL_EXT:
+        return path
+    out = Path(edit_dir) / "stills" / f"{p.stem}.mp4"
+    if not out.exists() or out.stat().st_mtime < p.stat().st_mtime:
+        out.parent.mkdir(parents=True, exist_ok=True)
+        subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-loop", "1", "-i", str(p), "-t", "4",
+                        "-r", "30", "-vf", "scale=1080:-2:flags=lanczos,format=yuv420p", "-c:v", "libx264", "-crf", "18",
+                        str(out)], check=True)
+    return out.as_posix()
+
+
 def write(name, edit_dir):
     if capcut_running():
         sys.exit("ERROR: CapCut is open. Close it fully first: it saves over the project when it closes.")
@@ -906,7 +924,8 @@ def write(name, edit_dir):
     for i, r in enumerate(plan.get("broll", [])):   # no end: an item card, up for the house card_hold
         end = r.get("end", r["start"] + plan.get("card_hold", hs.get("card_hold", 2.0)))
         sc, sx, sy = safe(r.get("scale", 1.0), r.get("x", 0.0), r.get("y", 0.0), r.get("full", False))
-        over.append(b.video(r["file"], r.get("from", 0), r["start"], end, sc, sx, sy, volume=0.0, render_index=10 + i))
+        over.append(b.video(still_clip(r["file"], ed), r.get("from", 0), r["start"], end, sc, sx, sy, volume=0.0,
+                            render_index=10 + i))
     mc = plan.get("motion")
     if mc:
         mc = mc if isinstance(mc, dict) else {}   # true: the house placement
@@ -1424,6 +1443,15 @@ def demo():
         assert all(s["volume"] == 0.0 for s in d["tracks"][0]["segments"])
         card_seg = next(x for x in d["tracks"] if x["name"] == "ai-overlays")["segments"][0]
         assert abs(card_seg["target_timerange"]["duration"] / 1e6 - 2.0) < 0.05
+        # a screenshot in broll: write makes its 4 s clip in stills/ (the folder too), once
+        shot = fe / "shot.png"
+        subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=c=red:s=640x360", "-frames:v", "1", "-y",
+                        str(shot)], check=True)
+        clip = Path(still_clip(shot, fe))
+        assert clip == fe / "stills" / "shot.mp4" and abs(probe(clip)[0] / 1e6 - 4.0) < 0.1 and probe(clip)[1] == 1080
+        made = clip.stat().st_mtime
+        assert still_clip(shot, fe) == clip.as_posix() and clip.stat().st_mtime == made, "made once"
+        assert still_clip(roll.as_posix(), fe) == roll.as_posix(), "a video goes in as it is"
         # the user retouches the label (smaller, lime, no box) and the caption (lowercase, italic): learn keeps it,
         # and the next write starts from it
         for x in d["materials"]["texts"]:

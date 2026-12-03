@@ -22,6 +22,14 @@ ROOT = Path(__file__).resolve().parent.parent.parent   # the plugin folder
 
 LEAN = ["--setting-sources", "project,local", "--strict-mcp-config"]
 
+# Built-in tools no run of the app has ever called (0 of 487 calls across every job log, 2026-12-03): their
+# definitions are still re-read on every step, about 3k tokens a call. Leaving them out changes no step a job takes.
+# WebSearch is not here: the side runs (tasks.py) use it; the edit session never could (it is not in its allow list).
+UNUSED_TOOLS = ["CronCreate", "CronDelete", "CronList", "DesignSync", "EnterWorktree", "ExitWorktree", "ListAgents",
+                "Monitor", "NotebookEdit", "PushNotification", "RemoteTrigger", "ReportFindings", "ScheduleWakeup",
+                # a claude started from inside the Claude desktop app also gets these (about 12k tokens a call)
+                "Artifact", "ArtifactComments", "ArtifactData"]
+
 
 def base():
     exe = os.environ.get("CCA_CLAUDE")

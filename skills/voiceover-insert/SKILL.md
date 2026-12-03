@@ -6,7 +6,9 @@ description: After the user records voiceover takes (ElevenLabs or their own mic
 # Insert the voiceover
 
 `V="${CLAUDE_SKILL_DIR}/scripts/vo_insert.py"`, `C="${CLAUDE_PLUGIN_ROOT}/skills/capcut/scripts/capcut.py"`,
-`T="${CLAUDE_PLUGIN_ROOT}/skills/cut/scripts/transcribe.py"`, `J="${CLAUDE_PLUGIN_ROOT}/lib/cca/jobs.py"`.
+`T="${CLAUDE_PLUGIN_ROOT}/skills/cut/scripts/transcribe.py"`, `J="${CLAUDE_PLUGIN_ROOT}/lib/cca/jobs.py"`,
+`X="${CLAUDE_PLUGIN_ROOT}/skills/cut/scripts/cut.py"`. Every command and flag this needs is written below: no
+`--help`, no reading a script's source.
 Run each with `py` (Windows) and its full quoted path, one command per call. From the app's page there is no
 question box: when you need the user, say it in your reply, run `py "$J" wait <job> "<what you need>"` and end
 your turn.
@@ -21,9 +23,14 @@ your turn.
 
 ## 2. Match each take to its line
 
-- Transcribe each take: `py "$T" "<take>" "edits/<name>/vo/voNN.json"` (free, local).
+- Transcribe every take in one run: `py "$T" batch "edits/<name>/vo" "<take 1>" "<take 2>" ... --all` (free,
+  local, the model loads once). Each take gets `vo/<stem>.json` (its words: the placement's `"words"`) and
+  `vo/<stem>.txt` (its phrases, "m:ss.s text" a line): read the `.txt` files to match, not the JSON.
 - Match by the words recorded, not only the order: a take can differ from the script (another hook, reworded).
-- `at` is the start of the line's gap. Measure the takes: `py "$V" measure "<take>" ...`.
+- `at` is the start of the line's gap. Find it on the cut's clock with `py "$X" words "edits/<name>" <a-b>
+  [--find "<first words of the line>"]` (a phrase a line, each word's start), not by searching `words.json`.
+- Measure every take in one call: `py "$V" measure "<take 1>" "<take 2>" ...` (length, LUFS, peak, the volume to
+  the house level).
 - A take longer than its gap starts earlier so it ends with the gap or the video, never past the end; say which
   on-camera line is now lowered under it.
 - A MUTE range longer than its take: `duck_until` (or `duck_from`) lowers the whole range.
@@ -31,7 +38,7 @@ your turn.
 
 ## 3. Plan
 
-Write `edits/<name>/vo-placements.json`: `[{"file", "at", "words": "edits/<name>/vo/voNN.json", "duck_until"?,
+Write `edits/<name>/vo-placements.json`: `[{"file", "at", "words": "edits/<name>/vo/<stem>.json", "duck_until"?,
 "duck_from"?}]`, and `edits/<name>/vo-fixes.json` for words the transcriber got wrong (`{"Takaw": "Takao"}`,
 `""` drops a word). Then `py "$V" plan "edits/<name>" "edits/<name>/vo-placements.json" --fixes
 "edits/<name>/vo-fixes.json"`. It cuts the footage exactly at each take, lowers it to 8% under the takes (`--duck
@@ -64,7 +71,9 @@ and copy the volumes into `capcut.json` so a later write keeps them. When their 
 
 Where each take sits (time and first words), how much footage is lowered and to what level, any lowering longer
 than its take and why, any on-camera line now under a take, each take's volume, and what to listen to (a quieter
-take, one near the limit). The way back: `*.before-vo.json` and `draft_content.before-*.json`.
+take, one near the limit). The way back: `*.before-vo.json` and `draft_content.before-*.json`. From the app's
+page, post each thing to listen to or fix by hand with `jobs.py check <job> "<what, at what time>"` too: the page
+lists them under Progress until the user ticks them.
 
 ## Rules
 

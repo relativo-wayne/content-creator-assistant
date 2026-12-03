@@ -18,6 +18,8 @@ colors:
   working-amber: "#f0a020"
   amber-tint: "#fff1d6"
   amber-ink: "#8a5a00"
+  amber-line: "#f0d58a"
+  amber-hover: "#ffe6b3"
   done-green: "#1f8a4c"
   green-ink: "#18723e"
   green-tint: "#e3f4e8"

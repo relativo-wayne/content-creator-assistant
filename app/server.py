@@ -51,6 +51,7 @@ import chatfeed  # noqa: E402
 import cut  # noqa: E402
 import recipes  # noqa: E402
 import jobs  # noqa: E402
+import library  # noqa: E402
 import runner  # noqa: E402
 import tasks  # noqa: E402
 import undo  # noqa: E402
@@ -863,10 +864,29 @@ def set_aside(name, undo=False):
     return state(name)
 
 
+_libinfo = {}
+
+
+def library_view():
+    """The video library for the page: its CSV, rows, files on disk and events, or why it can't be read.
+    Counted at most once a minute (Home asks every 5 s; the files on disk are looked up one by one)."""
+    f = settings().get("library_csv") or ""
+    if not f:
+        return None
+    if _libinfo.get("f") == f and time.time() - _libinfo.get("at", 0) < 60:
+        return _libinfo["v"]
+    try:
+        v = {"csv": f, "name": Path(f).name} | library.info(f)
+    except (OSError, ValueError) as e:
+        v = {"csv": f, "name": Path(f).name, "error": str(e)}
+    _libinfo.update(f=f, at=time.time(), v=v)
+    return v
+
+
 def settings_view():
-    """Settings for the page: the clips folder in use, and whether it is the default (none chosen)."""
+    """Settings for the page: the clips folder in use, and whether it is the default (none chosen); the video library."""
     s = settings()
-    return s | {"clips_folder": str(clips_folder()), "clips_default": not s.get("clips_folder")}
+    return s | {"clips_folder": str(clips_folder()), "clips_default": not s.get("clips_folder"), "library": library_view()}
 
 
 def save_settings(body):
@@ -881,6 +901,17 @@ def save_settings(body):
         if f and not Path(f).parent.is_dir():
             raise ValueError(f"{Path(f).parent} doesn't exist, so {f} can't be made there. Check the path, or choose it with Browse.")
         s["clips_folder"] = f
+    if "library_csv" in body:   # the clip master list New from clips picks from: a CSV, or a folder holding one
+        f = (body.get("library_csv") or "").strip().strip('"')
+        if f:
+            found = library.find_csv(f)
+            if not found:
+                raise ValueError(f"No clip list at {f}. Choose the library's CSV (one row per clip, with its folder and file name)."
+                                 if not Path(f).is_dir() else f"{f} has no single CSV named master list, library or catalog. Choose the CSV itself.")
+            library.load(found)   # a CSV without file names stops here, with what is missing
+            f = str(found)
+        s["library_csv"] = f
+        _libinfo.clear()
     home().mkdir(parents=True, exist_ok=True)
     (home() / "settings.json").write_text(json.dumps(s, indent=1), encoding="utf-8")
     return settings_view()
@@ -888,7 +919,9 @@ def save_settings(body):
 
 def known_folder(which):
     """One of the folders Settings shows (and only those: the page can't open any path it likes)."""
-    f = {"drafts": str(capcut.drafts_root()), "broll": settings().get("broll_folder") or "", "clips": str(clips_folder())}.get(which)
+    lib = settings().get("library_csv") or ""
+    f = {"drafts": str(capcut.drafts_root()), "broll": settings().get("broll_folder") or "", "clips": str(clips_folder()),
+         "library": str(Path(lib).parent) if lib else ""}.get(which)
     if not f:
         raise ValueError("No such folder")
     return Path(f)
@@ -913,15 +946,20 @@ def open_folder(which):
 PICK = """import sys, tkinter as tk
 from tkinter import filedialog
 r = tk.Tk(); r.withdraw(); r.attributes("-topmost", True)
-print(filedialog.askdirectory(parent=r, initialdir=sys.argv[1] or None, title=sys.argv[2], mustexist=True) or "")"""
+if sys.argv[3] == "csv":
+    print(filedialog.askopenfilename(parent=r, initialdir=sys.argv[1] or None, title=sys.argv[2], filetypes=[("Clip list", "*.csv")]) or "")
+else:
+    print(filedialog.askdirectory(parent=r, initialdir=sys.argv[1] or None, title=sys.argv[2], mustexist=True) or "")"""
 
 
-def pick_folder(start="", title="Choose a folder"):
-    """The system's folder picker, in front of the browser. "" when cancelled."""
+def pick_folder(start="", title="Choose a folder", csv_file=False):
+    """The system's folder picker (or a CSV file picker), in front of the browser. "" when cancelled."""
     if os.environ.get("CCA_DEMO"):
         return {"path": ""}
+    if start and Path(start).is_file():
+        start = str(Path(start).parent)
     start = start if start and Path(start).is_dir() else str(Path.home())
-    r = subprocess.run([sys.executable, "-c", PICK, start, title], capture_output=True, text=True, timeout=600)
+    r = subprocess.run([sys.executable, "-c", PICK, start, title, "csv" if csv_file else "dir"], capture_output=True, text=True, timeout=600)
     return {"path": str(Path(r.stdout.strip())) if r.stdout.strip() else ""}
 
 
@@ -988,6 +1026,8 @@ def new_from_clips(body):
     name = newproject.clean_name(body.get("name"))
     if not name:
         raise ValueError("Give the project a name")
+    if body.get("library"):
+        return new_from_library(body, name)
     paths = [p for p in (body.get("paths") or []) if p] + ([body["folder"]] if body.get("folder") else [])
     if body.get("folder") and not Path(str(body["folder"]).strip().strip('"')).is_dir():
         raise ValueError(f"No folder at {body['folder']}")
@@ -1011,6 +1051,43 @@ def new_from_clips(body):
     j = start_job({"project": made, "recipe": r["id"], "choices": c, "script": body.get("script") or "",
                    "notes": body.get("notes") or "", "catalog": cat, "catalog_name": cat_name})
     return {"project": made, "job": j}
+
+
+def new_from_library(body, name):
+    """Pick from my video library: Sonnet reads the master list's text (never the videos) and shortlists the clips the
+    notes and script call for; the project is made from those files where they are, nothing copied; the job's clip
+    catalog is the picked rows with why each one was picked, and its chat says what was picked from where."""
+    lib = settings().get("library_csv") or ""
+    if not lib or not Path(lib).is_file():
+        raise ValueError("Set your Video library in Settings first: the CSV that lists your clips")
+    notes, script = body.get("notes") or "", body.get("script") or ""
+    if not (notes.strip() or script.strip()):
+        raise ValueError("Say in the notes what the video is about, so Claude knows which clips to pick")
+    rs = recipe_rows()
+    r = next((x for x in rs if x["id"] == body.get("recipe")), None) or next(x for x in rs if x["id"] == "free-form")
+    c = dict(body.get("choices") or {})
+    aspect = c.get("aspect") if c.get("aspect") in ("9:16", "16:9") else r["aspect"]
+    log = home() / "library" / f"{newproject.clean_name(name)}.log"
+    log.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        sl = library.pick(lib, notes=notes, script=script, aspect=aspect, log=log)
+    except RuntimeError as e:
+        raise ValueError(str(e))
+    if capcut.capcut_running():   # opened while Sonnet read: ask, and the picks are made again on carry on
+        return {"capcut_open": True}
+    try:
+        made = newproject.new_project(name, [x["path"] for x in sl["picks"]], aspect=aspect)
+    except SystemExit as e:
+        raise ValueError(str(e).replace("ERROR: ", ""))
+    c["aspect"] = aspect
+    c["media"] = "all"   # picked clips, no one take: "Every video in the project"
+    j = start_job({"project": made, "recipe": r["id"], "choices": c, "script": script, "notes": notes,
+                   "catalog": library.picks_csv(sl["picks"]), "catalog_name": f"{Path(lib).stem} (picked {len(sl['picks'])})"})
+    (Path(j["edit"]) / "library-picks.json").write_text(json.dumps(
+        {"library": lib, "events": sl["events"], "target": sl["target"], "looked_at": sl["looked_at"],
+         "picks": [{"id": x["id"], "path": x["path"], "why": x["why"]} for x in sl["picks"]]}, indent=1, ensure_ascii=False), encoding="utf-8")
+    chatfeed.feed(j["edit"], "claude", library.summary(sl, library.event_key(sl["picks"])))
+    return {"project": made, "job": j, "picked": len(sl["picks"])}
 
 
 # ---------------------------------------------------------------- New recipe from @creator
@@ -1132,7 +1209,7 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/open-folder":
                 return self.js(open_folder(body.get("which")))
             if path == "/api/pick-folder":
-                return self.js(pick_folder(body.get("start") or "", body.get("title") or "Choose a folder"))
+                return self.js(pick_folder(body.get("start") or "", body.get("title") or "Choose a folder", bool(body.get("csv"))))
             if path == "/api/new":
                 return self.js(new_from_clips(body))
             if path == "/api/creator":
@@ -1499,6 +1576,50 @@ def demo():
                 raise AssertionError("a project with no clips")
             except ValueError:
                 pass
+            # Pick from my video library: a stand-in Sonnet picks from the list's text; the project links the files
+            # where they are (nothing copied), the job's catalog is the picked rows with why, and the chat says so
+            lib = t / "Library"
+            (lib / "Mentor day").mkdir(parents=True)
+            for k in range(3):
+                shutil.copy(src, lib / "Mentor day" / f"m{k}.mp4")
+            (lib / "Clip Masterlist.csv").write_text(
+                "Event / Trip,Description,People,Folder,File Name\n" + "".join(
+                    f"Mentor day,Wayne and his mentor {k},\"Wayne, mentor\",Mentor day,m{k}.mp4\n" for k in range(3))
+                + "Mentor day,moved away,None,Mentor day,gone.mp4\n", encoding="utf-8")
+            try:
+                new_from_clips({"name": "Mentored", "library": True, "notes": "me with my mentor"})
+                raise AssertionError("a library pick with no library set")
+            except ValueError as e:
+                assert "Video library" in str(e)
+            assert save_settings({"library_csv": str(lib)})["library_csv"] == str(lib / "Clip Masterlist.csv"), "a folder finds its CSV"
+            assert settings_view()["library"] | {} == {"csv": str(lib / "Clip Masterlist.csv"), "name": "Clip Masterlist.csv", "rows": 4, "on_disk": 3, "events": 1}
+            try:
+                save_settings({"library_csv": str(t / "nope.csv")})
+                raise AssertionError("a library that isn't there")
+            except ValueError:
+                pass
+            stand = t / "sonnet.py"
+            stand.write_text("import sys, json, re\nt = sys.stdin.read()\n"
+                             "ids = re.findall(r'^(c[0-9]+) [|]', t, re.M)\n"
+                             "print(json.dumps({'result': json.dumps({'picks': [{'id': i, 'why': 'with his mentor'} for i in ids[:2]]})}))\n", encoding="utf-8")
+            os.environ["CCA_CLAUDE"] = json.dumps([sys.executable, str(stand)])
+            try:
+                new_from_clips({"name": "Mentored", "library": True, "notes": " "})
+                raise AssertionError("a library pick with no notes")
+            except ValueError as e:
+                assert "notes" in str(e)
+            r = new_from_clips({"name": "Mentored", "recipe": "vo-vlog-tall", "library": True, "notes": "me with my mentor",
+                                "paths": [u["path"]], "choices": {"media": "take"}})
+            os.environ.pop("CCA_CLAUDE")
+            assert r["picked"] == 2 and r["job"]["choices"]["media"] == "all", r
+            linked = [m["file_Path"] for m in capcut.media_entries(t / "drafts" / "Mentored")]
+            assert [Path(x).resolve() for x in linked] == [(lib / "Mentor day" / f"m{k}.mp4").resolve() for k in (0, 1)], linked   # in place, the dropped file ignored
+            assert not (t / "clips" / "Mentored").exists(), "nothing copied"
+            ed = Path(r["job"]["edit"])
+            assert "Why picked" in (ed / "catalog.csv").read_text(encoding="utf-8").splitlines()[0] and r["job"]["catalog"] == "Clip Masterlist (picked 2)"
+            assert json.loads((ed / "library-picks.json").read_text(encoding="utf-8"))["picks"][0]["why"] == "with his mentor"
+            said = [x["text"] for x in chatfeed.read_feed(ed) if x["kind"] == "claude"]
+            assert said and "picked 2 clips" in said[0] and "Mentor day (2)" in said[0], said
         # New recipe from @creator: their videos go to the run's folder; the run waits for the runner (off here)
         if shutil.which("ffmpeg"):
             u = upload("", "reel.mp4", io.BytesIO(raw), len(raw), handle="@shan.sebastian")

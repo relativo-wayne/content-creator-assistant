@@ -26,7 +26,9 @@ never ask it again:
 - `project`, `recipe`, `notes` (the user's own words: they lead every choice), `script` (true: `script.md` is in
   the edit folder), `catalog` (set: the user's clip catalog is `catalog.csv` in the edit folder, one row per clip with
   where, what, best moments and notes; the scout prompts already carry each clip's row, so Read it yourself only
-  for the story: the places and their order, the people, the moments the user flagged as hooks or transitions).
+  for the story: the places and their order, the people, the moments the user flagged as hooks or transitions). When the project was made by "Pick from my video library", the project's media is only the clips Sonnet
+  picked from the user's library for this video, and each catalog row ends with `Why picked` (what it shows, which part
+  of the video it serves): read those reasons for the story's order and the hook, as the user's own notes.
 - `choices.media`: `"take"` (one talking take: steps 2-6) or `"all"` (no take: "Every video in the project" in
   place of step 2). `choices.aspect`: `"9:16"` or `"16:9"`.
 - `choices.voiceover`: `"recorded"` (do "Voiceover first"), `"after"` (the user records after the edit: keep 4-8 s

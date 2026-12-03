@@ -58,6 +58,12 @@ Press **Edit in CapCut**. Your original project is never changed: Claude writes 
 
 **New from clips** is for a vlog day with no single take. Name the project, then drop in your videos and photos (or point at a folder). Pick a recipe. The app makes the CapCut project for you and edits it, so you don't even have to open CapCut first.
 
+### From your video library, without copying anything
+
+If you keep a spreadsheet of your clips (saved as CSV, one row per clip with its folder, file name and a description), set it once as your **Video library** in Settings. Then in **New from clips**, choose **Pick from my video library** instead of dropping files, and say in the notes what the video is about and who should be in it (paste the script there too).
+
+Claude reads only the list, never the videos. It first picks the events that fit, then the clips, about three times as many as the video needs, each with a reason ("mentor drawing a diagram on a napkin: the lesson moment"). The project uses those files where they already are, so nothing is copied. It takes about a minute, and the job's chat says what was picked and from which events.
+
 ---
 
 ## 3. While Claude edits

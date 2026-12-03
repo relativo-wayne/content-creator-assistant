@@ -199,8 +199,8 @@ def project_list():
         stages = {s: "todo" for s in STAGES}
         if g["copies"]:
             stages["edit"] = "done"
-        stages = settled(stages | (st.get("stages") or {}))
         j = lj.get(name)
+        stages = settled(vo_stage(stages | (st.get("stages") or {}), j))
         rows.append({
             "name": name,
             "changed": changed,
@@ -433,9 +433,9 @@ def job_view(job_id):
     j = {**j, "needs_kind": (j.get("needs_kind") or jobs.needs_kind(j.get("needs"))) if j["state"] == "waiting" else None}
     return {"job": j, "feed": feed, "script": smap, "running": runner.alive(j),
             "ai_edit": g["copies"][0].name if g.get("copies") else None,
-            "stages": settled({**{s: "todo" for s in STAGES}, **(state(j["project"]).get("stages") or {})}),
+            "stages": settled(vo_stage({**{s: "todo" for s in STAGES}, **(state(j["project"]).get("stages") or {})}, j)),
             "learn": learn_view(j), "motion": motion_view(j, g["copies"][0] if g.get("copies") else None),
-            "voiceover": voiceover_view(j), "post": post_view(j),
+            "voiceover": voiceover_view(j, g["copies"][0] if g.get("copies") else None), "post": post_view(j),
             "queue": chatfeed.queue(j["edit"]), "undo_pending": undo.pending(j["edit"]),
             "stopping": (chatfeed.working(j["edit"]) or "") if runner.stop_asked(j, chatfeed.working(j["edit"])) else ""}
 
@@ -481,12 +481,41 @@ def undo_now(job_id):
     return job_view(job_id)
 
 
-def voiceover_view(j):
-    """The voiceover script (markdown, shown on the page) and the side run writing it."""
+def vo_after(j):
+    """A voiceover to record after the edit: asked for up front, or a script written since (the plan changed in the
+    chat, as when a "recorded" voiceover turned out not to be in the project)."""
+    return (j.get("choices") or {}).get("voiceover") == "after" or (Path(j["edit"]) / "vo" / "script.md").exists()
+
+
+def vo_stage(stages, j):
+    """The voiceover stage as it is: a job set to "recorded" or "none" was marked skipped when its edit finished, but
+    a script written since means there is a voiceover to record and insert after all. Before settled()."""
+    if not j or stages.get("voiceover") != "skipped" or not (Path(j["edit"]) / "vo" / "script.md").exists():
+        return stages
+    return {**stages, "voiceover": "done" if (Path(j["edit"]) / "capcut.before-vo.json").exists() else "todo"}
+
+
+def vo_takes(copy):
+    """Recorded takes waiting in the AI edit's media: the audio files not on its timeline yet, which is what Insert
+    voiceover places. 0 when the copy can't be read."""
+    if not copy:
+        return 0
+    norm = lambda p: os.path.normcase(os.path.normpath(p or ""))
+    try:
+        mats = capcut.load(copy / "draft_content.json").get("materials") or {}
+        used = {norm(m.get("path")) for k in ("audios", "videos") for m in mats.get(k, [])}
+        return sum(1 for v in capcut.media_entries(copy) if v.get("metetype") not in ("video", "photo") and norm(v["file_Path"]) not in used)
+    except (OSError, ValueError, AttributeError):
+        return 0
+
+
+def voiceover_view(j, copy=None):
+    """The voiceover script (markdown, shown on the page), the side run writing it, and the takes waiting to go in."""
     f = Path(j["edit"]) / "vo" / "script.md"
-    vo = (j.get("choices") or {}).get("voiceover")
+    vo = "after" if vo_after(j) else (j.get("choices") or {}).get("voiceover")
     return {"order": vo, "script": f.read_text(encoding="utf-8") if f.exists() else "",
-            "task": tasks.state(j, "voiceover"), "inserted": (Path(j["edit"]) / "capcut.before-vo.json").exists()}
+            "task": tasks.state(j, "voiceover"), "inserted": (Path(j["edit"]) / "capcut.before-vo.json").exists(),
+            "takes": vo_takes(copy) if f.exists() else 0}
 
 
 CARD_KEYS = {"hooks": ("hooks", "pick"), "youtube": ("youtube",), "tiktok": ("tiktok",), "facebook": ("facebook",)}
@@ -1260,6 +1289,16 @@ def demo():
             raise AssertionError("insert with no script")
         except ValueError:
             pass
+        # a script written since (the plan changed in the chat): the stage is to do again and the page shows Insert
+        vf = Path(jt["edit"]) / "vo" / "script.md"
+        vf.parent.mkdir(parents=True, exist_ok=True)
+        vf.write_text("# Voiceover script\n", encoding="utf-8")
+        jv = job_view(jt["id"])
+        assert jv["stages"]["voiceover"] == "todo" and jv["voiceover"]["order"] == "after", (jv["stages"], jv["voiceover"]["order"])
+        assert jv["voiceover"]["takes"] == 0, "no recorded audio in the copy's media yet"
+        assert next(p for p in project_list() if p["name"] == "Talk")["stages"]["voiceover"] == "todo", "Home agrees"
+        vf.unlink()
+        assert job_view(jt["id"])["stages"]["voiceover"] == "skipped"
         posted(jt["id"])   # posted with no captions written here
         assert state("Talk")["stages"]["post"] == "done"
         posted(jt["id"], undo=True)

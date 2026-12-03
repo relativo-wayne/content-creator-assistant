@@ -73,13 +73,15 @@
            transition: border-color .12s, box-shadow .12s, transform .12s; }
   .dnext:hover, .dnext:focus-visible { border-color: var(--ink); box-shadow: 0 4px 14px rgba(0,0,0,.08); transform: translateY(-1px); }
   .dnext:focus-visible, .card.proj:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }   /* the app's focus ring, not only a border */
-  .dnext img, .dnext .none { flex: none; width: 64px; height: 80px; border-radius: var(--radius); object-fit: cover; object-position: top; background: var(--todo); }   /* top: the burned-in hook stays in view */
+  .dnext img, .dnext .none { flex: none; width: 80px; height: 100px; border-radius: var(--radius); object-fit: cover; object-position: top; background: var(--todo); }   /* top: the burned-in hook stays in view */
   .dnext .t { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 2px; }
   .dnext .w { font-size: var(--fs-title); font-weight: 700; }
   .dnext .w b { color: var(--amber-ink); font-weight: 600; font-size: var(--fs-sm); }
   .dnext .p { color: var(--ink-2); font-size: var(--fs-body); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .dnext .when { color: var(--muted); font-size: var(--fs-xs); }
   .dnext .go { flex: none; }
+  .keys { margin: -4px 0 10px; color: var(--muted); font-size: var(--fs-xs); }
+  .keys kbd { font: inherit; font-weight: 600; color: var(--ink-2); padding: 0 4px; border: 1px solid var(--edge); border-radius: 4px; background: var(--panel); }
   .dn-more { margin-top: 8px; color: var(--muted); font-size: var(--fs-sm); }
   .linkish { font: inherit; color: #2459c9;   /* accent, darkened to pass 4.5:1 on the bench grey */ background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
   @media (prefers-reduced-motion: reduce) { .dnext:hover, .dnext:focus-visible { transform: none; } }
@@ -143,6 +145,7 @@
   .action:hover .ico { box-shadow: 0 2px 8px rgba(47,111,237,.35); }
   .action .title { font-weight: 600; font-size: 15px; }
   .action .sub { color: var(--muted); font-size: var(--fs-xs); margin-top: 2px; }
+  .actions.quiet .action .sub { display: none; }   /* beside Do this next the titles say enough */
   /* beside Do this next or Needs you, starting a new edit is the less likely act: white, the blue only on the icon */
   .actions.quiet .action { background: var(--panel); border: 1px solid var(--edge); }
   .actions.quiet .action:hover, .actions.quiet .action:focus-visible { background: var(--panel); border-color: var(--accent); box-shadow: 0 4px 14px rgba(0,0,0,.08); }
@@ -399,6 +402,8 @@
   .pchip.next .pbox { border-color: var(--accent); }
   .pchip .nx { margin-left: 2px; padding: 1px 6px; border-radius: 999px; background: #e3edff; color: #2459c9; font-size: var(--fs-label); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
   .pchip .pc-warn { color: var(--amber-ink); font-weight: 600; }
+  .pc-hd .pc-warn { font: inherit; font-size: var(--fs-xs); font-weight: 600; color: var(--amber-ink); background: var(--amber-tint); border: 0; border-radius: 999px; padding: 2px 8px; cursor: pointer; }
+  .pc-hd .pc-warn:hover { background: var(--amber-hover); }
   /* Claude's part is finished: plain status text, not a toggle or a pill (a message in the chat box reopens it) */
   .jdone { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-xs); padding: 4px 2px; color: var(--muted); }
   .jdone b { color: var(--good-ink); }
@@ -514,11 +519,14 @@
   .rec-at { font-size: var(--fs-xs); color: var(--muted); font-variant-numeric: tabular-nums; }
   .rec-at:empty { display: none; }
   .rec-say { font-size: var(--fs-body); line-height: 1.45; max-width: 70ch; }
-  .rec-l li.hook { counter-increment: none; border-color: var(--edge); background: var(--head); }
+  .rec-l li.hook { counter-increment: none; border-color: var(--edge); border-left: 3px solid var(--ink-2); background: var(--head); }
+  .rec-chk { grid-column: 2; margin-top: 4px; padding: 4px 8px; border-radius: 6px; background: var(--amber-tint); color: var(--amber-ink); font-size: var(--fs-xs); max-width: 70ch; }
+  .rec-chk b { font-weight: 600; }
+  .rec-later > summary { font-size: var(--fs-xs); color: var(--muted); cursor: pointer; margin-bottom: 8px; }
   .rec-l li.hook::before { content: "H"; }
   .rec-l li.hook.slot { counter-increment: rec; }   /* the script's own hook line: still line 1, its words are the hook you pick */
   .rec-l li.hook.slot::before { content: counter(rec); }
-  .hk-nav { width: 24px; height: 22px; margin-left: 4px; padding: 0; border: 1px solid var(--edge); border-radius: 6px; background: #fff; color: var(--ink-2); font-size: var(--fs-sm); line-height: 1; cursor: pointer; vertical-align: middle; }
+  .hk-nav { width: 28px; height: 26px; margin-left: 4px; padding: 0; border: 1px solid var(--edge); border-radius: 6px; background: #fff; color: var(--ink-2); font-size: var(--fs-sm); line-height: 1; cursor: pointer; vertical-align: middle; }
   .hk-nav:hover { border-color: var(--accent); color: var(--accent); }
   .vo-hd { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
   .vo-hd h3 { margin: 0; }
@@ -617,15 +625,15 @@ function stageLine(p) {
   if (p.needs_you) return "Needs you: " + p.needs_you.toLowerCase();
   return stepLine(p.stages);
 }
-/* Where a video is, from its stages alone: "Retouch in progress", "Next: voiceover", "Posted". Every status in the app
-   says this until the video is posted: a finished job is not a finished video. */
+/* Where a video is, from its stages alone, named as the filter chips name it: "To retouch", "To voiceover", "To post",
+   "Posted". It is your step, never "in progress" (that reads as Claude working). Every status in the app says this
+   until the video is posted: a finished job is not a finished video. */
 function stepLine(stages) {
   const order = Object.keys(STAGE_NAMES).filter(s => s !== "learn");   // Learn is optional: never "next" or required
   const doing = order.find(s => stages[s] === "doing");
-  if (doing) return STAGE_NAMES[doing] + " in progress";
-  const next = order.find(s => stages[s] === "todo");
+  const next = doing || order.find(s => stages[s] === "todo");
   if (!next) return "Posted";
-  return next === "edit" ? "Not edited yet" : "Next: " + STAGE_NAMES[next].toLowerCase();
+  return next === "edit" ? (doing ? "Editing" : "Not edited yet") : "To " + STAGE_NAMES[next].toLowerCase();
 }
 
 /* The filters follow the progress bar: a project is at the first step it has not finished (Learn is optional and
@@ -659,10 +667,10 @@ function matches(p) {
 function learnMark(p) {
   const st = p.stages.learn;
   if (!p.edited || (st === "todo" && p.stages.retouch !== "done")) return "";   // no hand changes to learn from yet
+  if (p.set_aside || phase(p) === "posted") return "";   // finished or set aside: Learn is history, no tag
   if (p.learn_open) return `<span class="learned doing" title="Learn found changes that wait for you to place them, on the job page">${p.learn_open} to place</span>`;
   if (st === "done") return `<span class="learned yes" title="Your hand changes to this edit were learned into your style">Learned ✓</span>`;
   if (st === "doing") return `<span class="learned work" title="Learning from your hand changes">Learning…</span>`;
-  if (p.set_aside || phase(p) === "posted") return "";   // Learn is optional: no standing "not learned" on finished work
   return `<span class="learned" title="Optional: Learn from my changes on the job page teaches your style from your hand changes">Not learned</span>`;
 }
 
@@ -708,7 +716,7 @@ function card(p) {
       <div class="name" title="${esc(p.name)}">${esc(p.name)}</div>
       <div class="meta" title="Changed ${esc(fullDate(p.changed))}${recipe ? ` · ${esc(recipe.name)}` : ""}">${ago(p.changed)} · ${esc(recipeShort(recipe))}</div>
       <div class="pbar" style="grid-template-columns: repeat(${all.length}, 1fr)" title="${all.map(s => STAGE_NAMES[s] + ": " + (said[p.stages[s]] || p.stages[s])).join(" · ")}">${bar}</div>
-      <div class="meta2"><div class="stage ${live ? "open" : ""}">${p.facts_open && phase(p) === "post" ? `Post · <b>${plural(p.facts_open, "fact")} to check</b>` : esc(stageLine(p))}${p.checks_open ? ` · <b>${p.checks_open} to check</b>` : ""}</div></div>
+      <div class="meta2"><div class="stage ${live ? "open" : ""}">${p.facts_open && phase(p) === "post" ? `To post · <b>${plural(p.facts_open, "fact")} to check</b>` : esc(stageLine(p))}${p.checks_open ? ` · <b>${p.checks_open} to check</b>` : ""}</div></div>
       ${fix ? `<div class="fixline ${flags[0][2]}">${esc(fix)}</div>` : ""}
     </div>
   </div>`;
@@ -768,7 +776,7 @@ function projectsPage() {
         <span class="p" title="${esc(top.name)}">${esc(top.name)}</span>
         <span class="when" title="Changed ${esc(fullDate(top.changed))}${topRecipe ? ` · ${esc(topRecipe.name)}` : ""}">${esc(why)} · ${esc(stageLine(top))} · ${ago(top.changed)} · ${esc(recipeShort(topRecipe))}</span></span>
       <span class="btn primary go" aria-hidden="true">Open the job</span></a>
-    ${nPart > 1 ? `<div class="dn-more">${nPart - 1} more part-way · <button class="linkish" data-partway>show all ${nPart}</button></div>` : ""}` : "";
+    ${nPart > 1 ? `<div class="dn-more">Also part-way: ${PARTWAY.map(ph => [ph, ps.filter(p => p !== top && phase(p) === ph).length]).filter(([, n]) => n).map(([ph, n]) => `${n} ${PHASES.find(x => x[0] === ph)[1].toLowerCase()}`).join(", ")} · <button class="linkish" data-partway>show all ${nPart}</button></div>` : ""}` : "";
   const needsSec = needs || opt ? `<h2>Needs you</h2>${needs || `<div class="empty">Nothing is blocked on you.</div>`}${opt}` : "";
   return `<h1 class="sr-only">Home: your CapCut projects</h1><button class="btn small skip" data-skipgrid>Skip to the projects</button>${live}
     <div class="home-top ${needsSec || upnext ? "split" : ""}">${needsSec || upnext ? `<div class="ht-main">${needsSec}${upnext}</div>` : ""}
@@ -784,6 +792,7 @@ function projectsPage() {
         <input type="search" id="hq" placeholder="Search projects  ( / )" aria-label="Search projects by name" value="${esc(homeQ)}">
         <select id="hsort" aria-label="Sort projects">${[["changed", "Last changed"], ["name", "Name"], ["stage", "Stage"]].map(([k, v]) => `<option value="${k}" ${homeSort === k ? "selected" : ""}>${v}</option>`).join("")}</select>
       </span></div>
+    <p class="keys" aria-hidden="true">On a card: <kbd>Enter</kbd> opens the job · <kbd>Space</kbd> the project · <kbd>S</kbd> sets it aside · arrows move</p>
     ${filter !== "aside" && deadNames.length > 1 ? `<div class="bulk"><span>${deadNames.length} projects can't be edited: every file they use was moved or deleted.</span>
       <button class="btn small" data-asideall>Set all ${deadNames.length} aside</button></div>` : ""}
     ${filter === "all" && shown.some(p => phase(p) === "posted") && shown.some(p => phase(p) !== "posted")
@@ -1596,7 +1605,7 @@ function taskLine(t, what) {
 }
 let voChecksOpen = false;   // "Check before recording", folded to one line by default, kept as you left it across refreshes
 document.addEventListener("toggle", e => { if (e.target.classList && e.target.classList.contains("vo-checks")) voChecksOpen = e.target.open; }, true);
-const voHookAt = {};   // the hook you picked to record, per job (starts on the script's recommended one)
+const voHookAt = (() => { try { return JSON.parse(localStorage.getItem("vo-hook") || "{}"); } catch (e) { return {}; } })();   // the hook you picked to record, per job, kept across reloads (starts on the recommended one)
 function voPanel(V) {
   if (!V || (!V.script && !V.task)) return "";
   // the script's own first heading repeats this panel's name: dropped
@@ -1612,20 +1621,36 @@ function voPanel(V) {
   // With no such line the hook is its own row, first
   const slot = hk ? rec.findIndex(x => hooks.some(h => h.say === x.say)) : -1;
   const lines = !hk ? rec : slot >= 0 ? rec.map((x, k) => k === slot ? { ...x, say: hk.say, hook: true } : x) : [{ at: "", say: hk.say, hook: true }, ...rec];
-  const all = lines.map(x => x.say), checks = rec.length ? voChecks(script) : [];
-  const hookAt = hk ? `Hook ${hooks.indexOf(hk) + 1} of ${hooks.length}${hooks.indexOf(hk) === rcm ? " · recommended" : ""}${hk.screen ? ` · on screen: ${esc(hk.screen)}` : ""}${hooks.length > 1 ? ` <button class="hk-nav" data-vohook="-1" aria-label="Previous hook">‹</button><button class="hk-nav" data-vohook="1" aria-label="Next hook">›</button>` : ""}` : "";
-  // the lines carry the timeline's times: a trim in the retouch moves them, so record after the retouch
+  const all = lines.map(x => x.say);
+  const hookNo = hk ? hooks.indexOf(hk) + 1 : 0;
+  const hookAt = hk ? `Spoken hook ${hookNo} of ${hooks.length}${hookNo - 1 === rcm ? " · recommended" : ""}${hk.screen ? ` · on screen: ${esc(hk.screen)}` : ""}${hooks.length > 1 ? ` <button class="hk-nav" data-vohook="-1" aria-label="Previous hook">‹</button><button class="hk-nav" data-vohook="1" aria-label="Next hook">›</button>` : ""}` : "";
+  // the script's checks cite its own line numbers: those become the list's numbers, and a check about one line sits
+  // on that line, where you read it at the mic. The rest stay under "Check before recording"; the times note is the
+  // retouch warning's job
+  const numOf = {}; let k = 0;
+  lines.forEach(x => { if (!(x.hook && slot < 0)) { k++; if (x.n) numOf[x.n] = k; } });
+  const onRow = {}, loose = [];
+  for (const c of rec.length ? voChecks(script) : []) {
+    if (/times follow the timeline/i.test(c)) continue;
+    const refs = [...c.matchAll(/\blines? (\d+)/gi)].map(m => +m[1]), hr = /\bhook #?(\d+)/i.exec(c);
+    const own = refs.length === 1 && numOf[refs[0]] ? "n" + refs[0] : !refs.length && hr && +hr[1] === hookNo ? "hook" : "";
+    const text = c.replace(/^\s*[-*]\s+/, "").replace(/\b(lines?) (\d+)/gi, (m, w, d) => numOf[+d] ? `${w} ${numOf[+d]}` : m);
+    if (own) (onRow[own] = onRow[own] || []).push(text.replace(/\s*\((?:lines? \d+|hook #?\d+)\)/i, "").replace(/\*\*/g, ""));
+    else loose.push("- " + text);
+  }
+  const chk = x => [...(x.n && onRow["n" + x.n] || []), ...(x.hook && onRow.hook || [])].map(c => `<span class="rec-chk"><b>Check:</b> ${esc(c)}</span>`).join("");
+  // the lines carry the timeline's times: a trim in the retouch moves them, so they wait folded until the retouch
   const pre = jobData && jobData.job.done_once && !["done", "skipped"].includes(jobData.stages.retouch);
-  const next = V.takes ? `${plural(V.takes, "take")} in the AI edit's media: Insert voiceover puts them on their lines`
-    : "Record these, add the takes to the AI edit's media in CapCut and save. Insert voiceover appears once they are in";
+  const list = `<ol class="rec-l" aria-label="Lines to record">${lines.map(x => x.hook
+        ? `<li class="hook${slot >= 0 ? " slot" : ""}"><span class="rec-at">${x.at ? `${esc(x.at)} · ` : ""}${hookAt}</span><span class="rec-say">${esc(x.say)}</span>${chk(x)}<button class="vcopy" data-vocopy="${esc(x.say)}" title="Copy the hook" aria-label="Copy the hook">${COPY_ICON}</button></li>`
+        : `<li><span class="rec-at">${esc(x.at)}</span><span class="rec-say">${esc(x.say)}</span>${chk(x)}<button class="vcopy" data-vocopy="${esc(x.say)}" title="Copy this line" aria-label="Copy this line">${COPY_ICON}</button></li>`).join("")}</ol>`;
+  const nLines = plural(all.length, "line") + " to record";
   return `<div class="vo"><div class="vo-hd"><h3>Voiceover script</h3>${V.previous ? `<button class="btn small copy" data-voprev ${V.task && V.task.state === "running" ? "disabled" : ""} title="Swap the script with the version the last rewrite replaced. Click again to swap back.">Previous version</button>` : ""}</div>${taskLine(V.task, "the voiceover script")}
-    ${rec.length && pre ? `<div class="rec-warn">The times are from before your retouch. A trim in CapCut moves them: retouch first, then <b>Write script again</b> so every line still fits its gap.</div>` : ""}
-    ${checks.length ? `<details class="vo-checks" ${voChecksOpen ? "open" : ""}><summary>Check before recording · ${checks.length}</summary>${md(checks.join("\n"))}</details>` : ""}
-    ${rec.length ? `<div class="rec"><div class="rec-h"><span>${esc(next)}.</span>${all.length > 1 ? `<button class="btn small vcopyall" data-vocopy="${esc(all.join("\n\n"))}" title="Your hook and every line to record, one paragraph each">${COPY_ICON}<span>Copy all ${all.length} lines</span></button>` : ""}</div>
-      <ol class="rec-l" aria-label="Lines to record">${lines.map(x => x.hook
-        ? `<li class="hook${slot >= 0 ? " slot" : ""}"><span class="rec-at">${x.at ? `${esc(x.at)} · ` : ""}${hookAt}</span><span class="rec-say">${esc(x.say)}</span><button class="vcopy" data-vocopy="${esc(x.say)}" title="Copy the hook" aria-label="Copy the hook">${COPY_ICON}</button></li>`
-        : `<li><span class="rec-at">${esc(x.at)}</span><span class="rec-say">${esc(x.say)}</span><button class="vcopy" data-vocopy="${esc(x.say)}" title="Copy this line" aria-label="Copy this line">${COPY_ICON}</button></li>`).join("")}</ol></div>` : ""}
-    ${V.script ? `<details ${V.inserted || rec.length ? "" : "open"}><summary>${V.inserted ? "Inserted on the timeline · show the script" : rec.length ? "Full script: every hook, what's on screen, the notes" : next}</summary><div class="script">${voCopy(md(script))}</div></details>` : ""}
+    ${rec.length && pre ? `<div class="rec-warn">The times are from before your retouch. A trim in CapCut moves them: retouch first, then Write script again so every line still fits its gap.</div>` : ""}
+    ${loose.length ? `<details class="vo-checks" ${voChecksOpen ? "open" : ""}><summary>Check before recording · ${loose.length}</summary>${md(loose.join("\n"))}</details>` : ""}
+    ${!rec.length ? "" : pre ? `<details class="rec rec-later"><summary>${nLines}, after your retouch</summary>${list}</details>`
+      : `<div class="rec"><div class="rec-h"><span>${nLines}</span>${all.length > 1 ? `<button class="btn small vcopyall" data-vocopy="${esc(all.join("\n\n"))}" title="Your hook and every line to record, one paragraph each">${COPY_ICON}<span>Copy all ${all.length}</span></button>` : ""}</div>${list}</div>`}
+    ${V.script ? `<details ${V.inserted || rec.length ? "" : "open"}><summary>${V.inserted ? "Inserted on the timeline · show the script" : rec.length ? "Full script: every hook, what's on screen, the notes" : "Show the script"}</summary><div class="script">${rec.length ? md(script) : voCopy(md(script))}</div></details>` : ""}
   </div>`;
 }
 function voHooks(script) {   // the hook options: what to say and what goes on screen, from the table under the hooks heading
@@ -1646,7 +1671,7 @@ function voChecks(script) {   // the "Check before recording" bullets, as markdo
 }
 document.addEventListener("click", async e => {
   const h = e.target.closest && e.target.closest("[data-vohook]");
-  if (h && jobData) { voHookAt[jobData.job.id] = (voHookAt[jobData.job.id] || 0) + +h.dataset.vohook; render(); return; }
+  if (h && jobData) { voHookAt[jobData.job.id] = (voHookAt[jobData.job.id] || 0) + +h.dataset.vohook; try { localStorage.setItem("vo-hook", JSON.stringify(voHookAt)); } catch (e) {} render(); return; }
   const p = e.target.closest && e.target.closest("[data-voprev]");
   if (!p || !jobData) return;
   const jid = jobData.job.id;
@@ -1674,9 +1699,10 @@ function recLines(script) {   // the lines to record, in order, from every Say t
     const col = sayCol(tb);
     if (col < 0 || /hook/i.test(tableHeading(tb))) return;
     const tc = [...tb.rows[0].cells].findIndex(c => /^time\b/i.test(c.textContent.trim()));
+    const nc = [...tb.rows[0].cells].findIndex(c => c.textContent.trim() === "#");   // the script's own line number
     [...tb.rows].slice(1).forEach(r => {
       const say = r.cells[col] ? r.cells[col].textContent.trim() : "";
-      if (!isDirection(say)) out.push({ say, at: tc >= 0 && r.cells[tc] ? r.cells[tc].textContent.trim() : "" });
+      if (!isDirection(say)) out.push({ say, at: tc >= 0 && r.cells[tc] ? r.cells[tc].textContent.trim() : "", n: nc >= 0 && r.cells[nc] ? +r.cells[nc].textContent.trim() || 0 : 0 });
     });
   });
   return out;
@@ -1733,10 +1759,15 @@ const CARD_TEXT = { hooks: c => (c.hooks || []).map(h => h.text).join(" | "), yo
                     tiktok: c => c.tiktok || "", facebook: c => c.facebook || "" };
 const CARD_NAME = { hooks: "On-screen hook", youtube: "YouTube", tiktok: "TikTok", facebook: "Facebook" };
 function factCards(f, c) {
-  const toks = [...new Set((String(f.claim || "").match(/\d[\d,.:]*\d|\d/g) || []).map(t => t.replace(/,/g, "")))].filter(t => t.length > 1);   // one digit alone matches too much
-  if (!toks.length) return [];
+  const claim = String(f.claim || "");
+  const toks = [...new Set((claim.match(/\d[\d,.:]*\d|\d/g) || []).map(t => t.replace(/,/g, "")))].filter(t => t.length > 1);   // one digit alone matches too much
+  // a claim said in other words still names its places: two of its names in one card is a match ("Shinjuku", "Takaosanguchi")
+  const names = [...new Set(claim.match(/[A-Z][a-z]{3,}/g) || [])].filter(w => !claim.startsWith(w));
+  if (!toks.length && names.length < 2) return [];
   return Object.keys(CARD_TEXT).filter(k => { const tx = CARD_TEXT[k](c).replace(/(\d),(\d)/g, "$1$2");
-    return tx && toks.some(t => numIn(t, tx)); });
+    if (!tx) return false;
+    const words = new Set(tx.match(/[A-Za-z]+/g) || []);
+    return toks.some(t => numIn(t, tx)) || names.filter(w => words.has(w)).length >= 2; });
 }
 function numIn(t, tx) {   // t appears in tx as a whole number: no digit or point right before it, no digit right after
   for (let at = tx.indexOf(t); at >= 0; at = tx.indexOf(t, at + 1)) {
@@ -1773,14 +1804,14 @@ function postPanel(P) {
     const row = ([f, i]) => `<div class="f-${esc(f.status)}${f.checked ? " f-mine" : ""}">${f.checked ? "✓" : mark[f.status] || "·"} ${esc(f.claim)}${f.note ? ` <span class="hint">: ${esc(f.note)}</span>` : ""}${f.checked ? ` <span class="hint">· you checked it</span>` : ""}</div>`;
     return `<div class="pc" id="r-facts" tabindex="-1"><div class="pc-hd"><b role="heading" aria-level="4">${open.length ? `Facts to check before you post · ${open.length}` : "Facts"}</b></div><div class="facts">
       ${open.map(([f, i]) => { const w = factCards(f, c).map(k => CARD_NAME[k]);
-        return `<div class="f-item"><button class="tc-row f-row${f.status === "wrong" ? " f-bad" : ""}" data-fact="${i}" title="Tick when you have checked it yourself"><span class="tc-box" aria-hidden="true"></span><span>${f.status === "wrong" ? `<span class="f-wrong">Looks wrong:</span> ` : ""}${esc(f.claim)}</span></button>${f.note ? `<div class="f-sub">${esc(f.note)}</div>` : ""}${w.length ? `<div class="f-sub">Appears in: ${esc(w.join(", "))}</div>` : ""}</div>`; }).join("")}
+        return `<div class="f-item"><button class="tc-row f-row${f.status === "wrong" ? " f-bad" : ""}" data-fact="${i}" role="checkbox" aria-checked="false" title="Tick when you have checked it yourself"><span class="tc-box" aria-hidden="true"></span><span>${f.status === "wrong" ? `<span class="f-wrong">Looks wrong:</span> ` : ""}${esc(f.claim)}</span></button>${f.note ? `<div class="f-sub">${esc(f.note)}</div>` : ""}${w.length ? `<div class="f-sub">Appears in: ${esc(w.join(", "))}</div>` : ""}</div>`; }).join("")}
       ${done.length ? (open.length ? `<button class="an-more pc-fold" data-pcfold="facts-ok" aria-expanded="${!shut}">${shut ? `${done.length} confirmed ›` : "Hide confirmed"}</button>${shut ? "" : done.map(row).join("")}` : done.map(row).join("")) : ""}
     </div></div>`;
   };
   if (factsFirst) html += factsCard();
   const openFacts = c.posted ? [] : (c.facts || []).filter(factOpen);
   const warn = k => { const n = openFacts.filter(f => factCards(f, c).includes(k)).length;
-    return n ? `<span class="pc-warn" title="Tick the fact under Facts to check once you have looked">${plural(n, "unchecked fact")}</span>` : ""; };
+    return n ? `<button class="pc-warn" data-jump="r-facts" title="Go to the facts to check: tick each once you have looked">${plural(n, "unchecked fact")} ›</button>` : ""; };
   const hooks = c.hooks || [];
   if (hooks.length) {
     hookIdx = (hookIdx % hooks.length + hooks.length) % hooks.length;
@@ -1896,13 +1927,14 @@ function jobPage(id) {
   // the head names what Results holds, in its order, and jumps to each: no promise of a panel that is not there
   const M = jobData.motion, P = jobData.post && jobData.post.cards || {};
   const jumpName = { learn: "Learn", edit: "Animations", voiceover: "Voiceover", post: "Post" };
+  const toCheck = ((P.facts || []).filter(factOpen)).length;   // facts still to check: said on Post's jump, where they lead
   const jumpCount = { learn: learnOpen ? `${learnOpen} to place` : "", edit: M && M.clips && M.clips.length
       ? (j.state === "done" ? `${M.clips.filter(c => c.in_edit).length} used` : `${M.clips.filter(c => c.state === "passed").length} of ${M.clips.length} ready`) : "",
-    voiceover: "", post: (n => n ? `${n} ${n === 1 ? "card" : "cards"}` : "")(["hooks", "youtube", "tiktok", "facebook"].filter(k => P[k] && (!Array.isArray(P[k]) || P[k].length)).length) };
+    voiceover: "", post: [(n => n ? `${n} ${n === 1 ? "card" : "cards"}` : "")(["hooks", "youtube", "tiktok", "facebook"].filter(k => P[k] && (!Array.isArray(P[k]) || P[k].length)).length),
+      toCheck && stages.post !== "done" && !P.posted ? `${toCheck} to check` : ""].filter(Boolean).join(" · ") };
   const resultsSub = panels.length > 1 ? `<nav class="r-jump" aria-label="Jump to">${panels.map(([s]) => `<button class="r-j" data-jump="r-${s}">${jumpName[s]}${jumpCount[s] !== "" ? `<span>${jumpCount[s]}</span>` : ""}</button>`).join("")}</nav>`
     : panels.length ? `${jumpName[panels[0][0]]}` : "What Claude made for this edit";
-  const toCheck = ((P.facts || []).filter(factOpen)).length;   // facts still to check get their own jump
-  const resultsNav = toCheck && panels.length > 1 && stages.post !== "done" && !P.posted ? resultsSub.replace("</nav>", `<button class="r-j" data-jump="r-facts">Facts<span>${toCheck} to check</span></button></nav>`) : resultsSub;
+  const resultsNav = resultsSub;
   const retouchDone = stages.retouch === "done";
   // two kinds of buttons: work Claude does for you, and marks you set to track where the video is
   const posted = stages.post === "done", jobDone = j.state === "done";
@@ -1954,7 +1986,7 @@ function jobPage(id) {
     <div class="nr-btns" role="group" aria-label="Ask Claude">
       ${primaryRerun || ""}${firsts.join("")}
       ${nrWhy([whyNext])}
-      ${rerunsFolded.length ? `<details class="nr-more" ${nrMoreOpen ? "open" : ""}><summary class="btn small" aria-label="Run again: ${rerunsFolded.length} more">Run again ▾</summary><div class="nr-menu">${rerunsFolded.join("")}</div></details>` : ""}
+      ${rerunsFolded.length === 1 ? rerunsFolded[0] : rerunsFolded.length ? `<details class="nr-more" ${nrMoreOpen ? "open" : ""}><summary class="btn small" aria-label="Run again: ${rerunsFolded.length} more">Run again ▾</summary><div class="nr-menu">${rerunsFolded.join("")}</div></details>` : ""}
       ${saveRecipeUI(j)}
     </div>
   </div>`;
@@ -1995,7 +2027,7 @@ function jobPage(id) {
     <div class="stack">
     <div class="col topcard">
       ${(s => cardHead("Progress", jobBar(stages, j.state === "working" || j.state === "queued") + s.line + checksBox(j) + (waitAction(j) ? `<div class="wa">${waitAction(j)}</div>` : "") + (jobDone ? "" : marks),
-        `<span class="hd-right">${jobDone ? marks : ""}${j.state === "done" && j.steps.length ? `<button class="steps-more" data-steps aria-expanded="${!folded}">${folded ? plural(j.steps.length, "step") : "Hide steps"}</button>` : ""}${s.pill}</span>`))(jobStatus(j, jobData.ai_edit, learnOpen, stages))}
+        `<span class="hd-right">${jobDone ? marks : ""}${j.state === "done" && j.steps.length ? `<button class="steps-more" data-steps aria-expanded="${!folded}">${folded ? `Claude's log · ${j.steps.length}` : "Hide Claude's log"}</button>` : ""}${s.pill}</span>`))(jobStatus(j, jobData.ai_edit, learnOpen, stages))}
       ${steps ? `<div class="bd" id="stepsbd">${steps}</div>` : ""}
     </div>
     ${(r => r ? `<div class="col results">${cardHead("Results", resultsNav)}<div class="bd" id="leftbd">${r}</div>${next}</div>` : `<div class="col nores">${next}</div>`)(results)}
@@ -2524,13 +2556,13 @@ function jobPill(x) {   // its state, from the projects list; Done only when not
   if (p.learn_open) return pill("wait", `${p.learn_open} to place`);
   if (p.checks_open) return pill("wait", `${p.checks_open} to check`);
   if (p.stages.learn === "doing") return pill("work", "Learning…");
-  const line = stageLine(p);   // the card's own line: "Next: voiceover", "Retouch in progress", "Posted"
+  const line = stageLine(p);   // the card's own line: "To voiceover", "To retouch", "Posted"
   return line === "Posted" ? pill("good", "Posted") : pill("", esc(line));   // green only once the video is up
 }
 let recentOpen = false;
 function drawHeader(page, curJob) {
   // on Home, Do this next is the way back (same rule): the header shows no second "carry on" pointing elsewhere
-  const list = recentJobs(), back = page === "job" || (page === "projects" && carryOn().top) ? null : list[0];
+  const list = recentJobs(), back = page === "job" || (page === "projects" && (!data || carryOn().top)) ? null : list[0];   // Home before its data: no pill that flashes away
   $("#hright").innerHTML = (back ? `<a class="backjob" href="#job/${encodeURIComponent(back.id)}" title="Back to the last job you opened">
       <span class="arr">↩</span><span class="nm">${esc(back.project)}</span>${jobPill(back)}</a>` : "")
     + (list.length ? `<details class="recent" ${recentOpen ? "open" : ""}><summary>Recent jobs ▾</summary><div class="recent-menu">

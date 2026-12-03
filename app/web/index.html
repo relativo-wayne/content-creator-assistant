@@ -245,10 +245,17 @@
   /* a done job: everything left to do is in Results, so Results takes the free width and the chat a fixed one */
   .job.done { grid-template-columns: minmax(480px, 1fr) 12px min(var(--job-mid, 360px), 440px) 12px min(var(--job-right, 260px), 320px); }
   .job.done.noscript { grid-template-columns: minmax(480px, 1fr) 12px min(var(--job-mid, 440px), 560px); }
+  /* your script folded to a slim rail after the edit */
+  .job.scriptfold { grid-template-columns: var(--job-left, clamp(340px, 26vw, 440px)) 12px minmax(280px, 1fr) 6px 36px; }
+  .job.done.scriptfold { grid-template-columns: minmax(480px, 1fr) 12px min(var(--job-mid, 440px), 560px) 6px 36px; }
   @media (max-width: 1200px) {   /* a small window: no column keeps a width that pushes the page sideways */
     .job.done { grid-template-columns: minmax(380px, 1fr) 12px min(var(--job-mid, 360px), 34%) 12px min(var(--job-right, 260px), 22%); }
     .job.done.noscript { grid-template-columns: minmax(380px, 1fr) 12px min(var(--job-mid, 360px), 42%); }
+    .job.done.scriptfold { grid-template-columns: minmax(380px, 1fr) 12px min(var(--job-mid, 360px), 42%) 6px 36px; }
   }
+  .script-rail { writing-mode: vertical-rl; border: 1px solid var(--edge); border-radius: var(--radius); background: #fff; box-shadow: var(--shadow); color: var(--ink-2);
+                 font: 600 var(--fs-sm) "Segoe UI", system-ui, sans-serif; padding: 12px 0; cursor: pointer; text-align: start; }
+  .script-rail:hover { color: var(--accent); border-color: var(--accent); }
   .hd-right .marks { margin-top: 0; flex-wrap: wrap; justify-content: flex-end; }
   .to-place { display: block; width: 100%; margin-top: 6px; padding: 6px 10px; border: 0; border-radius: 8px; background: var(--amber-tint); color: var(--amber-ink);
               font: inherit; font-size: var(--fs-sm); font-weight: 600; text-align: left; cursor: pointer; }
@@ -286,10 +293,10 @@
   .pill.work.live::before { animation: pulse 1.2s infinite; }   /* the one pulse on the job page: Progress, while Claude works */
   .col .bd { padding: 14px 16px; overflow-y: auto; flex: 1; min-height: 0; }
   /* sections inside a panel (Animations, What I learned, Voiceover script, Post): one look */
-  .rt, .anim, .learn, .vo, .post { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
-  .rt > h3, .anim > h3, .learn > h3, .vo > h3, .vo-hd > h3, .post > h3 { margin: 0 0 8px; font-size: var(--fs-label); font-weight: 700; text-transform: uppercase;
+  .rt, .anim, .picks, .learn, .vo, .post { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
+  .rt > h3, .anim > h3, .picks > h3, .learn > h3, .vo > h3, .vo-hd > h3, .post > h3 { margin: 0 0 8px; font-size: var(--fs-label); font-weight: 700; text-transform: uppercase;
     letter-spacing: .06em; color: var(--ink-2); display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; }
-  .anim > h3 .hint, .learn > h3 .hint, .vo > h3 .hint, .post > h3 .hint, .post > h3 .badge { text-transform: none; letter-spacing: 0; font-weight: 400; }
+  .anim > h3 .hint, .picks > h3 .hint, .learn > h3 .hint, .vo > h3 .hint, .post > h3 .hint, .post > h3 .badge { text-transform: none; letter-spacing: 0; font-weight: 400; }
   .steps { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 10px; }
   .steps li { display: flex; gap: 10px; align-items: flex-start; }
   .steps .ic { width: 18px; height: 18px; border-radius: 50%; flex: none; margin-top: 1px; display: flex; align-items: center; justify-content: center; font-size: 11px; }
@@ -357,6 +364,12 @@
   .msg .imgs + .mt { margin-top: 6px; }
   .msg .imgs img { max-width: 220px; max-height: 160px; border-radius: 6px; display: block; cursor: zoom-in; background: #fff; }
   .an-row { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; margin-top: 8px; }
+  .sw { display: inline-block; width: 10px; height: 10px; border-radius: 3px; border: 1px solid var(--edge); margin: 0 3px -1px 0; }
+  .keys-h { text-decoration: underline dotted; text-underline-offset: 2px; cursor: help; }
+  .pk-row { display: grid; grid-template-columns: 16px 1fr; gap: 6px; font-size: var(--fs-sm); padding: 3px 0; }
+  .pk-mark { color: var(--good-ink); font-weight: 700; }
+  .an-miss { font-size: var(--fs-label); font-weight: 600; color: var(--amber-ink); background: var(--amber-tint); border-radius: 999px; padding: 1px 8px; }
+  .tc-see { display: block; margin: -2px 0 6px 30px; font-size: var(--fs-xs); }
   /* a wide Results column fills its width: animation tiles two to a row, Post's cards in two columns (the facts, the
      heading and the buttons across both). Narrower than about 720px it is one column, as before */
   .anim { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); column-gap: 10px; align-items: start; }
@@ -570,6 +583,9 @@
   .rec { margin: 2px 0 12px; }
   .rec-h { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: var(--fs-xs); color: var(--muted); margin-bottom: 8px; }
   .rec-h .vcopyall { flex: none; }
+  .rec-stale { color: var(--amber-ink); font-weight: 600; }
+  .rec-mine { display: block; grid-column: 2; font-size: var(--fs-xs); color: var(--amber-ink); }
+  .hk-navs { white-space: nowrap; }
   .rec-l { list-style: none; margin: 0; padding: 0; counter-reset: rec; display: grid; gap: 6px; max-width: 80ch; }
   .rec-l li { position: relative; counter-increment: rec; display: grid; grid-template-columns: 26px 1fr; gap: 1px 8px; padding: 8px 46px 8px 10px;
               border: 1px solid var(--line); border-radius: var(--radius); background: #fff; }
@@ -1345,7 +1361,8 @@ function jobBar(stages, live) {
 }
 function jobLine(stages) {   // "To post · 3 of 4 done", for Progress's title row
   const req = Object.keys(STAGE_NAMES).filter(s => s !== "learn" && stages[s] !== "skipped");
-  return `<span class="pst"><b>${esc(stepLine(stages))}</b> · ${req.filter(s => stages[s] === "done").length} of ${req.length} done</span>`;
+  // Learn is optional, so it isn't counted: said so when its segment is green beside the count
+  return `<span class="pst"><b>${esc(stepLine(stages))}</b> · ${req.filter(s => stages[s] === "done").length} of ${req.length} done${stages.learn === "done" ? " · Learn too" : ""}</span>`;
 }
 
 /* At Retouch the next step is yours, in CapCut: Results leads with it, and Claude's "still to check" list moves here
@@ -1363,7 +1380,8 @@ function checksBox(j) {   // what Claude says is still off in the copy, until yo
   const open = (j.checks || []).filter(c => !c.done);
   if (!open.length) return "";
   return `<div class="to-check" role="group" aria-labelledby="tc-h"><div class="tc-h" id="tc-h">Still to check in CapCut · ${open.length}</div>${open.map(c =>
-    `<button class="tc-row" data-checked="${c.n}" role="checkbox" aria-checked="false" title="Tick once you have checked it"><span class="tc-box" aria-hidden="true"></span><span>${esc(c.text)}</span></button>`).join("")}</div>`;
+    `<button class="tc-row" data-checked="${c.n}" role="checkbox" aria-checked="false" title="Tick once you have checked it"><span class="tc-box" aria-hidden="true"></span><span>${esc(c.text)}</span></button>${
+      /\banimation/i.test(c.text) && ((jobData.motion || {}).clips || []).length ? `<button class="an-more tc-see" data-jump="r-edit">See the animations ›</button>` : ""}`).join("")}</div>`;
 }
 document.addEventListener("click", async e => {
   const b = e.target.closest && e.target.closest("[data-checked]");
@@ -1499,6 +1517,8 @@ document.addEventListener("click", e => {
     sec.focus({ preventScroll: true });
     return;
   }
+  const sc = e.target.closest && e.target.closest("[data-scriptcol]");
+  if (sc) { localStorage.setItem("script-col", sc.dataset.scriptcol); render(); return; }
   const tr = e.target.closest && (e.target.closest("[data-toolrun]") || e.target.closest("[data-anopen]"));
   if (tr) {
     const isRun = tr.dataset.toolrun != null, set = isRun ? toolOpen : anOpen, k = isRun ? tr.dataset.toolrun : tr.dataset.anopen;
@@ -1516,10 +1536,15 @@ document.addEventListener("keydown", e => {   // "n" on Home opens Do this next'
   const d = document.querySelector("#app .dnext");
   if (d) { e.preventDefault(); bumpKeys(); d.click(); }
 });
+// how often the job page's keys were used, kept in this browser: after 5 (or 5 days of use) the chat head stops
+// listing them every time and keeps them on a "Keys" hint
+const jobKeys = () => +(localStorage.getItem("job-keys") || 0);
+const bumpJobKeys = () => { try { localStorage.setItem("job-keys", String(jobKeys() + 1)); } catch (e) {} };
 document.addEventListener("keydown", async e => {   // on a job page: C copies the AI edit's name, J / Shift+J move between Results panels
   if (!["c", "C", "j", "J"].includes(e.key) || e.ctrlKey || e.metaKey || e.altKey || !jobData || !route().startsWith("job/")) return;
   const t = e.target;
   if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+  bumpJobKeys();
   if (e.key === "c" || e.key === "C") {
     if (!jobData.ai_edit) return;
     e.preventDefault();
@@ -1583,6 +1608,9 @@ function animPanel(M, jobDone) {
   const style = M.style_name || M.style;
   const used = c => c.state === "passed" || c.state === "kept" || (jobDone && c.in_edit);   // in the AI edit counts, however its checks went
   const done = M.clips.filter(c => used(c) || c.state === "failed").length;
+  // an animation in the edit that never passed its checks (kept as it was, or placed before they finished) says so on
+  // its own tile, so "missed a check" in Still to check has a place to land
+  const unchecked = c => jobDone && used(c) && c.state !== "passed";
   return `<div class="anim">
     <h3>Animations <span class="hint">${esc(style || "")} · ${esc(M.effort || "")} · ${jobDone ? [[M.clips.filter(used).length, "used"], [M.clips.filter(c => !used(c) && c.state === "failed").length, "pop-up instead"],
         [M.clips.length - done, "dropped"]].filter(([n]) => n).map(([n, w]) => `${n} ${w}`).join(" · ") : `${done} of ${M.clips.length} done`}</span></h3>
@@ -1593,17 +1621,29 @@ function animPanel(M, jobDone) {
       const label = stale ? "Dropped" : jobDone && used(c) ? "Used" : ANIM_STATE[c.state] || c.state;
       const sheet = c.sheet && (!jobDone || used(c) || open);   // only what reached CapCut shows its sheet unasked
       const badge = used(c) ? "ok" : live && !stale ? "doing" : "";
-      const status = [live && !stale && !used(c) && c.round ? `round ${c.round} of ${c.rounds}` : "", (!used(c) || c.state === "kept") && c.fails.length ? `${stale ? "the job ended before it passed" : c.state === "failed" || c.state === "kept" ? "missed" : "fixing"}: ${esc(c.fails.join(", "))}` : ""].filter(Boolean).join(" · ");
+      const status = [unchecked(c) && !c.fails.length ? "placed before its checks finished: look at it in CapCut" : "", live && !stale && !used(c) && c.round ? `round ${c.round} of ${c.rounds}` : "", (!used(c) || c.state === "kept") && c.fails.length ? `${stale ? "the job ended before it passed" : c.state === "failed" || c.state === "kept" ? "missed" : "fixing"}: ${esc(c.fails.join(", "))}` : ""].filter(Boolean).join(" · ");
       const more = [esc(c.chosen), c.minutes ? `${c.minutes} min` : "", c.tokens ? `${tok(c.tokens)} tokens` : ""].filter(Boolean).join(" · ");
       return `<div class="an-row">
       <div class="an-top"><span class="badge ${badge}">${label}</span>
-        ${clipName(c) ? `<span class="an-name">${esc(clipName(c))}</span>` : ""}<span class="an-line${clipName(c) ? " q" : ""}">“${esc(c.line.length > 70 ? c.line.slice(0, 70) + "…" : c.line)}”</span></div>
+        ${unchecked(c) ? `<span class="an-miss">Missed a check</span>` : ""}${clipName(c) ? `<span class="an-name">${esc(clipName(c))}</span>` : ""}<span class="an-line${clipName(c) ? " q" : ""}">“${esc(c.line.length > 70 ? c.line.slice(0, 70) + "…" : c.line)}”</span></div>
       <div class="hint">${status ? status + " · " : ""}<button class="an-more" data-anopen="${esc(key)}" aria-expanded="${open}">${open ? "Hide details" : "Details"}</button>${jobDone && !used(c) && !d0.running && (d0.stages || {}).post !== "done"
         ? ` · <button class="an-more" data-say="${esc(`Build the animation for the line “${c.line}” again, then put it on its line in the AI edit.`)}" title="Sends this to Claude in the chat">Ask Claude to build it again</button>` : ""}</div>
       ${open ? `<div class="hint">${more}</div>` : ""}
       ${sheet ? `<a class="an-shot" href="${c.sheet}?r=${c.round}" target="_blank" title="One frame, late in the animation. Click for all 12 frames"><img class="an-sheet" src="${c.sheet}?r=${c.round}" alt="The animation for: ${esc(c.line.slice(0, 60))}" onload="if(this.naturalWidth===1938&&this.naturalHeight===822)this.parentNode.classList.add('one')"></a>` : ""}
     </div>`; }).join("")}
   </div>`;
+}
+
+/* A library pick: the clips Claude shortlisted from your video library and why, by event folder, read from the job's
+   library-picks.json (no Claude). Folded; the ones the AI edit uses are marked */
+function pickedPanel(K) {
+  if (!K || !K.picks || !K.picks.length) return "";
+  const by = {};
+  K.picks.forEach(x => (by[x.event] = by[x.event] || []).push(x));
+  const nUsed = K.picks.filter(x => x.used).length;
+  return `<div class="picks"><h3>Picked clips <span class="hint">${plural(K.picks.length, "clip")} from your library${K.looked_at ? ` (looked at ${Number(K.looked_at).toLocaleString()})` : ""}${nUsed ? ` · ${nUsed} in the AI edit` : ""} · nothing copied</span></h3>
+    <details class="pk"><summary>Why each one was picked</summary>${Object.entries(by).map(([ev, xs]) => `<div class="lp-dest">${esc(ev)} (${xs.length})</div>${xs.map(x =>
+      `<div class="pk-row"><span class="pk-mark" aria-label="${x.used ? "In the AI edit" : "Not used"}">${x.used ? "✓" : "·"}</span><span>${esc(x.why || "")} <span class="hint" title="${esc(x.file)}">${esc(x.file.length > 48 ? x.file.slice(0, 47) + "…" : x.file)}</span></span></div>`).join("")}`).join("")}</details></div>`;
 }
 
 /* Learn: each change Claude found waits here; the user sends it to every video, to some recipes, or skips it */
@@ -1629,35 +1669,44 @@ const FILE_WORDS = { "MEMORY.md": "Claude's notes", "learn.json": "the Learn lis
   "capcut-style.json": "the style", "capcut.json": "the CapCut plan", "selects.json": "the picked moments",
   "taste.md": "your style rules", "SKILL.md": "a skill's instructions", "copy.txt": "the post captions", "beats.json": "the animation plan", "brief.md": "an animation brief", "visuals.json": "the visuals plan" };
 function toolText(t) {
-  if (/^(wait for (the )?user('s)? review|jobs\.py wait\b)/i.test(t || "")) return "Waiting for your review";
-  const m = /^(Reading|Writing|Editing) ([^\s]+\.\w+)$/.exec(t || "");   // a file name, not a sentence
+  if (/^(wait for (the )?user('s)? review|jobs\.py wait\b|set (the )?job to wait)/i.test(t || "")) return "Waiting for your review";
+  if (/^mark (the )?job (as )?done\b/i.test(t || "")) return "Finishing up";
+  const m =/^(Reading|Writing|Editing) ([^\s]+\.\w+)$/.exec(t || "");   // a file name, not a sentence
   if (!m) return t;
   const f = m[2], ext = (f.split(".").pop() || "").toLowerCase();
   if (/^(mp4|mov|m4v|mp3|wav|m4a|png|jpe?g|webp|gif)$/.test(ext)) return t;
   const what = FILE_WORDS[f] || (/transcript/i.test(f) ? "the transcript" : /\.taste\.md$/.test(f) ? "a recipe's rules" : ext === "md" ? "notes" : ext === "json" ? "the edit's data"
-    : ext === "py" ? "the editor's code" : ext === "html" ? "an animation" : ext === "output" ? "a command's output" : ext === "csv" ? "a list" : "a file");
+    : ext === "py" ? "a helper script" : ext === "html" ? "an animation" : ext === "output" ? "a command's output" : ext === "csv" ? "a list" : "a file");
   return `${m[1]} ${what}`;
 }
 function whenText(t) {   // "at 11:42" today, "on 2 Dec at 11:42" before
   const d = new Date(t * 1000), now = new Date(), hm = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
   return d.toDateString() === now.toDateString() ? `at ${hm}` : `on ${d.toLocaleDateString([], { day: "numeric", month: "short" })} at ${hm}`;
 }
+// where a change went, one key per set of places: the same recipes in any order are one group
+const lpDest = it => it.applied_to === "skipped" ? "skipped" : [...it.applied_to].sort((a, b) => (b === "all") - (a === "all") || String(a).localeCompare(b)).join(",");
+// a Learn row says colours in words where it can ("white", not "#ffffff"); any other colour keeps its code and a swatch
+const lpLabel = t => esc(t).replace(/#(?:ffffff|fff)(?![0-9a-f])/gi, "white").replace(/#(?:000000|000)(?![0-9a-f])/gi, "black")
+  .replace(/#([0-9a-f]{6})(?![0-9a-f])/gi, (m, h) => `<span class="sw" style="background:#${h}" aria-hidden="true"></span>${m}`);
 function lpGroups(done, rs) {   // placed changes under where they went: every video, each recipe, skipped
-  const dest = it => it.applied_to === "skipped" ? "skipped" : it.applied_to.join(",");
-  const keys = [...new Set(done.map(dest))].sort((a, b) => (a === "skipped") - (b === "skipped") || (b === "all") - (a === "all"));
+  const keys = [...new Set(done.map(lpDest))].sort((a, b) => (a === "skipped") - (b === "skipped") || (b === "all") - (a === "all"));
   return keys.map(k => {
-    const rows = done.filter(it => dest(it) === k);
+    const rows = done.filter(it => lpDest(it) === k);
     const name = k === "skipped" ? "Skipped" : k.split(",").map(t => t === "all" ? "Every video" : whereName(t, rs)).join(", ");
-    return `<div class="lp-dest">${esc(name)} (${rows.length})</div>${rows.map(it => `<div>${k === "skipped" ? `<span class="hint" aria-label="Skipped">–</span>` : "✓"} ${esc(it.label)}${
+    return `<div class="lp-dest">${esc(name)} (${rows.length})</div>${rows.map(it => `<div>${k === "skipped" ? `<span class="hint" aria-label="Skipped">–</span>` : "✓"} ${lpLabel(it.label)}${
       it.undo || it.applied_to === "skipped" ? ` · <button class="an-more" data-lpundo="${it.n}" aria-label="Undo: ${esc(it.label)}">Undo</button>` : ""}</div>`).join("")}`;
   }).join("");
 }
-function placedLine(done, rs) {   // "All changes placed: 6 for every video, 9 in Voiceover Vlog (Horizontal)"
+function placedLine(done, rs) {   // "14 changes placed: 2 for every video, 8 in Vertical voiceover, 4 in Talking head and Free-form"
+  // each change counted once, under the set of places it went, so the parts add up to the total
   const n = {};
-  done.forEach(it => (it.applied_to === "skipped" ? ["skipped"] : it.applied_to).forEach(t => { n[t] = (n[t] || 0) + 1; }));
-  const parts = Object.entries(n).filter(([t]) => t !== "skipped").map(([t, k]) => t === "all" ? `${k} for every video` : `${k} in ${whereName(t, rs)}`);
+  done.forEach(it => { const k = lpDest(it); n[k] = (n[k] || 0) + 1; });
+  const and = a => a.length > 1 ? a.slice(0, -1).join(", ") + " and " + a[a.length - 1] : a[0];
+  const parts = Object.entries(n).filter(([t]) => t !== "skipped").sort((a, b) => b[1] - a[1])
+    .map(([t, k]) => t.split(",").includes("all") ? `${k} for every video` : `${k} in ${and(t.split(",").map(x => whereName(x, rs)))}`);
   if (n.skipped) parts.push(`${n.skipped} skipped`);
-  return (n.skipped === done.length ? "All changes skipped: " : n.skipped ? "Every change answered: " : "All changes placed: ") + parts.join(", ") + ".";
+  const placed = done.length - (n.skipped || 0);
+  return (n.skipped === done.length ? `All ${plural(done.length, "change")} skipped` : n.skipped ? `Every change answered: ${placed} placed` : `${plural(placed, "change")} placed`) + (parts.length ? ": " + parts.join(", ") : "") + ".";
 }
 function learnPanel(L) {
   const chk = L && L.checked && L.checked.found === 0 ? `<div class="hint" style="margin-top:6px">Checked again ${whenText(L.checked.at)}: nothing new you changed by hand.</div>` : "";
@@ -1669,7 +1718,7 @@ function learnPanel(L) {
     const shown = lpMore.has(it.n) ? rs : rs.filter(r => pick.has(r.id) || (it.suggest || []).includes(r.id) || r.id === L.recipe);
     const hidden = rs.length - shown.length;
     return `<div class="lp-item" data-n="${it.n}">
-      <div class="lp-label">${esc(it.label)}</div>${it.kind === "tick" ? `<div class="hint">Changes which parts a new edit starts with, not your style. Every video: every recipe starts with it ${it.on ? "ticked" : "unticked"}.</div>` : ""}
+      <div class="lp-label">${lpLabel(it.label)}</div>${it.kind === "tick" ? `<div class="hint">Changes which parts a new edit starts with, not your style. Every video: every recipe starts with it ${it.on ? "ticked" : "unticked"}.</div>` : ""}
       <div class="lp-opts">
         <label class="lp-all"><input type="checkbox" data-lp="all" ${all ? "checked" : ""}> Every video</label>
         <span class="lp-or">or only:</span>
@@ -1752,7 +1801,18 @@ function voPanel(V) {
   const script = (V.script || "").replace(/^#\s+voiceover script\b[^\n]*\n+/i, "");
   // before the insert, the panel opens on what you record: the hook you pick, then only the lines to say, in order,
   // each with Copy; the script's checks sit above them; the full script folds under it
-  const rec = V.script && !V.inserted ? recLines(script) : [];
+  // a voiceover already in the edit (inserted, or a recording the edit was written around in the chat) leaves nothing
+  // to record: the script folds away
+  const rec = V.script && !V.inserted && !V.vo_in ? recLines(script) : [];
+  // your own script, if you gave one: a name or number in Claude's line that it never says is pointed out on the line
+  const mine = ((jobData && jobData.script) || []).map(x => x.text || "").join("\n");
+  const mineLow = mine.toLowerCase().replace(/(\d),(\d)/g, "$1$2");
+  const notMine = say => {
+    const t = say.replace(/(\d),(\d)/g, "$1$2");
+    // capitalised words that don't start a sentence (names, brands, places), and numbers
+    const names = [...t.matchAll(/(?<!^|[.!?:]\s+|["“'‘(]\s*)\b[A-Z][\w’'-]*[a-zA-Z](?:\s+[A-Z][\w’'-]*[a-zA-Z])*/g)].map(m => m[0]);
+    return [...new Set([...names, ...(t.match(/\d[\d.]*\d/g) || [])])].filter(w => !w.split(/\s+/).every(x => mineLow.includes(x.toLowerCase())));
+  };
   const hooks = rec.length ? voHooks(script) : [], jid = jobData && jobData.job.id;
   if (hooks.length && voHookAt[jid] == null) voHookAt[jid] = Math.min(hooks.length, +((/Recommended:?\**\s*:?\s*#(\d+)/i.exec(script) || [])[1] || 1)) - 1;
   const hk = hooks.length ? hooks[(voHookAt[jid] % hooks.length + hooks.length) % hooks.length] : null;
@@ -1763,7 +1823,7 @@ function voPanel(V) {
   const lines = !hk ? rec : slot >= 0 ? rec.map((x, k) => k === slot ? { ...x, say: hk.say, hook: true } : x) : [{ at: "", say: hk.say, hook: true }, ...rec];
   const all = lines.map(x => x.say);
   const hookNo = hk ? hooks.indexOf(hk) + 1 : 0;
-  const hookAt = hk ? `Spoken hook ${hookNo} of ${hooks.length}${hookNo - 1 === rcm ? " · recommended" : ""}${hk.screen ? ` · on screen: ${esc(hk.screen)}` : ""}${hooks.length > 1 ? ` <button class="hk-nav" data-vohook="-1" aria-label="Previous hook">‹</button><button class="hk-nav" data-vohook="1" aria-label="Next hook">›</button>` : ""}` : "";
+  const hookAt = hk ? `Spoken hook ${hookNo} of ${hooks.length}${hookNo - 1 === rcm ? " · recommended" : ""}${hk.screen ? ` · on screen: ${esc(hk.screen)}` : ""}${hooks.length > 1 ? ` <span class="hk-navs"><button class="hk-nav" data-vohook="-1" aria-label="Previous hook">‹</button><button class="hk-nav" data-vohook="1" aria-label="Next hook">›</button></span>` : ""}` : "";
   // the script's checks cite its own line numbers: those become the list's numbers, and a check about one line sits
   // on that line, where you read it at the mic. The rest stay under "Check before recording"; the times note is the
   // retouch warning's job
@@ -1772,13 +1832,25 @@ function voPanel(V) {
   const onRow = {}, loose = [];
   for (const c of rec.length ? voChecks(script) : []) {
     const refs = [...c.matchAll(/\blines? (\d+)/gi)].map(m => +m[1]), hr = /\bhook #?(\d+)/i.exec(c);
+    // a note about another hook than the one you picked is not yours to check: it shows when you flip to that hook
+    if (hr && hooks.length && +hr[1] !== hookNo && !/\bhooks\b/i.test(c)) continue;
     const own = refs.length === 1 && numOf[refs[0]] ? "n" + refs[0] : !refs.length && hr && +hr[1] === hookNo ? "hook" : "";
-    const raw = c.replace(/^\s*[-*]\s+/, "").trim(), done = (V.checked || []).includes(raw);   // the tick is kept by the note's own words
-    const text = raw.replace(/\b(lines?) (\d+)/gi, (m, w, d) => numOf[+d] ? `${w} ${numOf[+d]}` : m).replace(/\*\*/g, "");
-    // a note that asks nothing of you (already confirmed, not used in the script, kept as it is) is not a tick
-    const fyi = /^(confirmed|couldn't search|no [a-z ]*(needed|said))/i.test(raw) || /not used in the script|was kept clear|are kept as|doesn't repeat|times follow the timeline/i.test(raw);
-    if (own) (onRow[own] = onRow[own] || []).push({ raw, done, fyi, text: text.replace(/\s*\((?:lines? \d+|hook #?\d+)\)/i, ""), where: own === "hook" ? "the hook" : "line " + numOf[refs[0]] });
-    else loose.push({ raw, done, fyi, text, where: "Check before recording" });
+    const raw0 = c.replace(/^\s*[-*]\s+/, "").trim();
+    // a garbled on-camera note lists several caption fixes: one tick each, and they are fixed in CapCut, not at the mic.
+    // Each part is the note's own words, so its tick is kept the same way
+    const garbled = /^garbled on-camera/i.test(raw0);
+    const parts = garbled ? raw0.split(/;\s+|\.\s+(?=["“])/).map(t => t.trim()).filter(Boolean) : [raw0];
+    for (const raw of parts) {
+      const done = (V.checked || []).includes(raw);   // the tick is kept by the note's own words
+      const text = raw.replace(/\b(lines?) (\d+)/gi, (m, w, d) => numOf[+d] ? `${w} ${numOf[+d]}` : m).replace(/\*\*/g, "");
+      // a note that asks nothing of you (already confirmed, nothing to look up, a payoff it only points out, kept as
+      // it is, already muted) is not a tick
+      const fyi = /^(confirmed|couldn't search|no [a-z ]*(needed|said)|research note: no public facts)/i.test(raw)
+        || /not used in the script|was kept clear|are kept as|doesn't repeat|times follow the timeline|is paid off at|nothing to look up|\(muted[^)]*\)$/i.test(raw);
+      if (garbled) loose.push({ raw, done, fyi, capcut: true, text: parts.length > 1 && raw !== parts[0] ? "Garbled on-camera: " + text : text, where: "Fix in CapCut" });
+      else if (own) (onRow[own] = onRow[own] || []).push({ raw, done, fyi, text: text.replace(/\s*\((?:lines? \d+|hook #?\d+)\)/i, ""), where: own === "hook" ? "the hook" : "line " + numOf[refs[0]] });
+      else loose.push({ raw, done, fyi, text, where: "Check before recording" });
+    }
   }
   // every check is a tick: amber until you have looked, then quiet. A tick row is a checkbox to a screen reader
   const tick = (c, cls) => c.fyi ? `<span class="${cls.includes("rec-chk") ? "rec-note" : "vc-note"}">${esc(c.text)}</span>`
@@ -1803,24 +1875,31 @@ function voPanel(V) {
   const chk = x => [...(x.n && onRow["n" + x.n] || []), ...(x.hook && onRow.hook || [])].map(c => tick(c, "rec-chk")).join("")
     + (also.get(x) || []).map(c => tick({ ...c, text: `Same check as ${c.where}: ${short(c.text)}` }, "rec-chk")).join("");
   // the pill counts every tick left, the ones on lines too; notes fold under the ticks
-  const rowTicks = Object.values(onRow).flat().filter(c => !c.fyi), ticks = loose.filter(c => !c.fyi), notes = loose.filter(c => c.fyi);
+  const rowTicks = Object.values(onRow).flat().filter(c => !c.fyi), ticks = loose.filter(c => !c.fyi && !c.capcut), notes = loose.filter(c => c.fyi);
+  const capTicks = loose.filter(c => c.capcut && !c.fyi), capOpen = capTicks.filter(c => !c.done).length;
   const rowOpen = rowTicks.filter(c => !c.done).length, looseOpen = ticks.filter(c => !c.done).length, allOpen = rowOpen + looseOpen;
   const noWeb = notes.some(c => /couldn't search online|web access was blocked/i.test(c.raw)) ? " · not searched online" : "";
-  const checksHead = allOpen ? `Check before recording · ${allOpen} left${rowOpen ? ` (${rowOpen} on ${rowOpen === 1 ? "its line" : "their lines"})` : ""}${noWeb}`
-    : rowTicks.length + ticks.length ? `✓ Checked before recording · ${rowTicks.length + ticks.length}` : `Notes before recording · ${notes.length}`;
+  // one count per kind, so it matches what the chat said: ticks, caption fixes for CapCut, and notes
+  const extra = `${capOpen ? ` · ${capOpen} to fix in CapCut` : ""}${notes.length && (allOpen || capOpen) ? ` · ${plural(notes.length, "note")}` : ""}`;
+  const checksHead = allOpen ? `Check before recording · ${allOpen} left${rowOpen ? ` (${rowOpen} on ${rowOpen === 1 ? "its line" : "their lines"})` : ""}${extra}${noWeb}`
+    : capOpen ? `Before recording: nothing left${extra}${noWeb}`
+    : rowTicks.length + ticks.length + capTicks.length ? `✓ Checked before recording · ${rowTicks.length + ticks.length + capTicks.length}${notes.length ? ` · ${plural(notes.length, "note")}` : ""}` : `Notes before recording · ${notes.length}`;
   // the lines carry the timeline's times: a trim in the retouch moves them, so they wait folded until the retouch
   const pre = jobData && jobData.job.done_once && !["done", "skipped"].includes(jobData.stages.retouch);
+  // with your own script beside it, a name or number in Claude's line that your script never says is pointed out
+  // on the line (a plain word compare, no Claude): the one place it may have swapped your words
+  const chkMine = x => { const d = mine ? notMine(x.say) : []; return d.length ? `<span class="rec-mine">Not in your script: ${esc(d.join(", "))}</span>` : ""; };
   const list = `<ol class="rec-l" aria-label="Lines to record">${lines.map(x => x.hook
-        ? `<li class="hook${slot >= 0 ? " slot" : ""}"><span class="rec-at">${x.at ? `${esc(x.at)} · ` : ""}${hookAt}</span><span class="rec-say">${esc(x.say)}</span>${chk(x)}<button class="vcopy" data-vocopy="${esc(x.say)}" title="Copy the hook" aria-label="Copy the hook">${COPY_ICON}</button></li>`
-        : `<li><span class="rec-at">${esc(x.at)}</span><span class="rec-say">${esc(x.say)}</span>${chk(x)}<button class="vcopy" data-vocopy="${esc(x.say)}" title="Copy this line" aria-label="Copy this line">${COPY_ICON}</button></li>`).join("")}</ol>`;
+        ? `<li class="hook${slot >= 0 ? " slot" : ""}"><span class="rec-at">${x.at ? `${esc(x.at)} · ` : ""}${hookAt}</span><span class="rec-say">${esc(x.say)}</span>${chkMine(x)}${chk(x)}<button class="vcopy" data-vocopy="${esc(x.say)}" title="Copy the hook" aria-label="Copy the hook">${COPY_ICON}</button></li>`
+        : `<li><span class="rec-at">${esc(x.at)}</span><span class="rec-say">${esc(x.say)}</span>${chkMine(x)}${chk(x)}<button class="vcopy" data-vocopy="${esc(x.say)}" title="Copy this line" aria-label="Copy this line">${COPY_ICON}</button></li>`).join("")}</ol>`;
   const nLines = plural(all.length, "line") + " to record";
-  return `<div class="vo"><div class="vo-hd"><h3>Voiceover script</h3>${V.previous ? `<button class="btn small copy" data-voprev ${V.task && V.task.state === "running" ? "disabled" : ""} title="Swap the script with the version the last rewrite replaced. Click again to swap back.">Previous version</button>` : ""}</div>${taskLine(V.task, "the voiceover script")}
-    ${rec.length && pre ? `<details class="vo-later"><summary>Ready · ${nLines}${allOpen ? `, ${plural(allOpen, "check")}` : ""}${noWeb} · for after your retouch</summary>
+  return `<div class="vo"><div class="vo-hd"><h3>${mine ? "Claude's voiceover script" : "Voiceover script"}</h3>${V.previous ? `<button class="btn small copy" data-voprev ${V.task && V.task.state === "running" ? "disabled" : ""} title="Swap the script with the version the last rewrite replaced. Click again to swap back.">Previous version</button>` : ""}</div>${taskLine(V.task, "the voiceover script")}
+    ${rec.length && pre ? `<details class="vo-later"><summary>Ready · ${nLines}${allOpen ? `, ${plural(allOpen, "check")}` : ""}${capOpen ? `, ${capOpen} to fix in CapCut` : ""}${notes.length ? `, ${plural(notes.length, "note")}` : ""}${noWeb} · for after your retouch</summary>
       <p class="vo-later-note">The times are from before your retouch, and a trim in CapCut moves them. Write script again opens once you tick Retouched, so every line fits its gap.</p>` : ""}
-    ${loose.length || rowTicks.length ? `<details class="vo-checks${allOpen ? "" : " ok"}" ${(voChecksOpen ?? (allOpen > 0 && !pre)) ? "open" : ""}><summary>${checksHead}</summary>${ticks.length ? `<div class="vc-rows">${ticks.map(c => tick(c, "tc-row vc-row")).join("")}</div>` : ""}${notes.length ? `<div class="vc-notes"><div class="vc-nh">Notes, nothing to tick · ${notes.length}</div>${notes.map(c => tick(c, "")).join("")}</div>` : ""}</details>` : ""}
+    ${loose.length || rowTicks.length ? `<details class="vo-checks${allOpen ? "" : " ok"}" ${(voChecksOpen ?? (allOpen > 0 && !pre)) ? "open" : ""}><summary>${checksHead}</summary>${ticks.length ? `<div class="vc-rows">${ticks.map(c => tick(c, "tc-row vc-row")).join("")}</div>` : ""}${capTicks.length ? `<div class="vc-rows"><div class="vc-nh">Fix in CapCut's captions, not at the mic · ${capTicks.length}</div>${capTicks.map(c => tick(c, "tc-row vc-row")).join("")}</div>` : ""}${notes.length ? `<div class="vc-notes"><div class="vc-nh">Notes, nothing to tick · ${notes.length}</div>${notes.map(c => tick(c, "")).join("")}</div>` : ""}</details>` : ""}
     ${!rec.length ? "" : pre ? `<div class="rec">${list}</div>`
-      : `<div class="rec"><div class="rec-h"><span>${nLines}</span>${all.length > 1 ? `<button class="btn small vcopyall" data-vocopy="${esc(all.join("\n\n"))}" title="Your hook and every line to record, one paragraph each">${COPY_ICON}<span>Copy all ${all.length}</span></button>` : ""}</div>${list}</div>`}
-    ${V.script ? `<details ${V.inserted || rec.length ? "" : "open"}><summary>${V.inserted ? "Inserted on the timeline · show the script" : rec.length ? "Full script: every hook, what's on screen, the notes" : "Show the script"}</summary><div class="script">${rec.length ? md(script) : voCopy(md(script))}</div></details>` : ""}
+      : `<div class="rec"><div class="rec-h"><span>${nLines}${V.stale ? ` <span class="rec-stale" title="The edit was written again after this script, so the times may not match it. Write script again fits the lines to the edit as it is now.">· written before your last change to the edit</span>` : ""}</span>${all.length > 1 ? `<button class="btn small vcopyall" data-vocopy="${esc(all.join("\n\n"))}" title="Your hook and every line to record, one paragraph each">${COPY_ICON}<span>Copy all ${all.length}</span></button>` : ""}</div>${list}</div>`}
+    ${V.script ? `<details ${V.inserted || V.vo_in || rec.length ? "" : "open"}><summary>${V.vo_in === "recording" ? "Your recording is in the edit · this is Claude's script, not what you recorded" : V.inserted ? "Inserted on the timeline · show the script" : rec.length ? "Full script: every hook, what's on screen, the notes" : "Show the script"}</summary><div class="script">${rec.length ? md(script) : voCopy(md(script))}</div></details>` : ""}
     ${rec.length && pre ? `</details>` : ""}
   </div>`;
 }
@@ -1939,7 +2018,9 @@ function foldTxt(key, text) {   // two lines and "Show all" when the text is lon
   const t = String(text || ""), long = t.length > 160 || t.split("\n").length > 2, open = pcOpen.has(key);
   return `<div class="pc-txt ${long && !open ? "clamp" : ""}">${esc(t)}</div>${long ? `<button class="an-more pc-fold" data-pcfold="${key}" aria-expanded="${open}">${open ? "Show less" : "Show all"}</button>` : ""}`;
 }
-const factOpen = f => f.status !== "ok" && !f.checked;   // a fact the check could not confirm, until you tick it
+// a confirmed fact whose note still asks for a change ("say 'mga ₱185'", "slightly low") is one to check too
+const factFix = f => f.status === "ok" && /\bsay ['"‘“]|\bslightly (low|high|off)\b|\bshould be\b|\binstead of\b|\bconfirm the\b/i.test(f.note || "");
+const factOpen = f => (f.status !== "ok" || factFix(f)) && !f.checked;   // a fact the check could not confirm, until you tick it
 // which cards a fact appears in: its numbers ("350", "2019", "4.5") found in a card's text
 const CARD_TEXT = { hooks: c => (c.hooks || []).map(h => h.text).join(" | "), youtube: c => c.youtube ? [c.youtube.title, c.youtube.description, c.youtube.tags, ...(c.youtube.backups || [])].join(" | ") : "",
                     tiktok: c => c.tiktok || "", facebook: c => c.facebook || "" };
@@ -1990,7 +2071,7 @@ function postPanel(P) {
     const row = ([f, i]) => `<div class="f-${esc(f.status)}${f.checked ? " f-mine" : ""}">${f.checked ? "✓" : mark[f.status] || "·"} ${esc(f.claim)}${f.note ? ` <span class="hint">: ${esc(f.note)}</span>` : ""}${f.checked ? ` <span class="hint">· you checked it</span>` : ""}</div>`;
     return `<div class="pc" id="r-facts" tabindex="-1"><div class="pc-hd"><b role="heading" aria-level="4">${open.length ? `Facts to check before you post · ${open.length}` : "Facts"}</b></div><div class="facts">
       ${open.map(([f, i]) => { const w = factCards(f, c).map(k => CARD_NAME[k]);
-        return `<div class="f-item"><button class="tc-row f-row${f.status === "wrong" ? " f-bad" : ""}" data-fact="${i}" role="checkbox" aria-checked="false" title="Tick once you have checked it"><span class="tc-box" aria-hidden="true"></span><span>${f.status === "wrong" ? `<span class="f-wrong">Looks wrong:</span> ` : ""}${inVideo(f) ? `<span class="f-vid">In the video · ${inVideo(f)}</span> ` : ""}${esc(inVideo(f) ? String(f.claim).replace(/\s*\((?:\d+:\d{2}\s*card|card\s*\d+:\d{2}|\d+:\d{2})\)\s*$/i, "") : f.claim)}</span></button>${f.note ? `<div class="f-sub">${esc(f.note)}${inVideo(f) ? " A fix is in CapCut, not the captions." : ""}</div>` : ""}${w.length ? `<div class="f-sub">Appears in: ${esc(w.join(", "))}</div>` : ""}</div>`; }).join("")}
+        return `<div class="f-item"><button class="tc-row f-row${f.status === "wrong" ? " f-bad" : ""}" data-fact="${i}" role="checkbox" aria-checked="false" title="Tick once you have checked it"><span class="tc-box" aria-hidden="true"></span><span>${f.status === "wrong" ? `<span class="f-wrong">Looks wrong:</span> ` : factFix(f) ? `<span class="f-vid">Right, but change it:</span> ` : ""}${inVideo(f) ? `<span class="f-vid">In the video · ${inVideo(f)}</span> ` : ""}${esc(inVideo(f) ? String(f.claim).replace(/\s*\((?:\d+:\d{2}\s*card|card\s*\d+:\d{2}|\d+:\d{2})\)\s*$/i, "") : f.claim)}</span></button>${f.note ? `<div class="f-sub">${esc(f.note)}${inVideo(f) ? " A fix is in CapCut, not the captions." : ""}</div>` : ""}${w.length ? `<div class="f-sub">Appears in: ${esc(w.join(", "))}</div>` : ""}</div>`; }).join("")}
       ${done.length ? (open.length ? `<button class="an-more pc-fold" data-pcfold="facts-ok" aria-expanded="${!shut}">${shut ? `${done.length} confirmed ›` : "Hide confirmed"}</button>${shut ? "" : done.map(row).join("")}` : done.map(row).join("")) : ""}
     </div></div>`;
   };
@@ -2109,21 +2190,21 @@ function jobPage(id) {
   // Results opens on what waits on you, then the stage the job is at, then the rest in stage order
   const skip = s => ["done", "skipped"].includes(stages[s]);
   const STEPS = ["learn", "voiceover", "post"], current = STEPS.find(s => !skip(s));
-  const panelOf = { retouch: () => retouchPanel(j), edit: () => animPanel(jobData.motion, j.state === "done"), learn: () => learnPanel(jobData.learn),
+  const panelOf = { retouch: () => retouchPanel(j), edit: () => animPanel(jobData.motion, j.state === "done"), picks: () => pickedPanel(jobData.picked), learn: () => learnPanel(jobData.learn),
                     voiceover: () => voPanel(jobData.voiceover), post: () => postPanel(jobData.post) };
   const built = Object.fromEntries(Object.entries(panelOf).map(([s, f]) => [s, f()]));
   // the current stage leads; one with nothing to show yet (Learn before you retouch) hands the lead to the next that has
   const lead = current ? STEPS.slice(STEPS.indexOf(current)).find(s => built[s]) : null;
-  const order = [...new Set(["retouch", ...(learnOpen ? ["learn"] : []), ...(lead ? [lead] : []), "edit", ...STEPS])];
+  const order = [...new Set(["retouch", ...(learnOpen ? ["learn"] : []), ...(lead ? [lead] : []), "edit", ...STEPS, "picks"])];
   const panels = order.map(s => [s, built[s]]).filter(([, h]) => h);
   const results = panels.map(([s, h]) => h.replace(/^\s*<div /, `<div id="r-${s}" tabindex="-1" `)).join("");
   // the head names what Results holds, in its order, and jumps to each: no promise of a panel that is not there
   const M = jobData.motion, P = jobData.post && jobData.post.cards || {};
-  const jumpName = { retouch: "Retouch", learn: "Learn", edit: "Animations", voiceover: "Voiceover", post: "Post" };
+  const jumpName = { retouch: "Retouch", learn: "Learn", edit: "Animations", voiceover: "Voiceover", post: "Post", picks: "Picked clips" };
   const toCheck = ((P.facts || []).filter(factOpen)).length;   // facts still to check: said on Post's jump, where they lead
   const jumpCount = { retouch: (n => n ? `${n} to check` : "")((j.checks || []).filter(c => !c.done).length), learn: learnOpen ? `${learnOpen} to place` : "", edit: M && M.clips && M.clips.length
       ? (j.state === "done" ? `${M.clips.filter(c => c.in_edit).length} used` : `${M.clips.filter(c => c.state === "passed").length} of ${M.clips.length} ready`) : "",
-    voiceover: "", post: [(n => n ? `${n} ${n === 1 ? "card" : "cards"}` : "")(["hooks", "youtube", "tiktok", "facebook"].filter(k => P[k] && (!Array.isArray(P[k]) || P[k].length)).length),
+    voiceover: "", picks: jobData.picked ? String(jobData.picked.picks.length) : "", post: [(n => n ? `${n} ${n === 1 ? "card" : "cards"}` : "")(["hooks", "youtube", "tiktok", "facebook"].filter(k => P[k] && (!Array.isArray(P[k]) || P[k].length)).length),
       toCheck && stages.post !== "done" && !P.posted ? `${toCheck} to check` : ""].filter(Boolean).join(" · ") };
   const resultsSub = panels.length > 1 ? `<nav class="r-jump" aria-label="Jump to">${panels.map(([s]) => `<button class="r-j" data-jump="r-${s}" aria-label="${esc(jumpName[s] + (jumpCount[s] ? ", " + jumpCount[s] : ""))}">${jumpName[s]}${jumpCount[s] !== "" ? `<span>${jumpCount[s]}</span>` : ""}</button>`).join("")}</nav>`
     : panels.length ? `Results: ${jumpName[panels[0][0]]}` : "Results: what Claude made for this edit";
@@ -2217,13 +2298,18 @@ function jobPage(id) {
   // Claude's last word can be a call to act the page has since settled ("review the three proposals"): said so under it,
   // so the newest text in the chat never contradicts the page
   const learnAll = (jobData.learn.items || []).length;
-  const stale = feed.slice(-8).some(m => m.kind === "claude" && /proposal|pick where|waiting for (you|your review)/i.test(m.text || ""));
+  // …unless a newer note in the chat already says Learn is settled
+  const tail = feed.slice(-8), lastAsk = tail.map(m => m.kind === "claude" && /proposal|pick where|waiting for (you|your review)/i.test(m.text || "")).lastIndexOf(true);
+  const stale = lastAsk >= 0 && !tail.slice(lastAsk + 1).some(m => m.kind === "app" && /^Learn is settled/i.test(m.text || ""));
   const settledNote = !jobData.running && learnAll && !learnOpen && stale
     ? `<div class="msg app" role="note">Since then: all ${plural(learnAll, "Learn change")} placed.</div>` : "";
   const hasCut = script.some(x => x.status === "cut" || x.status === "partly"), hasTags = script.some(x => x.popup || x.broll || x.status === "not said");
   const legend = [hasCut ? "Struck through: cut." : "", hasTags ? "Tags: what goes on the line." : ""].filter(Boolean).join(" ") || "Your script, line by line.";
-  const scriptCol = script.length ? `<div class="col">${cardHead("Script", legend)}
-    <div class="bd" id="scriptbd" tabindex="0" role="region" aria-label="Script">${script.map(s => scriptMark(s.text) ? `<div class="sline mark"><div class="t">${esc(scriptMark(s.text))}</div></div>`
+  // your script is for reading while Claude cuts; after the edit it folds to a slim rail so Results gets the room.
+  // Your choice to open or fold it is kept
+  const sFold = script.length && (localStorage.getItem("script-col") || (j.done_once ? "fold" : "open")) === "fold";
+  const scriptCol = script.length && !sFold ? `<div class="col">${cardHead("Your script", legend, `<button class="linkish" data-scriptcol="fold" title="Fold your script to a slim bar, so Results and the chat get the room">Fold</button>`)}
+    <div class="bd" id="scriptbd" tabindex="0" role="region" aria-label="Your script">${script.map(s => scriptMark(s.text) ? `<div class="sline mark"><div class="t">${esc(scriptMark(s.text))}</div></div>`
       : `<div class="sline ${esc(s.status === "cut" ? "cut" : s.status === "partly" ? "partly" : "")}">
       <div class="t">${scriptInline(s.text)}</div>
       <div class="badges">${s.status === "cut" ? `<span class="badge cut">cut</span>` : s.status === "partly" ? `<span class="badge cut">partly cut</span>` : s.status === "not said" ? `<span class="badge">not in the take</span>` : ""}${s.popup ? `<span class="badge pop" title="${esc(s.popup)}">pop-up: ${esc(s.popup.slice(0, 28))}</span>` : ""}${s.broll ? `<span class="badge roll">b-roll</span>` : ""}</div>
@@ -2231,7 +2317,7 @@ function jobPage(id) {
   const jst = jobStatus(j, jobData.ai_edit, learnOpen, stages);
   return `<button class="btn small skip" data-skipchat>Skip to the chat box (/)</button><div class="crumbs"><span class="cr-path"><a href="#projects">Home</a> › ${esc(j.project)}</span>${jst.cap || ""}</div>
   <h1 class="sr-only">Job: ${esc(j.project)}</h1>
-  <div class="job ${script.length ? "" : "noscript"} ${jobDone ? "done" : ""}">
+  <div class="job ${script.length ? "" : "noscript"} ${sFold ? "scriptfold" : ""} ${jobDone ? "done" : ""}">
     <div class="stack">
     <div class="col topcard">
       ${(s => cardHead(`Progress ${jobLine(stages)}`, jobBar(stages, j.state === "working" || j.state === "queued") + s.line + (built.retouch ? "" : checksBox(j)) + (waitAction(j) ? `<div class="wa">${waitAction(j)}</div>` : "") + (jobDone ? "" : marks),
@@ -2244,13 +2330,16 @@ function jobPage(id) {
     <div class="stack">
     ${(q => q && (q.live || q.failed || jobData.running) ? `<div class="col topcard">${cardHead("Requests", q.quiet ? "" : "Your messages. Claude does them one at a time, in order.", q.live ? pill("work", `${q.live} to do`) : q.failed ? pill("bad", `${q.failed} failed`) : jobDone ? "" : pill("", "All done"))}<div class="qpane" id="queuebox">${q.html}</div></div>` : "")(queuePanel(jobData))}
     <div class="col">
-      ${cardHead("Chat with Claude", jobData.running ? "Claude is on it. A new message waits its turn in Requests above." : `Type a change or a question: Claude picks it up. Press / to jump here${built.learn ? ", L for Learn" : ""}, J between panels${jobData.ai_edit ? ", C to copy the AI edit's name" : ""}.`, "")}
+      ${(keys => cardHead("Chat with Claude", jobData.running ? "Claude is on it. A new message waits its turn in Requests above."
+        : jobKeys() >= 5 || homeVisits() >= 5 ? `Type a change or a question: Claude picks it up. <span class="keys-h" tabindex="0" title="${esc(keys)}" aria-label="Keys: ${esc(keys)}">Keys</span>`
+        : `Type a change or a question: Claude picks it up. ${esc(keys)}`, ""))(`Press / to jump here${built.learn ? ", L for Learn" : ""}, J between panels${jobData.ai_edit ? ", C to copy the AI edit's name" : ""}.`)}
       <div class="bd" id="feedbox" tabindex="0" role="log" aria-label="Chat history. Alt with up or down moves between folded actions."><div class="feed">${msgs}${settledNote}</div></div>
       ${errLine("chat") ? `<div style="padding:0 10px">${errLine("chat")}</div>` : ""}<div class="chatwrap" id="chatwrap">${chatImages.length ? `<div class="pend">${chatImages.map((u, k) => `<div class="pi"><img src="${u}" alt="Image to send"><button data-unpend="${k}" title="Remove">×</button></div>`).join("")}</div>` : ""}
         <div class="chatbox"><button class="btn attach" id="attach" title="Add photos or screenshots (you can also paste or drop them)" aria-label="Attach images"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg></button><input type="file" id="attachfile" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden><textarea id="chat" rows="1" aria-label="Message Claude" placeholder="Message Claude (Enter sends)" title="Enter sends, Shift+Enter for a new line; paste or drop images">${esc(chatDraft)}</textarea><button class="btn primary" id="send">Send</button></div></div>
     </div>
     </div>
-    ${scriptCol ? `<div class="gutter" data-gutter="right" role="separator" aria-orientation="vertical" aria-label="Resize the script panel" tabindex="0" title="Drag or use the arrow keys to resize · double-click or Home to reset"></div>${scriptCol}` : ""}
+    ${scriptCol ? `<div class="gutter" data-gutter="right" role="separator" aria-orientation="vertical" aria-label="Resize the script panel" tabindex="0" title="Drag or use the arrow keys to resize · double-click or Home to reset"></div>${scriptCol}`
+      : sFold ? `<span></span><button class="script-rail" data-scriptcol="open" title="Open your script beside the chat">Your script</button>` : ""}
   </div>`;
 }
 

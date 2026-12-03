@@ -516,7 +516,8 @@ def voiceover_view(j, copy=None):
     p = f.with_name("script.prev.md")
     vo = "after" if vo_after(j) else (j.get("choices") or {}).get("voiceover")
     text = f.read_text(encoding="utf-8") if f.exists() else ""
-    return {"order": vo, "script": text,
+    ticks = post.load(f.with_name("checked.json"), []) or []
+    return {"order": vo, "script": text, "checked": [t for t in ticks if isinstance(t, str) and t in text],
             "task": tasks.state(j, "voiceover"), "inserted": (Path(j["edit"]) / "capcut.before-vo.json").exists(),
             "takes": vo_takes(copy) if f.exists() else 0,
             "previous": p.exists() and p.read_text(encoding="utf-8") != text}
@@ -636,6 +637,19 @@ def fact_checked(job_id, n, done=True):
     facts[n]["checked"] = bool(done)
     post.save(f, c)
     return post_view(j)
+
+
+def vo_checked(job_id, text, done=True):
+    """Tick a "Check before recording" note once you have looked; done=False unticks. A tick is kept by the note's
+    own words, so a rewritten script (new notes) starts with none ticked."""
+    j = jobs.get(job_id)
+    f = Path(j["edit"]) / "vo" / "script.md"
+    if not isinstance(text, str) or not text.strip() or not f.exists() or text not in f.read_text(encoding="utf-8"):
+        raise ValueError("No such check in the script")
+    c = f.with_name("checked.json")
+    ticks = [t for t in (post.load(c, []) or []) if isinstance(t, str) and t != text]
+    post.save(c, ticks + [text] if done else ticks)
+    return voiceover_view(j)
 
 
 def facts_start(job_id):
@@ -1156,6 +1170,9 @@ class Handler(BaseHTTPRequestHandler):
             m = re.match(r"^/api/job/([^/]+)/checked$", path)
             if m:
                 return self.js(jobs.checked(m.group(1), body.get("n"), body.get("done", True)))
+            m = re.match(r"^/api/job/([^/]+)/vocheck$", path)
+            if m:
+                return self.js(vo_checked(m.group(1), body.get("text"), body.get("done", True)))
             m = re.match(r"^/api/job/([^/]+)/fact$", path)
             if m:
                 return self.js(fact_checked(m.group(1), body.get("n"), body.get("done", True)))
@@ -1348,6 +1365,17 @@ def demo():
         assert v2["script"] == "# Older\n" and v2["previous"], v2["script"]
         assert voiceover_start(jt["id"], {"restore": True})["script"] == "# Voiceover script\n"
         vf.with_name("script.prev.md").unlink()
+        # a check before recording is ticked by its words, and unticked; a note not in the script is refused
+        vf.write_text("## Check before recording\n\n- The noodle soup (line 6) is lomi?\n", encoding="utf-8")
+        assert vo_checked(jt["id"], "The noodle soup (line 6) is lomi?")["checked"] == ["The noodle soup (line 6) is lomi?"]
+        assert vo_checked(jt["id"], "The noodle soup (line 6) is lomi?", False)["checked"] == []
+        for bad in ("Not a note", "", None, 3):
+            try:
+                vo_checked(jt["id"], bad)
+                raise AssertionError(f"check {bad!r} accepted")
+            except ValueError:
+                pass
+        vf.with_name("checked.json").unlink()
         vf.unlink()
         assert job_view(jt["id"])["stages"]["voiceover"] == "skipped"
         posted(jt["id"])   # posted with no captions written here

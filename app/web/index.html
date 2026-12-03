@@ -379,8 +379,10 @@
   .pchip:hover:not(:disabled) { border-color: var(--ink); }
   .pchip .pbox { width: 15px; height: 15px; border-radius: 50%; border: 1.5px solid #c4c4bd; display: inline-flex; align-items: center; justify-content: center; font-size: var(--fs-label); line-height: 1; }
   .pchip.on { background: #e3f4e8; border-color: #b9e2c5; color: var(--good-ink); }
-  .pchip.next { border-color: var(--accent); color: var(--accent); font-weight: 600; }
-  .pchip.next .pbox { border-color: var(--accent); }
+  /* the mark that is the next step (Retouched, while you retouch): drawn as the page's one primary */
+  .pchip.next { background: var(--ink); border-color: var(--ink); color: #fff; font-weight: 600; padding: 6px 14px 6px 8px; }
+  .pchip.next:hover:not(:disabled) { background: var(--ink-2); border-color: var(--ink-2); }
+  .pchip.next .pbox { border-color: #fff; }
   .pchip.on .pbox { background: var(--good); border-color: var(--good); color: #fff; }
   .pchip:disabled { cursor: default; }
   .pchip.fixed { cursor: default; }
@@ -1517,7 +1519,7 @@ function taskLine(t, what) {
 function voPanel(V) {
   if (!V || (!V.script && !V.task)) return "";
   return `<div class="vo"><h3>Voiceover script</h3>${taskLine(V.task, "the voiceover script")}
-    ${V.script ? `<details ${V.inserted ? "" : "open"}><summary>${V.inserted ? "Inserted on the timeline · show the script" : "Record these lines, add the takes to the AI edit's media in CapCut, then Insert voiceover"}</summary><div class="script">${voCopy(md(V.script))}</div></details>` : ""}
+    ${V.script ? `<details ${V.inserted ? "" : "open"}><summary>${V.inserted ? "Inserted on the timeline · show the script" : V.takes ? `${plural(V.takes, "take")} in the AI edit's media: Insert voiceover puts them on their lines` : "Record these lines, add the takes to the AI edit's media in CapCut, then Insert voiceover"}</summary><div class="script">${voCopy(md(V.script))}</div></details>` : ""}
   </div>`;
 }
 /* A Copy button on every line to record (the "Say" column, not the "(keep: ...)" rows where the footage talks),
@@ -1663,9 +1665,15 @@ function voButtons(j, d) {
   if (V.order !== "after") {
     return "";   // no voiceover to write or insert after this edit: no buttons taking room
   }
+  // Insert needs takes to place: it opens once recorded audio is in the AI edit's media (or to redo an insert)
+  const canInsert = V.script && (V.inserted || V.takes) && !d.running;
+  const why = !V.script ? "Write the voiceover script first" : !V.inserted && !V.takes ? "Add your recorded takes to the AI edit's media in CapCut and save: Insert voiceover opens once they are there"
+    : V.inserted ? "Put the takes on their lines again" : `Puts the ${plural(V.takes, "take")} in the AI edit's media on their script lines`;
   return `<button class="btn small" data-act="voiceover" ${j.done_once && !busy ? "" : "disabled"} title="Sonnet writes the lines for the quiet stretches, from the edit as you left it">${V.script ? "Write script again" : "Voiceover script"}</button>
-    <button class="btn small" data-act="insert" ${V.script && !d.running ? "" : "disabled"} title="${V.script ? "After you add the recorded takes to the AI edit's media in CapCut" : "Write the voiceover script first"}">${V.inserted ? "Insert again" : "Insert voiceover"}</button>`;
+    <button class="btn small" data-act="insert" ${canInsert ? "" : "disabled"} title="${esc(why)}">${V.inserted ? "Insert again" : "Insert voiceover"}</button>`;
 }
+
+const nrWhy = lines => lines.filter(Boolean).map(t => `<span class="hint nr-why">${esc(t)}</span>`).join("");
 
 function jobPage(id) {
   if (!jobData || jobData.job.id !== id) return `<p class="empty">Loading the job…</p>`;
@@ -1708,10 +1716,13 @@ function jobPage(id) {
     </div>`;
   // the one primary: the stage that is next, unless a Learn change waits (that decision is in Results). Learn only
   // once Retouched is ticked: before that there is nothing changed by hand to learn, and the Retouched mark is the step
-  const primary = learnOpen ? "" : current === "learn" && j.done_once ? (retouchDone ? "learn" : "") : current === "post" ? (Object.keys(jobData.post.cards || {}).length ? "" : "post") : current === "voiceover" ? (jobData.voiceover.script ? "insert" : "voiceover") : "";
+  const V = jobData.voiceover, insertReady = V.script && (V.inserted || V.takes);
+  const primary = learnOpen ? "" : current === "learn" && j.done_once ? (retouchDone ? "learn" : "") : current === "post" ? (Object.keys(jobData.post.cards || {}).length ? "" : "post") : current === "voiceover" ? (V.script ? (insertReady ? "insert" : "") : "voiceover") : "";
+  // while you retouch, Learn waits for the Retouched tick: there is nothing changed by hand to read before it
+  const retouching = j.done_once && !retouchDone && stages.retouch !== "skipped" && stages.learn !== "done";
   const nextRow = `<div class="nextrow">${errLine("act")}
     <div class="nr-btns" role="group" aria-label="Ask Claude">
-      <button class="btn small" data-act="learn" ${j.done_once && !jobData.running ? "" : "disabled"} title="Claude reads what you changed by hand in the AI edit; you pick where each change goes">${stages.learn === "done" ? "Learn again" : "Learn my changes"}</button>
+      <button class="btn small" data-act="learn" ${j.done_once && !retouching && !jobData.running ? "" : "disabled"} title="${retouching ? "Tick Retouched first, once you have fixed things by hand in CapCut" : "Claude reads what you changed by hand in the AI edit; you pick where each change goes"}">${stages.learn === "done" ? "Learn again" : "Learn my changes"}</button>
       <button class="btn small" data-act="post" ${j.done_once && !jobData.post.busy ? "" : "disabled"} title="Optional. Sonnet writes the hooks, YouTube title and description, TikTok and Facebook captions">${Object.keys(jobData.post.cards || {}).length ? "Captions & titles again" : "Captions & titles"}</button>
       ${voButtons(j, jobData)}
       ${saveRecipeUI(j)}
@@ -1726,7 +1737,9 @@ function jobPage(id) {
   const next = `<div class="nextrow">${errLine("act")}
     <div class="nr-btns" role="group" aria-label="Ask Claude">
       ${primaryRerun || ""}${firsts.join("")}
-      ${jobData.voiceover.order === "after" && !jobData.voiceover.script ? `<span class="hint nr-why">Insert voiceover opens once the script is written</span>` : ""}
+      ${nrWhy([retouching && "Next: fix things by hand in CapCut, then tick Retouched. Learn my changes opens after it",
+        V.order === "after" && !V.script && "Insert voiceover opens once the script is written",
+        V.script && !insertReady && "Insert voiceover opens once your recorded takes are in the AI edit's media in CapCut"])}
       ${rerunsFolded.length ? `<details class="nr-more" ${nrMoreOpen ? "open" : ""}><summary class="btn small" aria-label="Run again: ${rerunsFolded.length} more">Run again ▾</summary><div class="nr-menu">${rerunsFolded.join("")}</div></details>` : ""}
       ${saveRecipeUI(j)}
     </div>

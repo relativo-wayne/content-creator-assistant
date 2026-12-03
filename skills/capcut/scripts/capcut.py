@@ -309,6 +309,43 @@ def transcribe_mod():
     return transcribe
 
 
+def cut_mod():
+    sys.path.insert(0, str(HERE.parents[1] / "cut" / "scripts"))
+    import cut
+    return cut
+
+
+def whole_words(a, z, tw, end):
+    """A pick's edges moved off the middle of a word: a start inside one goes back to just before it, an end inside
+    one runs on past it (never into the next word, never past the clip). Each edge moves 0.6 s at most: a word timed
+    longer than that is mostly the transcriber stretching it over a pause. tw: the clip's words, in order."""
+    a0, z0 = a, z
+    for n, w in enumerate(tw):
+        if w["start"] < a0 < w["end"] - 0.02:
+            a = max(tw[n - 1]["end"] if n else 0.0, round(w["start"] - 0.05, 3), round(a0 - 0.6, 3))
+        if w["start"] + 0.02 < z0 < w["end"]:
+            nxt = tw[n + 1]["start"] - 0.02 if n + 1 < len(tw) else end
+            z = min(max(round(w["end"] + 0.12, 3), w["end"]), max(nxt, w["end"]), end, round(z0 + 0.6, 3))
+    return a, z
+
+
+def cut_restarts(a, z, said):
+    """A pick [a, z] with its restarts cut out: [(from, to)] source ranges, and what went [(phrase, at)] (at: seconds
+    into the pick). said: the clip's words inside the pick. Each join cuts mid-pause: half the pause before a first
+    try (0.25 s at most) and half the one before the try that stays (0.15 s at most), so no word loses its edge."""
+    out, cur, gone = [], a, []
+    for i, j, k in cut_mod().restarts(said):
+        prev = said[i - 1]["end"]
+        t0 = prev + min(0.25, max(0.0, said[i]["start"] - prev) / 2) if i else a
+        t1 = said[j]["start"] - min(0.15, max(0.0, said[j]["start"] - said[j - 1]["end"]) / 2)
+        if t0 > cur:
+            out.append((cur, t0))
+        cur = t1
+        gone.append((" ".join(w["text"] for w in said[i:i + k]), round(said[j]["start"] - a, 1)))
+    out.append((cur, z))
+    return [(x, y) for x, y in out if y - x >= 2 / FPS], gone
+
+
 def job_notes(ed):
     """The user's notes on the job that made this edit folder ("" when there is none)."""
     try:
@@ -725,12 +762,14 @@ def broll(edit_dir, sources):
 
 def assemble(edit_dir):
     """selects.json [{"file", "from", "to"}] in story order -> decisions.json [{"file", "start", "end"}] and words.json:
-    each clip's transcript (transcripts/<stem>.json, word timings) inside its range, moved onto the cut's clock."""
+    each clip's transcript (transcripts/<stem>.json, word timings) inside its range, moved onto the cut's clock.
+    A pick's edge inside a word moves to that word's edge (whole_words), and a restart inside a pick ("mag-isa lang
+    ako mag-isa lang ako") loses its first try (cut_restarts), unless the pick says "repeat_ok": true."""
     ed = Path(edit_dir)
     sel = load(ed / "selects.json")
     scouted = {x["m"]: x for x in load(ed / "scouts.json")} if (ed / "scouts.json").exists() else {}
     noise = noise_index(ed)
-    keeps, words, pos, rows, moved, lengths = [], [], 0.0, [], [], {}
+    keeps, words, pos, rows, moved, lengths, edged, caught = [], [], 0.0, [], [], {}, 0, []
     for s in sel:
         if "m" in s:
             base = scouted.get(int(str(s["m"]).lstrip("m")))
@@ -746,23 +785,36 @@ def assemble(edit_dir):
             end = lengths[s["file"]]
             a, z = max(0.0, round(a - (z - end), 2)), round(end, 2)
             moved.append(Path(s["file"]).stem)
-        keeps.append({"file": s["file"], "start": a, "end": z})
         tp = ed / "transcripts" / f"{Path(s['file']).stem}.json"
-        said = []
-        if tp.exists() and not noise.get(Path(s["file"]).stem):
-            for w in load(tp):
-                if w.get("type", "word") == "word" and w["start"] >= a and w["end"] <= z:
-                    words.append(dict(w, start=round(w["start"] - a + pos, 3), end=round(w["end"] - a + pos, 3)))
+        tw = [w for w in load(tp) if w.get("type", "word") == "word"] \
+            if tp.exists() and not noise.get(Path(s["file"]).stem) else []
+        if tw:
+            a2, z2 = whole_words(a, z, tw, lengths[s["file"]])
+            edged += (a2, z2) != (a, z)
+            a, z = a2, z2
+        inside = [w for w in tw if w["start"] >= a and w["end"] <= z]
+        parts, gone = cut_restarts(a, z, inside) if inside and not s.get("repeat_ok") else ([(a, z)], [])
+        caught += [(Path(s["file"]).stem, ph, round(pos + at, 1)) for ph, at in gone]
+        at0, said = pos, []
+        for x, y in parts:
+            keeps.append({"file": s["file"], "start": round(x, 3), "end": round(y, 3)})
+            for w in inside:
+                if w["start"] >= x - 1e-6 and w["end"] <= y + 1e-6:
+                    words.append(dict(w, start=round(w["start"] - x + pos, 3), end=round(w["end"] - x + pos, 3)))
                     said.append(w["text"])
-        rows.append(f"{int(pos // 60)}:{pos % 60:04.1f} | {z - a:.1f} s | {('m' + str(s['m'])) if s.get('m') else '-'} | "
+            pos += y - x
+        rows.append(f"{int(at0 // 60)}:{at0 % 60:04.1f} | {pos - at0:.1f} s | {('m' + str(s['m'])) if s.get('m') else '-'} | "
                     f"{Path(s['file']).stem} | {s.get('shows', '')} | {' '.join(said)}")
-        pos += z - a
     save(ed / "decisions.json", keeps)
     save(ed / "words.json", words)
     (ed / "cut.md").write_text(f"# The cut: {len(keeps)} moments, {pos / 60:.1f} min (cut time | length | moment | "
                                "clip | shows | says)\n\n" + "\n".join(rows) + "\n", encoding="utf-8")
     print(f"{len(keeps)} moments, {pos / 60:.1f} min, {len(words)} spoken words -> decisions.json, words.json, cut.md"
-          + (f"; moved back inside their clip's end: {', '.join(moved)}" if moved else ""))
+          + (f"; moved back inside their clip's end: {', '.join(moved)}" if moved else "")
+          + (f"; {edged} pick edge(s) moved off the middle of a word" if edged else ""))
+    for stem, ph, at in caught:
+        print(f"  restart cut in {stem}: \"{ph}\", said again at {int(at // 60)}:{at % 60:04.1f} (said twice on purpose: "
+              "\"repeat_ok\": true on that pick)")
     return 0
 
 
@@ -1747,6 +1799,27 @@ def demo():
         assert assemble(fe) == 0
         assert load(fe / "decisions.json")[1] == {"file": take.as_posix(), "start": 2.0, "end": 4.0}
         assert load(fe / "words.json") == [{"text": "Narita!", "start": 2.5, "end": 3.0, "type": "word"}]
+        # an end inside "gone" runs on past it; a start inside "Narita!" goes back to just before it
+        save(fe / "selects.json", [{"file": take.as_posix(), "from": 2.7, "to": 4.7}])
+        assert assemble(fe) == 0
+        assert load(fe / "decisions.json") == [{"file": take.as_posix(), "start": 2.45, "end": 5.12}], load(fe / "decisions.json")
+        assert [w["text"] for w in load(fe / "words.json")] == ["Narita!", "gone"]
+        # a restart inside one pick: the first try goes, the second stays; repeat_ok keeps both
+        say = lambda t, at: [{"text": x, "start": at + n * 0.3, "end": at + n * 0.3 + 0.25, "type": "word"}  # noqa: E731
+                             for n, x in enumerate(t.split())]
+        save(fe / "transcripts" / "take.json", say("Hi guys mag -isa lang ako", 0.5) + say("mag -isa lang ako and", 2.5))
+        save(fe / "selects.json", [{"file": take.as_posix(), "from": 0.4, "to": 4.0}])
+        assert assemble(fe) == 0
+        dec, ws = load(fe / "decisions.json"), load(fe / "words.json")
+        assert [w["text"] for w in ws] == ["Hi", "guys", "mag", "-isa", "lang", "ako", "and"], ws
+        assert dec == [{"file": take.as_posix(), "start": 0.4, "end": 1.075}, {"file": take.as_posix(), "start": 2.375, "end": 4.0}], dec
+        assert abs(ws[2]["start"] - 0.8) < 1e-6, "the try that stays: half its 0.25 s pause kept before it"
+        save(fe / "selects.json", [{"file": take.as_posix(), "from": 0.4, "to": 4.0, "repeat_ok": True}])
+        assert assemble(fe) == 0 and len(load(fe / "words.json")) == 11
+        save(fe / "selects.json", [{"file": roll.as_posix(), "from": 1.0, "to": 3.0}, {"file": take.as_posix(), "from": 2.0, "to": 4.0}])
+        save(fe / "transcripts" / "take.json", [{"text": "Narita!", "start": 2.5, "end": 3.0, "type": "word"},
+                                               {"text": "gone", "start": 4.5, "end": 5.0, "type": "word"}])
+        assert assemble(fe) == 0
         assert write("Take - AI edit", fe) == 0
         d = load(pd.parent / "Take - AI edit" / "draft_content.json")
         main_segs = next(x for x in d["tracks"] if x["type"] == "video" and x["flag"] == 0)["segments"]

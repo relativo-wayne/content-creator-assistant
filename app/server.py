@@ -679,7 +679,23 @@ def learn_decide(job_id, body):
     if recipes.open_count(j["edit"]) == 0:
         jobs.set_project(j["project"], stages={"learn": "done"}, needs_you=None)
         learn_settle(jobs.get(job_id))
+        learn_note(j)
     return {"item": it, "learn": learn_view(jobs.get(job_id))}
+
+
+def learn_note(j):
+    """The chat's last word on a Learn round once every change is decided, so the feed never ends on Claude's "pick
+    where each one goes" after they were all placed. Counts this round only (decided since the last Learn run)."""
+    since = (jobs.project_state(j["project"]).get("learn_checked") or {}).get("at") or 0
+    floor = time.strftime("%Y-%m-%d %H:%M", time.localtime(since))
+    got = [x for x in recipes.proposals(j["edit"])["items"] if x.get("done") and (x.get("at") or "") >= floor]
+    if not got:
+        return
+    skipped = sum(1 for x in got if x.get("applied_to") == "skipped")
+    placed = len(got) - skipped
+    chatfeed.feed(j["edit"], "app", "Learn is settled: " + ", ".join(
+        s for s in (f"{placed} change{'s' if placed != 1 else ''} placed" if placed else "",
+                    f"{skipped} skipped" if skipped else "") if s) + ". Nothing else waits in Learn.")
 
 
 def learn_undecide(job_id, body):
@@ -1180,6 +1196,8 @@ def demo():
         r = learn_decide(jt["id"], {"n": 2, "targets": ["all"]})
         assert r["learn"]["open"] == 0 and state("Talk")["stages"]["learn"] == "done"
         assert jobs.get(jt["id"])["state"] == "done", "every change placed: the job no longer waits on the user"
+        note = chatfeed.read_feed(jt["edit"], 400)[-1]
+        assert note["kind"] == "app" and note["text"] == "Learn is settled: 2 changes placed. Nothing else waits in Learn.", note
         assert "No pop-up in the first 2 seconds" in (Path(os.environ["CCA_HOME"]) / "taste.md").read_text(encoding="utf-8")
         try:
             learn_decide(jt["id"], {"n": 2, "targets": []})

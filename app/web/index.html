@@ -67,18 +67,20 @@
   .grp:not(:has(.card.proj:not([hidden]))) { display: none; }   /* a search that hides every posted card hides the group */
   .grid.posted .thumb img { filter: saturate(.55); }
   .grid.posted .card.proj:hover .thumb img, .grid.posted .card.proj:focus-visible .thumb img { filter: none; }
-  .upn .when { color: var(--muted); font-size: var(--fs-xs); }
-  .upnext { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px; }
-  .upn { display: flex; align-items: center; gap: 10px; padding: 10px 12px; background: var(--panel); border: 1px solid var(--line);
-         border-radius: var(--radius); color: var(--ink); text-decoration: none; min-width: 0; }
-  .upn { transition: border-color .12s, box-shadow .12s; }
-  .upn:hover, .upn:focus-visible { border-color: var(--ink); box-shadow: 0 4px 14px rgba(0,0,0,.08); outline: none; }
-  .upn img, .upn .none { flex: none; width: 40px; height: 40px; border-radius: 6px; object-fit: cover; background: var(--todo); }
-  .upn .t { min-width: 0; flex: 1; }
-  .upn .p { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .upn .w { color: var(--ink-2); font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .upn .w b { color: var(--amber-ink); font-weight: 600; }
-  .upn .go { flex: none; color: var(--accent); font-size: var(--fs-sm); font-weight: 600; }
+  .dnext { display: flex; align-items: center; gap: 16px; padding: 12px 16px 12px 12px; background: var(--panel); border: 1px solid var(--edge);
+           border-radius: var(--radius); box-shadow: var(--shadow); color: var(--ink); text-decoration: none; min-width: 0;
+           transition: border-color .12s, box-shadow .12s, transform .12s; }
+  .dnext:hover, .dnext:focus-visible { border-color: var(--ink); box-shadow: 0 4px 14px rgba(0,0,0,.08); transform: translateY(-1px); outline: none; }
+  .dnext img, .dnext .none { flex: none; width: 64px; height: 80px; border-radius: var(--radius); object-fit: cover; background: var(--todo); }
+  .dnext .t { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 2px; }
+  .dnext .w { font-size: var(--fs-title); font-weight: 700; }
+  .dnext .w b { color: var(--amber-ink); font-weight: 600; font-size: var(--fs-sm); }
+  .dnext .p { color: var(--ink-2); font-size: var(--fs-body); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .dnext .when { color: var(--muted); font-size: var(--fs-xs); }
+  .dnext .go { flex: none; }
+  .dn-more { margin-top: 8px; color: var(--muted); font-size: var(--fs-sm); }
+  .linkish { font: inherit; color: var(--accent); background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+  @media (prefers-reduced-motion: reduce) { .dnext:hover, .dnext:focus-visible { transform: none; } }
   .optional { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: baseline; margin-top: 10px; font-size: var(--fs-sm); }
   .optional .k { color: var(--muted); font-size: var(--fs-label); font-weight: 700; text-transform: uppercase; letter-spacing: .06em; }
   .optional a { color: var(--amber-ink); font-weight: 600; text-decoration: none; }
@@ -100,9 +102,10 @@
   .name { font-weight: 600; font-size: var(--fs-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .meta { color: var(--muted); font-size: var(--fs-label); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .pbar { display: grid; gap: 3px; margin-top: 6px; }
-  .pstep { min-width: 0; height: 4px; border-radius: 2px; background: var(--todo); }
+  .pstep { min-width: 0; height: 4px; border-radius: 999px; background: var(--todo); }
   .pstep.done { background: var(--good); }
-  .pstep.doing { background: var(--doing); animation: pulse 1.4s infinite; }
+  .pstep.doing { background: var(--doing); }
+  .pstep.doing.live { animation: pulse 1.4s infinite; }
   .pstep.next { background: #cfcfc8; }
   .pstep.skipped { background: repeating-linear-gradient(135deg, var(--todo) 0 3px, transparent 3px 5px); }
   .stage { color: var(--muted); font-size: var(--fs-label); margin-top: 4px; }
@@ -256,6 +259,9 @@
   .msg.user { background: var(--ink); color: #fff; align-self: flex-end; }
   .msg.user .hint, .msg.user summary { color: rgba(255,255,255,.75); }
   .msg.stopped { background: var(--amber-tint); color: var(--amber-ink); border: 1px solid var(--amber-line); align-self: stretch; max-width: none; }
+  .msg.app { align-self: center; max-width: none; padding: 3px 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); color: var(--ink-2); font-size: var(--fs-xs); white-space: normal; text-align: center; }
+  .msg .at { color: var(--muted); font-weight: 400; }
+  .msg.user .at { color: rgba(255,255,255,.75); }
   .msg.tool { align-self: flex-start; color: var(--muted); font-size: var(--fs-xs); padding: 0 12px; }
   .msg.tool::before { content: "› "; }
   .msg.tool .mt { display: inline; }
@@ -268,11 +274,23 @@
   .db-k { flex: none; color: var(--good-ink); }
   .done-banner b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
   .done-banner .btn { flex: none; }
-  .db-next { margin: 2px 0 0 22px; color: var(--ink-2); font-size: var(--fs-xs); }
+  .jbar { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; margin-top: 10px; }
+  .js .seg { display: block; height: 4px; border-radius: 999px; background: var(--todo); }
+  .js.done .seg { background: var(--good); }
+  .js.doing .seg { background: var(--doing); }
+  .js.doing.live .seg { animation: pulse 1.4s infinite; }
+  .js.next .seg { background: #cfcfc8; }
+  .js.skipped .seg { background: repeating-linear-gradient(135deg, var(--todo) 0 3px, transparent 3px 5px); }
+  .js .lb { display: block; margin-top: 4px; font-size: var(--fs-label); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .js.done .lb { color: var(--good-ink); }
+  .js.doing .lb, .js.next .lb { color: var(--ink); font-weight: 600; }
+  .js.skipped .lb { text-decoration: line-through; }
+  .jbar-line { margin-top: 6px; font-size: var(--fs-xs); color: var(--muted); }
+  .jbar-line b { color: var(--ink); font-weight: 600; }
   .marks { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
   .hd-right { display: inline-flex; align-items: center; gap: 10px; flex: none; }
   .an-more { background: none; border: 0; padding: 5px 0; margin: -5px 0; color: var(--accent); font-size: var(--fs-xs); cursor: pointer; }
-  @media (prefers-reduced-motion: reduce) { .dot, .pill.work.live::before, .pstep.doing { animation: none; } }
+  @media (prefers-reduced-motion: reduce) { .dot, .pill.work.live::before, .pstep.doing.live, .js.doing.live .seg { animation: none; } }
   .chatbox { border-top: 1px solid var(--line); padding: 10px; display: flex; gap: 8px; align-items: flex-end; }
   .chatbox textarea { min-height: 40px; max-height: 160px; }
   .chatwrap { border-top: 1px solid var(--line); }
@@ -359,6 +377,8 @@
   .pchip:hover:not(:disabled) { border-color: var(--ink); }
   .pchip .pbox { width: 15px; height: 15px; border-radius: 50%; border: 1.5px solid #c4c4bd; display: inline-flex; align-items: center; justify-content: center; font-size: var(--fs-label); line-height: 1; }
   .pchip.on { background: #e3f4e8; border-color: #b9e2c5; color: var(--good-ink); }
+  .pchip.next { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+  .pchip.next .pbox { border-color: var(--accent); }
   .pchip.on .pbox { background: var(--good); border-color: var(--good); color: #fff; }
   .pchip:disabled { cursor: default; }
   .pchip.fixed { cursor: default; }
@@ -541,10 +561,15 @@ function stageLine(p) {
   if (p.set_aside) return "Set aside";
   if (p.job && (p.job.state === "working" || p.job.state === "queued")) return "Claude is editing";
   if (p.needs_you) return "Needs you: " + p.needs_you.toLowerCase();
-  const order = data.stages.filter(s => s !== "learn");   // Learn is optional: never "next" or required
-  const doing = order.find(s => p.stages[s] === "doing");
+  return stepLine(p.stages);
+}
+/* Where a video is, from its stages alone: "Retouch in progress", "Next: voiceover", "Posted". Every status in the app
+   says this until the video is posted: a finished job is not a finished video. */
+function stepLine(stages) {
+  const order = Object.keys(STAGE_NAMES).filter(s => s !== "learn");   // Learn is optional: never "next" or required
+  const doing = order.find(s => stages[s] === "doing");
   if (doing) return STAGE_NAMES[doing] + " in progress";
-  const next = order.find(s => p.stages[s] === "todo");
+  const next = order.find(s => stages[s] === "todo");
   if (!next) return "Posted";
   return next === "edit" ? "Not edited yet" : "Next: " + STAGE_NAMES[next].toLowerCase();
 }
@@ -589,7 +614,9 @@ function card(p) {
   const all = data.stages.filter(s => s !== "learn"), steps = all.filter(s => p.stages[s] !== "skipped");
   const next = steps.find(s => p.stages[s] === "todo");
   const said = { done: "done", doing: "in progress", todo: "to do", skipped: "skipped" };
-  const bar = all.map(s => `<div class="pstep ${esc(p.stages[s])}${s === next && !steps.some(x => p.stages[x] === "doing") ? " next" : ""}" title="${STAGE_NAMES[s]}: ${said[p.stages[s]] || esc(p.stages[s])}"></div>`).join("");
+  // a step pulses only while Claude works on it: retouching or posting in progress is the user's own, still work
+  const working = p.job && (p.job.state === "working" || p.job.state === "queued");
+  const bar = all.map(s => `<div class="pstep ${esc(p.stages[s])}${s === next && !steps.some(x => p.stages[x] === "doing") ? " next" : ""}${working && p.stages[s] === "doing" ? " live" : ""}" title="${STAGE_NAMES[s]}: ${said[p.stages[s]] || esc(p.stages[s])}"></div>`).join("");
   const nDone = steps.filter(s => p.stages[s] === "done").length;
   // the stage bar already says an edit exists; the thumbnail only carries what the bar can't: a lost original, Claude at work
   // offline files only matter while there is work left: a posted or set-aside video doesn't get a flag for them
@@ -641,10 +668,17 @@ function projectsPage() {
       `<a href="#job/${encodeURIComponent(p.job.id)}">${plural(p.learn_open, "change")} to place in Learn · ${esc(p.name)}</a>`).join("")}</div>` : "";
   const WHAT = { retouch: "Retouch it in CapCut", voiceover: "Voiceover", post: "Captions and post" };
   const going = ps.filter(p => !p.set_aside && !p.needs_you && p.job && WHAT[phase(p)]).sort((a, b) => b.changed - a.changed);
-  const upnext = going.length ? `<h2>Up next<span class="h2note">· ${plural(going.length, "project")} part-way</span></h2><div class="upnext">${going.slice(0, 6).map(p =>
-      `<a class="upn" href="#job/${encodeURIComponent(p.job.id)}" aria-label="${esc(p.name)}: ${esc(stageLine(p))}${p.checks_open ? `, ${p.checks_open} to check in CapCut` : ""}. Open the job page">
-        <img loading="lazy" src="/thumb/${encodeURIComponent(p.name)}" alt="" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'none'}))">
-        <span class="t"><div class="p" title="${esc(p.name)}">${esc(p.name)}</div><div class="w">${esc(stageLine(p))}${p.checks_open ? ` · <b>${p.checks_open} to check</b>` : ""}</div>${p.job.updated ? `<div class="when" title="${esc(fullDate(p.job.updated))}">Job updated ${ago(p.job.updated)}</div>` : ""}</span><span class="go" aria-hidden="true">Open ›</span></a>`).join("")}</div>` : "";
+  // one video to carry on with: the part-way one you touched last, its next step named; the rest wait in the grid
+  // below (their cards already say their step), so nothing is listed twice
+  const top = going[0], topRecipe = top && data.recipes.find(r => r.id === top.recipe);
+  const upnext = top ? `<h2>Do this next</h2>
+    <a class="dnext" href="#job/${encodeURIComponent(top.job.id)}" aria-label="${esc(top.name)}: ${esc(stageLine(top))}${top.checks_open ? `, ${top.checks_open} to check in CapCut` : ""}. Open the job page">
+      <img loading="lazy" src="/thumb/${encodeURIComponent(top.name)}" alt="" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'none'}))">
+      <span class="t"><span class="w">${esc(stageLine(top))}${top.checks_open ? ` · <b>${top.checks_open} to check in CapCut</b>` : ""}</span>
+        <span class="p" title="${esc(top.name)}">${esc(top.name)}</span>
+        <span class="when" title="Changed ${esc(fullDate(top.changed))}">${ago(top.changed)} · ${topRecipe ? esc(topRecipe.name) : "No recipe yet"}</span></span>
+      <span class="btn primary go" aria-hidden="true">Open the job</span></a>
+    ${going.length > 1 ? `<div class="dn-more">${plural(going.length - 1, "more video")} part-way · <button class="linkish" data-skipgrid>see them in the projects</button></div>` : ""}` : "";
   const needsSec = needs || opt ? `<h2>Needs you</h2>${needs || `<div class="empty">Nothing is blocked on you.</div>`}${opt}` : "";
   return `<h1 class="sr-only">Home: your CapCut projects</h1><button class="btn small skip" data-skipgrid>Skip to the projects</button>${live}
     <div class="home-top ${needsSec || upnext ? "split" : ""}">${needsSec || upnext ? `<div class="ht-main">${needsSec}${upnext}</div>` : ""}
@@ -1080,14 +1114,14 @@ function jobStatus(j, aiEdit, learnOpen, stages) {   // {pill, line}: where the 
   if (j.state === "done") {
     // the pill counts what still waits on you, so "Done" never sits over an open decision
     const name = aiEdit || j.project + " - AI edit";
-    // one line: the AI edit to open in CapCut and a way to copy its name; the rest of the column belongs to Results
-    // the next step shows until Retouched is ticked: the morning after, the page says what comes next
-    const next = stages && stages.retouch !== "done" ? `<div class="db-next">Next: retouch it in CapCut, then Learn my changes.</div>` : "";
-    // a Learn change waiting gets its own amber row under the banner, so the pill can just say Done
+    // one line: the AI edit to open in CapCut and a way to copy its name; the rest of the column belongs to Results.
+    // What comes next is the stage bar's line above it, never a to-do inside the green banner
+    // a Learn change waiting gets its own amber row under the banner
     const place = learnOpen ? `<button class="to-place" data-jump="r-learn">${plural(learnOpen, "change")} to place in Learn ›</button>` : "";
-    const toCheck = (j.checks || []).filter(c => !c.done).length;   // Done only when nothing waits in CapCut either
-    return { pill: toCheck ? pill("wait", `${toCheck} to check`) : pill("good", "Done"),
-      line: `<div class="done-banner"><div class="db-row">${CHECK_ICON}<span class="db-k">In CapCut as</span><b title="${esc(name)}. Every layer can be changed there.">${esc(name)}</b><button class="btn small" data-copyname="${esc(name)}">Copy name</button></div>${next}</div>${place}` };
+    const toCheck = (j.checks || []).filter(c => !c.done).length;
+    // a finished job is not a finished video: green only once it is posted; until then the bar names the next step
+    return { pill: toCheck ? pill("wait", `${toCheck} to check`) : stages && stepLine(stages) === "Posted" ? pill("good", "Posted") : "",
+      line: `<div class="done-banner"><div class="db-row">${CHECK_ICON}<span class="db-k">In CapCut as</span><b title="${esc(name)}. Every layer can be changed there.">${esc(name)}</b><button class="btn small" data-copyname="${esc(name)}">Copy name</button></div></div>${place}` };
   }
   if (j.state === "waiting") return { pill: pill("wait", "Waiting for you"), line: esc(j.needs || "Reply to Claude") };
   if (j.state === "queued") return { pill: pill("work live", "Starting"), line: "Starting Claude…" };
@@ -1099,6 +1133,22 @@ document.addEventListener("click", async e => {
   try { await navigator.clipboard.writeText(b.dataset.copyname); b.textContent = "Copied"; setTimeout(() => { b.textContent = "Copy name"; }, 1200); }
   catch (err) { b.textContent = "Couldn't copy"; }
 });
+
+/* The video's five steps, named, at the top of Progress: where it is at a glance, the same steps as Home's card bar
+   (Learn shows here too, as optional). A step pulses only while Claude works on it. */
+function jobBar(stages, live) {
+  const order = Object.keys(STAGE_NAMES);
+  const req = order.filter(s => s !== "learn" && stages[s] !== "skipped");
+  const nDone = req.filter(s => stages[s] === "done").length;
+  const next = req.find(s => stages[s] === "todo"), anyDoing = order.some(s => stages[s] === "doing");
+  const said = { done: "done", doing: "in progress", todo: "to do", skipped: "skipped" };
+  const line = stepLine(stages);
+  return `<div class="jbar" role="img" aria-label="${esc(line)}. ${nDone} of ${req.length} steps done.">${order.map(s => {
+      const st = stages[s] || "todo";
+      return `<div class="js ${esc(st)}${s === next && !anyDoing ? " next" : ""}${live && st === "doing" ? " live" : ""}" title="${STAGE_NAMES[s]}${s === "learn" ? " (optional)" : ""}: ${said[st] || esc(st)}"><span class="seg"></span><span class="lb">${STAGE_NAMES[s]}</span></div>`;
+    }).join("")}</div>
+    <div class="jbar-line"><b>${esc(line)}</b><span> · ${nDone} of ${req.length} done</span></div>`;
+}
 
 function checksBox(j) {   // what Claude says is still off in the copy, until you tick it: never only in the chat
   const open = (j.checks || []).filter(c => !c.done);
@@ -1637,16 +1687,17 @@ function jobPage(id) {
   const retouchDone = stages.retouch === "done";
   // two kinds of buttons: work Claude does for you, and marks you set to track where the video is
   const posted = stages.post === "done", jobDone = j.state === "done";
-  const chip = (act, on, label, title, dis) => `<button class="pchip ${on ? "on" : ""}" data-act="${act}" aria-pressed="${on}" ${dis ? "disabled" : ""} title="${esc(title)}"><span class="pbox">${on ? "✓" : ""}</span>${label}</button>`;
+  const chip = (act, on, label, title, dis, nx) => `<button class="pchip ${on ? "on" : ""}${nx ? " next" : ""}" data-act="${act}" aria-pressed="${on}" ${dis ? "disabled" : ""} title="${esc(title)}"><span class="pbox">${on ? "✓" : ""}</span>${label}</button>`;
   // Mark progress lives in the Progress card; under Results is only work Claude does for you, and saving a recipe
   const marks = `<div class="marks" role="group" aria-label="Mark progress">
-      ${chip("retouched", retouchDone, "Retouched", retouchDone ? "Retouched. Click if you are still fixing things in CapCut" : "Tick when you have finished fixing things by hand in CapCut", !j.done_once)}
+      ${chip("retouched", retouchDone, "Retouched", retouchDone ? "Retouched. Click if you are still fixing things in CapCut" : "Your next step: fix things by hand in CapCut, then tick this. Learn my changes comes after", !j.done_once, j.done_once && !retouchDone)}
       ${chip("posted", posted, "Posted", posted ? "Posted. Click if it is not posted after all" : "Tick when the video is up, with or without captions written here", false)}
       ${jobDone ? `<button class="pchip on fixed" data-skipchat aria-label="Job done. Send Claude a message to reopen it: this goes to the chat box" title="Done. Click to write to Claude: a message reopens the job."><span class="pbox">✓</span>Job done</button>`
         : chip("done", false, "Job done", "Tick to close this job: Claude stops waiting on it", false)}
     </div>`;
-  // the one primary: the stage that is next, unless a Learn change waits (that decision is in Results)
-  const primary = learnOpen ? "" : current === "learn" && j.done_once ? "learn" : current === "post" ? (Object.keys(jobData.post.cards || {}).length ? "" : "post") : current === "voiceover" ? (jobData.voiceover.script ? "insert" : "voiceover") : "";
+  // the one primary: the stage that is next, unless a Learn change waits (that decision is in Results). Learn only
+  // once Retouched is ticked: before that there is nothing changed by hand to learn, and the Retouched mark is the step
+  const primary = learnOpen ? "" : current === "learn" && j.done_once ? (retouchDone ? "learn" : "") : current === "post" ? (Object.keys(jobData.post.cards || {}).length ? "" : "post") : current === "voiceover" ? (jobData.voiceover.script ? "insert" : "voiceover") : "";
   const nextRow = `<div class="nextrow">${errLine("act")}
     <div class="nr-btns" role="group" aria-label="Ask Claude">
       <button class="btn small" data-act="learn" ${j.done_once && !jobData.running ? "" : "disabled"} title="Claude reads what you changed by hand in the AI edit; you pick where each change goes">${stages.learn === "done" ? "Learn again" : "Learn my changes"}</button>
@@ -1675,9 +1726,11 @@ function jobPage(id) {
     : /^I recorded my voiceover takes/.test(m.text || "") ? "Insert my voiceover" : "";
   // the runner's note on why Claude stopped, and the CLI's own limit line
   const stopped = m => m.kind === "claude" && /^(I stopped: |You've hit your (session|usage|weekly) limit)/.test(m.text || "");
-  const one = m => stopped(m) ? `<div class="msg stopped" role="note"><b>Claude stopped.</b> ${esc(m.text.replace(/^I stopped: /, "").replace(/([^.!?])\s*$/, "$1."))}${/limit/i.test(m.text) ? " Send any message after that to carry on." : ""}</div>`
+  const clock = at => at ? new Date(at * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "";
+  const one = m => m.kind === "app" ? `<div class="msg app" role="note">${esc(m.text)}${m.at ? `<span class="at"> · ${clock(m.at)}</span>` : ""}</div>`
+    : stopped(m) ?`<div class="msg stopped" role="note"><b>Claude stopped.</b> ${esc(m.text.replace(/^I stopped: /, "").replace(/([^.!?])\s*$/, "$1."))}${/limit/i.test(m.text) ? " Send any message after that to carry on." : ""}</div>`
     : `<div class="msg ${esc(m.kind)}">${imgs(m)}${m.kind === "claude" ? md(m.text)
-    : appSaid(m) ? `<div class="mt">${appSaid(m)}</div><details class="hint"><summary>What the app sent Claude</summary>${esc(m.text)}</details>`
+    : appSaid(m) ? `<div class="mt">${appSaid(m)}${m.at ? `<span class="at"> · ${clock(m.at)}</span>` : ""}</div><details class="hint"><summary>What the app sent Claude</summary>${esc(m.text)}</details>`
     : m.text ? `<div class="mt">${esc(m.kind === "tool" ? toolText(m.text) : m.text)}</div>` : ""}</div>`;
   // two or more tool lines in a row fold into one line: what Claude says stays visible, what it ran is a click away
   const feedParts = [];
@@ -1703,7 +1756,7 @@ function jobPage(id) {
   <div class="job ${script.length ? "" : "noscript"} ${jobDone ? "done" : ""}">
     <div class="stack">
     <div class="col topcard">
-      ${(s => cardHead("Progress", s.line + checksBox(j) + (waitAction(j) ? `<div class="wa">${waitAction(j)}</div>` : "") + (jobDone ? "" : marks),
+      ${(s => cardHead("Progress", jobBar(stages, j.state === "working" || j.state === "queued") + s.line + checksBox(j) + (waitAction(j) ? `<div class="wa">${waitAction(j)}</div>` : "") + (jobDone ? "" : marks),
         `<span class="hd-right">${jobDone ? marks : ""}${j.state === "done" && j.steps.length ? `<button class="steps-more" data-steps aria-expanded="${!folded}">${folded ? plural(j.steps.length, "step") : "Hide steps"}</button>` : ""}${s.pill}</span>`))(jobStatus(j, jobData.ai_edit, learnOpen, stages))}
       ${steps ? `<div class="bd" id="stepsbd">${steps}</div>` : ""}
     </div>
@@ -2234,7 +2287,7 @@ function jobPill(x) {   // its state, from the projects list; Done only when not
   if (p.checks_open) return pill("wait", `${p.checks_open} to check`);
   if (p.stages.learn === "doing") return pill("work", "Learning…");
   const line = stageLine(p);   // the card's own line: "Next: voiceover", "Retouch in progress", "Posted"
-  return line === "Posted" ? pill("good", "Done") : pill("", esc(`Done · ${line.charAt(0).toLowerCase()}${line.slice(1)}`));
+  return line === "Posted" ? pill("good", "Posted") : pill("", esc(line));   // green only once the video is up
 }
 let recentOpen = false;
 function drawHeader(page, curJob) {
@@ -2299,10 +2352,12 @@ function render() {
     bindJob();
     if (jobData && jobData.job.id === id) {   // the tab says where the job is, so it reads from beside CapCut
       const j = jobData.job, open = (jobData.learn.items || []).filter(x => !x.done).length;
-      document.title = j.state === "waiting" ? `● Waiting · ${j.project}` : j.state === "done" ? (open ? `● ${open} to place · ${j.project}` : `✓ Done · ${j.project}`)
-        : `Working · ${j.project}`;
+      // done: the video's next step, not "Done", until it is posted
+      const step = stepLine(jobData.stages);
+      document.title = j.state === "waiting" ? `● Waiting · ${j.project}` : j.state === "done" ? (open ? `● ${open} to place · ${j.project}`
+        : step === "Posted" ? `✓ Posted · ${j.project}` : `${step} · ${j.project}`) : `Working · ${j.project}`;
       // a screen reader hears the job's state when it changes, not on every redraw
-      const say = j.state === "waiting" ? `Waiting for you: ${j.needs || "reply to Claude"}` : j.state === "done" ? (open ? `Done. ${open} to place.` : "Done. Your edit is in CapCut.") : "Claude is working.";
+      const say = j.state === "waiting" ? `Waiting for you: ${j.needs || "reply to Claude"}` : j.state === "done" ? (open ? `Your edit is in CapCut. ${open} to place.` : `Your edit is in CapCut. ${step}.`) : "Claude is working.";
       const an = $("#announce"); if (an && an.dataset.said !== j.id + say) { an.dataset.said = j.id + say; an.textContent = say; }
     }
     // the page is redrawn on every update: keep each panel where it was; one at its end (or new) stays at its end
@@ -2341,8 +2396,7 @@ function render() {
   app.querySelectorAll("[data-qaside]").forEach(b => b.onclick = e => { e.stopPropagation(); b.disabled = true; setAside([b.dataset.qaside], !!b.dataset.undo); });
   const all = app.querySelector("[data-asideall]");
   if (all) all.onclick = () => { all.disabled = true; setAside(deadNames.slice(), false); };
-  const sk = app.querySelector("[data-skipgrid]");
-  if (sk) sk.onclick = () => { const c = app.querySelector('.card.proj[tabindex="0"]'); if (c) c.focus(); };
+  app.querySelectorAll("[data-skipgrid]").forEach(sk => sk.onclick = () => { const c = app.querySelector('.card.proj[tabindex="0"]'); if (c) c.focus(); });
   const hq = $("#hq");
   if (hq) hq.oninput = () => {   // filters the cards in place: no redraw, so typing stays smooth
     homeQ = hq.value; saveHome();

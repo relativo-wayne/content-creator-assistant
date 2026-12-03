@@ -15,6 +15,7 @@ colors:
   action-blue-wash: "#f3f7ff"
   action-blue-tint: "#e3edff"
   action-blue-deep: "#1d4fb8"
+  action-blue-ink: "#2459c9"
   working-amber: "#f0a020"
   amber-tint: "#fff1d6"
   amber-ink: "#8a5a00"
@@ -97,6 +98,24 @@ components:
     padding: "14px 16px"
   action-card-hover:
     backgroundColor: "{colors.action-blue-tint}"
+  action-card-quiet:
+    backgroundColor: "{colors.panel-white}"
+    textColor: "{colors.ink}"
+    rounded: "{rounded.lg}"
+    padding: "12px 14px"
+  progress-chip:
+    backgroundColor: "{colors.panel-white}"
+    textColor: "{colors.ink}"
+    rounded: "{rounded.pill}"
+    padding: "4px 10px 4px 6px"
+  progress-chip-next:
+    backgroundColor: "{colors.panel-white}"
+    textColor: "{colors.ink}"
+    rounded: "{rounded.pill}"
+    padding: "4px 6px"
+  progress-chip-on:
+    backgroundColor: "{colors.green-tint}"
+    textColor: "{colors.green-ink}"
   filter-chip:
     backgroundColor: "{colors.panel-white}"
     textColor: "{colors.ink}"
@@ -168,7 +187,8 @@ Motion is small and functional: a soft pulse on anything live, a 1px lift on hov
 A warm, slightly yellowed neutral base with four status hues, each in a solid, a pale tint and a dark ink for text on the tint.
 
 ### Primary
-- **Action Blue**: buttons that start things ("Edit in CapCut", the action cards), links, the selected animation style, focus and drop targets, the resize gutter on hover. Its pale wash fills the big action cards; its tint backs the "working" pill and b-roll badges.
+- **Action Blue**: buttons that start things ("Edit in CapCut", the action cards), links, the selected animation style, focus and drop targets, the resize gutter on hover, the edge of the progress chip that is your next step. Its pale wash fills the big action cards; its tint backs the "working" pill, b-roll badges and the NEXT tag.
+- **Action Blue Ink** (#2459c9): blue as text on the bench or on white, where solid Action Blue would miss 4.5:1: inline links ("show them", "Reopen", "Show all steps") and the NEXT tag's word.
 
 ### Secondary
 - **Working Amber**: anything in progress or waiting on you: the live dot, the current step, the stripe on Needs you cards, the "Learning…" tag, the queue row Claude is on. Text on its tint uses Amber Ink for contrast.
@@ -202,15 +222,18 @@ A warm, slightly yellowed neutral base with four status hues, each in a solid, a
 - **Label** (700, 11px, 0.06em, uppercase): section headings inside panels ("ANIMATIONS", "WHAT I LEARNED"), the next-step row label, status pills.
 
 ### Named Rules
-**The Five Sizes Rule.** Use only the five scale steps (15, 14, 13, 12, 11px). A new heading gets weight or uppercase tracking, not a bigger size. The one exception is the hook preview, which shows the hook at on-video weight (800, 18px).
+**The Five Sizes Rule.** Use only the five scale steps (15, 14, 13, 12, 11px). A new heading gets weight or uppercase tracking, not a bigger size. The one exception is the hook preview, which shows the hook at on-video weight (800, 18px) in its own on-video colours (ink #1c1c1a and Hook Yellow). Glyphs that are drawing, not text (the drawer's × at 20px, an icon tile's glyph at 22px), are sized as icons and sit outside the scale.
+
+**Reading measure.** Prose you read through (script lines, fact checks, Lines to record) is held to about 75 characters; tables keep their own width.
 
 ## Layout
 
 - **Header:** sticky, 56px, white, brand at left, Home / Recipes / Settings tabs, Back-to-job pill and Recent menu at right.
-- **Home:** centred column up to 1240px with 24px / 28px padding. Order: action cards (two, side by side, max 900px), Needs you, then the CapCut projects grid.
+- **Home:** centred column up to 1240px with 24px / 28px padding. Top: a main column (Needs you, then Do this next) beside a 280-340px side column (Start a new edit: the two action cards, stacked; below 1200px wide it becomes one line, the heading and two small buttons, so the grid's stage lines stay above the fold); with neither Needs you nor Do this next, the action cards sit alone, side by side. Then the CapCut projects: filter chips, search and sort, a muted caption of the card keys (Enter, Space, S, arrows, each in a small key box), the grid, and a muted Posted group last.
+- **Do this next:** one row for the one video to carry on with (the part-way job opened last, else the one changed last): thumbnail, the action as the headline ("Record the voiceover"), the project, then a muted line that starts with why it was picked ("You opened this last"), the stage, the time and the short recipe. At Post the headline follows the real state: "Check 4 facts, then post it", or "Post it, then tick Posted" once captions are written. Its heading says "· nothing is blocked on you" when Needs you is empty. "4 more part-way: 2 to retouch, 1 to voiceover, 1 to post · show all 5" filters the grid to the Part-way chip. The thumbnail is 80×100; a wide frame shows whole on Ink. The row is capped at 760px, so below 1200px its button stays near the text. N on Home opens its job.
 - **Project grid:** auto-fill columns of at least 156px with 12px gaps; each card is a 4:5 thumbnail plus a short body.
 - **Project drawer:** fixed to the right under the header, 35% wide (at least 380px), its own scroll.
-- **Job page:** full-width, three columns that fit the window with no page scroll: steps (300px), chat (flexible, at least 280px), script (320px), separated by 12px drag gutters the user can resize.
+- **Job page:** full-width, two columns that fit the window with no page scroll, split by a drag gutter the user can resize. The crumbs row carries the AI edit's name at its right ("✓ In CapCut as … · Copy name", a green-tint pill), so Progress stays short. Below 1200px wide the chat starts at 360px (drag to widen): at left Progress (stage bar, marks) over Results (no title strip: its head is the jump chips alone, with "Results" kept as a heading for screen readers and "Results: Post" when there is one panel; then one panel per stage, the current stage first, and when it has nothing to show yet the next stage that has); at right Requests (only while a request waits, runs or failed: done ones are in the chat) over Chat. While Claude is idle the chat opens on its last 4 messages, under "Show the earlier chat · N more". The action row sits at the foot of Results, one line when the column is wide enough (it wraps when narrow): the buttons, then one why-line that names the next step at every stage ("Next: check the 4 facts under Post, then tick Posted.") and carries a copy of the tick it names (Retouched or Posted), so the step can be marked where it is read. Ticking Posted while the retouch or the voiceover is still to do asks once ("The retouch and the voiceover are not done yet. Mark the video posted anyway?"). A chip's accessible name leads with its label ("Posted, 4 facts to check, next step"). The header's marks wrap to a second line, right-aligned, before they push the card wider.
 - **Rhythm:** 6, 8, 12, 16 and 28px are the working steps; panels use 14px / 16px padding, sections inside a panel are split by a hairline and 14-18px of space.
 
 ## Elevation & Depth
@@ -229,7 +252,7 @@ Hybrid: mostly flat, with one soft ambient shadow that lifts cards off the bench
 
 ## Shapes
 
-Gently rounded and consistent: 10px on cards, columns and big buttons; 8px on buttons, inputs and rows inside a card; 6px on images inside cards; 4px on small badges and thumbnail tags; full pills for filter chips, status pills, next-step chips and the Back-to-job link. Borders are always 1px hairlines; 1.5px is reserved for the action cards and dashed drop zones. Live dots and step icons are circles.
+Gently rounded and consistent: 10px on cards, columns and big buttons; 8px on buttons, inputs and rows inside a card; 6px on images inside cards; 4px on small badges and thumbnail tags; full pills for filter chips, status pills, progress chips and the Back-to-job link; 2px only on the 4px-wide gutter handle. Borders are always 1px hairlines; 1.5px is reserved for the loud action cards, the progress chip that is your next step, and dashed drop zones. Live dots and step icons are circles.
 
 ## Components
 
@@ -238,18 +261,26 @@ Gently rounded and consistent: 10px on cards, columns and big buttons; 8px on bu
 - **Default:** white with a hairline border; the border turns ink on hover.
 - **Primary:** solid ink with white text, one per panel ("Edit in CapCut"); pure black on hover.
 - **Small:** 4px / 10px padding at caption size, for row actions like Copy.
+- **Copy:** one pattern everywhere. Every copy button carries the copy icon; one that copies a block has a label after it ("Copy", "Copy all", "Copy name"), and one on a single line to record is the icon alone. A click turns it Done Green with a check and "Copied" for a moment; a failed copy says "Couldn't copy" on the button.
 - **Danger:** red text with a pale red border; **Danger solid** is a red fill, only inside a recipe's delete zone.
 - **Disabled:** 45% opacity, no hover.
 
 ### Action cards
-The big blue entry points on Home ("New from clips", "Edit a CapCut project"): a pale blue wash, 1.5px blue border, a 40px solid blue icon tile, title and one-line description. Hover deepens the wash, adds the action glow and lifts 1px.
+The big blue entry points on Home ("New from clips", "Edit a CapCut project"): a pale blue wash, 1.5px blue border, a 40px solid blue icon tile, title and one-line description. Hover deepens the wash, adds the action glow and lifts 1px. **Quiet** (beside Needs you or Do this next, where starting a new edit is the less likely act): white with the Edge border, a 34px blue-tint icon tile with a blue glyph, the title at body size and no description; hover turns the border blue.
 
 ### Chips
-- **Filter chips:** white pills with a muted count; the selected one inverts to ink with white text.
-- **Next-step chips:** small white pills with a circle check box; once done they turn green-tinted with a filled green check.
+- **Filter chips:** white pills with a muted count; the selected one inverts to ink with white text. Set aside is a quiet chip (no border, muted) that always shows its count. Part-way shows only while it is the filter.
+- **Progress chips** (Retouched, Posted): small white pills with a circle check box (#8e8e87 edge, 3.3:1 on white), a toggle; once ticked they turn green-tinted with a Good Ink check. The one that is your next step stays white and unticked, with a 1.5px Action Blue edge and a NEXT tag (blue tint, Action Blue Ink). Never an ink fill: that reads as already on. Posted says "· N facts to check" in Amber Ink while facts wait.
+- **Edit written:** once Claude's part is finished, plain muted caption text with a green check: a status, not a pill or toggle. A message in the chat box reopens the job. Beside it "Claude's log · 22" unfolds Claude's steps (never just "steps", which the stage line uses for the video).
+- **Stage names:** one name per phase everywhere, as the filter chips say it and framed as your step: "To retouch", "To voiceover", "To post", "Posted"; "Claude is editing" only while Claude works. Never "in progress".
 
 ### Cards / Containers
-- **Project card:** 4:5 thumbnail with a dark translucent "Has AI edit" tag at top left and a Learned tag at bottom right, then name (13px, 600), meta (11px, muted) and the stage bar.
+- **Project card:** 4:5 thumbnail (a wide 16:9 or 4:3 frame shows whole, centred on a blurred, darkened copy of itself, so a burned-in hook is never cut at its sides) with a problem tag at top left (red tint for Original not found, Media offline, Empty; quiet white for some files offline), Editing at top right while Claude works, the Learned tag at bottom right (none on posted or set-aside videos), and two small buttons at bottom left on hover or focus: Project (opens the drawer) and Set aside (not on posted videos); the Learned tag hides while they show. The buttons are mouse shortcuts for Space and S, which the card's name announces, so they are hidden from screen readers and the card has no nested controls; a card with a job is a link (it opens the job page), one without is a button. A click on the card opens its job, the same as Enter; Space opens the project. Then name (13px, 600), meta (ago · short recipe: the shape first, "16:9 Voiceover Vlog"), the stage bar (the job page's five segments, Learn faded or dashed as optional), the stage line, and for a problem tag a one-line fix in its colour ("Relink the files in CapCut"). At Post with facts open, the stage line reads "To post · **4 facts to check**".
+- **Lines to record:** at the voiceover step, before the insert, numbered white rows (hairline, 8px corners) with the time in muted caption and the line at body size, held to about 70 characters, each with a Copy button; Copy all above. Stage directions in brackets are never listed. The spoken hook is a Header Wash row (no side stripe; its time label is Ink 2 semibold) with 28px ‹ › buttons to flip through the script's hooks, starting on the recommended one and kept per job across reloads: where a script line already says a hook it takes that line's place and number, otherwise it is an "H" row first. Above the rows: an amber note while the retouch is not done (the times move with a trim), and "Check before recording · N left (M on their lines)" as an amber pill that folds the script's other checks to one line. Every check is a tick (a checkbox to a screen reader), kept by the note's own words so a rewritten script starts fresh: amber with an empty box until you have looked, then muted with a filled Good Ink box; the pill counts what is left ("3 of 4 left") and turns green-tint once all are ticked. A check about one line sits on that line as its own small tick; the script's line numbers in the checks become the list's numbers. Until the retouch is done the list waits folded ("15 lines to record, after your retouch"), with no Copy all. The folded full script has no Copy buttons while the list is there. The full script folds under it. While the retouch is not done, Write script again is hidden (the note says it opens once Retouched is ticked). Notes that ask nothing of you ("confirmed …", "no … needed") are plain muted lines, not ticks. Every tick row in the app has the same tooltip: "Tick once you have checked it". The panel's title ("Voiceover script") uses the same small uppercase label as the other section heads. "Previous version" in the panel's title row swaps back to the script the last rewrite replaced.
+- **Facts to check:** tick rows (as Still to check in CapCut) for the facts the check could not confirm, first; the confirmed ones fold under "N confirmed ›". The tick is the box and the claim; the note and "Appears in: YouTube, TikTok" (the cards that use the fact's numbers) sit under it as selectable caption text. A fact also matches a card when two of its place names appear there. The On-screen hook card leads with the on-screen words of the spoken hook picked under Voiceover, with the card's one Copy and "Goes with spoken hook N under Voiceover: …", so what you say and what shows match; the written alternatives fold under "N other on-screen hooks, not matched to what you say ›", flipped with 28px ‹ › buttons. With no spoken hook the card is the flip alone. Each card's title row has an amber-tint "N facts to check ›" pill that jumps to them; Post's jump chip says "4 cards · 4 to check". Tick rows are checkboxes to a screen reader.
+- **Retouch panel:** while the retouch is still to do (the edit is written, Retouched not ticked, Learn not done), Results leads with "Retouch in CapCut": open the AI edit by name, fix by hand whatever is off, then tick Retouched, with Learn my changes named as the optional step after. Claude's "Still to check in CapCut" list moves here from Progress (its jump chip says "Retouch · 2 to check"), so Progress is shorter; after the retouch the list goes back to Progress while anything is left.
+- **Animation tile:** one frame of the clip's contact sheet, late in the animation (frame 8 of the 4 × 3 sheet), up to 440px wide at 16:9, instead of all twelve frames at thumbnail size. A click opens the whole sheet. A sheet of another size shows whole.
+- **Wide Results:** once the Results column is wider than about 720px, animation tiles sit two to a row and Post's cards flow in two columns, with the facts, Post's heading and its buttons across both. Narrower, everything is one column.
 - **Panel column:** white, Edge border, Card shadow, a Header Wash title strip with a hairline under it, scrolling body.
 - **Needs you card:** white with a 4px amber left stripe and one action.
 - **Recipe card:** white, title, description, meta and a hairline-topped footer.
@@ -261,7 +292,7 @@ White fields with a hairline border and 8px corners. Drop targets use a dashed b
 Text tabs in the header, muted by default, ink with a 2px ink underline when active, soft wash on hover. Crumbs above the job page are small muted text.
 
 ### Stage bar (signature)
-A row of thin 4px segments, one per stage (Edit, Retouch, Learn, Voiceover, Post). Done is green, current is amber and pulsing, next is a darker grey, later stages are hairline grey. Under it, a muted line names the stage ("2 of 4 · Voiceover in progress").
+A row of thin 5px segments, one per stage (Edit, Retouch, Learn, Voiceover, Post). The project cards and the job page draw the same bar. Done is green, current is amber (pulsing only while Claude works on it), next is #8e8e87 (3.3:1 on white), later stages are #d6d6cf, a step darker than the hairline so the bar reads on white. Learn is optional: its segment is faded (55%) once decided and dashed while still to do, with an italic label. A skipped stage is diagonal stripes, so skipped differs from to do by pattern, not only colour. Under it, a line names the stage ("Voiceover in progress · 2 of 4 done · Learn done (optional)").
 
 ### Status pills and badges
 Pills (11px, 700, full round) say the job state: working (blue tint, with a pulsing dot), waiting (amber tint), done (green tint). Badges (11px, 4px corners) tag script lines and queue rows: pop-up (amber), b-roll (blue), cut (red), stop (red).

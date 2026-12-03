@@ -217,6 +217,7 @@ def project_list():
             "job": {"id": j["id"], "state": j["state"], "updated": j.get("updated")} if j else None,
             "learn_open": recipes.open_count(j["edit"]) if j else 0,   # Learn changes still to place, as the job page shows
             "checks_open": sum(not c["done"] for c in j.get("checks") or []) if j else 0,   # still to check in CapCut
+            **({"post_cards": (ps := post_state(j))["cards"], "facts_open": ps["facts_open"]} if j else {"post_cards": False, "facts_open": 0}),
             "set_aside": bool(st.get("set_aside")),   # the user won't finish it: out of Home's counts, under its own chip
         })
     rows.sort(key=lambda r: r["changed"], reverse=True)
@@ -512,10 +513,22 @@ def vo_takes(copy):
 def voiceover_view(j, copy=None):
     """The voiceover script (markdown, shown on the page), the side run writing it, and the takes waiting to go in."""
     f = Path(j["edit"]) / "vo" / "script.md"
+    p = f.with_name("script.prev.md")
     vo = "after" if vo_after(j) else (j.get("choices") or {}).get("voiceover")
-    return {"order": vo, "script": f.read_text(encoding="utf-8") if f.exists() else "",
+    text = f.read_text(encoding="utf-8") if f.exists() else ""
+    ticks = post.load(f.with_name("checked.json"), []) or []
+    return {"order": vo, "script": text, "checked": [t for t in ticks if isinstance(t, str) and t in text],
             "task": tasks.state(j, "voiceover"), "inserted": (Path(j["edit"]) / "capcut.before-vo.json").exists(),
-            "takes": vo_takes(copy) if f.exists() else 0}
+            "takes": vo_takes(copy) if f.exists() else 0,
+            "previous": p.exists() and p.read_text(encoding="utf-8") != text}
+
+
+def post_state(j):
+    """For Home: whether the post cards are written, and how many facts still wait for a check."""
+    c = post.load(Path(j["edit"]) / "post" / "cards.json", {}) if j else {}
+    c = c or {}
+    return {"cards": any(c.get(k) for k in ("hooks", "youtube", "tiktok", "facebook")),
+            "facts_open": sum(1 for f in c.get("facts") or [] if f.get("status") != "ok" and not f.get("checked"))}
 
 
 CARD_KEYS = {"hooks": ("hooks", "pick"), "youtube": ("youtube",), "tiktok": ("tiktok",), "facebook": ("facebook",)}
@@ -561,10 +574,25 @@ INSERT_ASK = ("I recorded my voiceover takes and added them to the media panel o
               "and when you need me (hand edits that would be lost, CapCut open) use jobs.py wait.")
 
 
-def voiceover_start(job_id):
+def voiceover_start(job_id, body=None):
+    """Write the voiceover script. A script already there is kept as script.prev.md first, so Previous version can
+    put it back (you may have recorded from it). body {"restore": true}: swap the two instead of writing."""
     j = jobs.get(job_id)
     if not j.get("done_once"):
         raise ValueError("The edit is not in CapCut yet")
+    vo = Path(j["edit"]) / "vo"
+    if (body or {}).get("restore"):
+        cur, prev = vo / "script.md", vo / "script.prev.md"
+        if not prev.exists():
+            raise ValueError("No earlier version of the script")
+        if tasks.busy(j):
+            raise ValueError("Wait for the script being written to finish")
+        a, b = cur.read_text(encoding="utf-8") if cur.exists() else "", prev.read_text(encoding="utf-8")
+        cur.write_text(b, encoding="utf-8")
+        prev.write_text(a, encoding="utf-8")
+        return voiceover_view(j)
+    if (vo / "script.md").exists() and not tasks.busy(j):
+        shutil.copyfile(vo / "script.md", vo / "script.prev.md")
     jobs.set_project(j["project"], stages={"voiceover": "doing"}, needs_you=None)
     return tasks.spawn(job_id, "voiceover")
 
@@ -595,6 +623,33 @@ def post_start(job_id, body):
     keep_previous(j)
     jobs.set_project(j["project"], stages={"post": "doing"}, needs_you=None)
     return tasks.spawn(job_id, "post")
+
+
+def fact_checked(job_id, n, done=True):
+    """Tick a fact the check could not confirm (or flagged) once you have looked at it yourself; done=False unticks.
+    The tick lives on the fact, so a new fact check starts the list fresh."""
+    j = jobs.get(job_id)
+    f = Path(j["edit"]) / "post" / "cards.json"
+    c = post.load(f, {}) or {}
+    facts = c.get("facts") or []
+    if not isinstance(n, int) or not 0 <= n < len(facts):
+        raise ValueError("No such fact")
+    facts[n]["checked"] = bool(done)
+    post.save(f, c)
+    return post_view(j)
+
+
+def vo_checked(job_id, text, done=True):
+    """Tick a "Check before recording" note once you have looked; done=False unticks. A tick is kept by the note's
+    own words, so a rewritten script (new notes) starts with none ticked."""
+    j = jobs.get(job_id)
+    f = Path(j["edit"]) / "vo" / "script.md"
+    if not isinstance(text, str) or not text.strip() or not f.exists() or text not in f.read_text(encoding="utf-8"):
+        raise ValueError("No such check in the script")
+    c = f.with_name("checked.json")
+    ticks = [t for t in (post.load(c, []) or []) if isinstance(t, str) and t != text]
+    post.save(c, ticks + [text] if done else ticks)
+    return voiceover_view(j)
 
 
 def facts_start(job_id):
@@ -1115,6 +1170,12 @@ class Handler(BaseHTTPRequestHandler):
             m = re.match(r"^/api/job/([^/]+)/checked$", path)
             if m:
                 return self.js(jobs.checked(m.group(1), body.get("n"), body.get("done", True)))
+            m = re.match(r"^/api/job/([^/]+)/vocheck$", path)
+            if m:
+                return self.js(vo_checked(m.group(1), body.get("text"), body.get("done", True)))
+            m = re.match(r"^/api/job/([^/]+)/fact$", path)
+            if m:
+                return self.js(fact_checked(m.group(1), body.get("n"), body.get("done", True)))
             m = re.match(r"^/api/job/([^/]+)/learn(/start|/undo)?$", path)
             if m:
                 return self.js(learn_start(m.group(1)) if m.group(2) == "/start" else
@@ -1122,7 +1183,7 @@ class Handler(BaseHTTPRequestHandler):
             m = re.match(r"^/api/job/([^/]+)/(voiceover|insert|post|facts|posted)$", path)
             if m:
                 jid, act = m.groups()
-                return self.js({"voiceover": lambda: voiceover_start(jid), "insert": lambda: insert_start(jid),
+                return self.js({"voiceover": lambda: voiceover_start(jid, body), "insert": lambda: insert_start(jid),
                                 "post": lambda: post_start(jid, body), "facts": lambda: facts_start(jid),
                                 "posted": lambda: posted(jid, bool(body.get("undo")))}[act]())
             m = re.match(r"^/api/project/(.+)/aside$", path)
@@ -1297,6 +1358,24 @@ def demo():
         assert jv["stages"]["voiceover"] == "todo" and jv["voiceover"]["order"] == "after", (jv["stages"], jv["voiceover"]["order"])
         assert jv["voiceover"]["takes"] == 0, "no recorded audio in the copy's media yet"
         assert next(p for p in project_list() if p["name"] == "Talk")["stages"]["voiceover"] == "todo", "Home agrees"
+        # Previous version: the script a rewrite replaced swaps back, and again swaps forward
+        assert not jv["voiceover"]["previous"]
+        vf.with_name("script.prev.md").write_text("# Older\n", encoding="utf-8")
+        v2 = voiceover_start(jt["id"], {"restore": True})
+        assert v2["script"] == "# Older\n" and v2["previous"], v2["script"]
+        assert voiceover_start(jt["id"], {"restore": True})["script"] == "# Voiceover script\n"
+        vf.with_name("script.prev.md").unlink()
+        # a check before recording is ticked by its words, and unticked; a note not in the script is refused
+        vf.write_text("## Check before recording\n\n- The noodle soup (line 6) is lomi?\n", encoding="utf-8")
+        assert vo_checked(jt["id"], "The noodle soup (line 6) is lomi?")["checked"] == ["The noodle soup (line 6) is lomi?"]
+        assert vo_checked(jt["id"], "The noodle soup (line 6) is lomi?", False)["checked"] == []
+        for bad in ("Not a note", "", None, 3):
+            try:
+                vo_checked(jt["id"], bad)
+                raise AssertionError(f"check {bad!r} accepted")
+            except ValueError:
+                pass
+        vf.with_name("checked.json").unlink()
         vf.unlink()
         assert job_view(jt["id"])["stages"]["voiceover"] == "skipped"
         posted(jt["id"])   # posted with no captions written here
@@ -1316,6 +1395,18 @@ def demo():
         assert pv["cards"]["posted"] and state("Talk")["stages"]["post"] == "done" and not pv["busy"]
         pv = posted(jt["id"], undo=True)
         assert "posted" not in pv["cards"] and state("Talk")["stages"]["post"] == "doing"
+        # a fact the check could not confirm is ticked once you have looked yourself, and unticked again
+        post.merge_cards(jt["edit"], {"facts": [{"claim": "A", "status": "ok"}, {"claim": "B", "status": "check"}]})
+        assert fact_checked(jt["id"], 1)["cards"]["facts"][1]["checked"] is True
+        assert fact_checked(jt["id"], 1, False)["cards"]["facts"][1]["checked"] is False
+        talk = next(p for p in project_list() if p["name"] == "Talk")
+        assert talk["post_cards"] and talk["facts_open"] == 1, (talk["post_cards"], talk["facts_open"])
+        for bad in (2, -1, "1", None):
+            try:
+                fact_checked(jt["id"], bad)
+                raise AssertionError(f"fact {bad!r} accepted")
+            except ValueError:
+                pass
         # Write again keeps the card it replaces; Previous version swaps it back, and again swaps forward
         assert post_start(jt["id"], {"card": "tiktok"})["state"] == "running"
         tasks._set(jt, "card", state="done")

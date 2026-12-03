@@ -74,6 +74,8 @@ Write `edits/<name>/vo/script.md` (the Write tool), in this order:
 3. `## Script`: the table.
 4. `## Check before recording`: every unconfirmed number, the peso rate used, any name you were unsure of, garbled
    on-camera bits to cut or mute. Add that the times follow the timeline as it is now, so a trim moves them.
+   One bullet per claim, each short enough to tick once checked (the job page makes every bullet a tick), and name
+   the line it is on ("line 9", "hook #4") so the tick sits on that line.
 
 Then reply in 2-3 lines: the type and length, how many voiceover lines, the recommended hook, how many things to
 check. The app shows the script itself on the page; do not paste it in the reply.

@@ -59,6 +59,7 @@
   .chip.on { background: var(--ink); border-color: var(--ink); color: #fff; }
   .chip .n { color: var(--muted); margin-left: 4px; }
   .chip.on .n { color: rgba(255,255,255,.7); }
+  .chip.quiet:not(.on) { border-color: transparent; background: none; color: var(--muted); }   /* Set aside: there when wanted, no count to pull the eye */
   .chips .find { margin-left: auto; display: flex; gap: 8px; align-items: center; }
   .chips input[type="search"] { width: 220px; border: 1px solid var(--edge); border-radius: 999px; padding: 5px 12px; background: var(--panel); }
   .chips select { border: 1px solid var(--edge); border-radius: 999px; padding: 5px 10px; background: var(--panel); }
@@ -113,6 +114,8 @@
   .meta2 { display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-top: 3px; }
   .meta2 .stage.open { color: var(--ink-2); }
   .meta2 .stage b { color: var(--amber-ink); font-weight: 600; }
+  .fixline { margin-top: 2px; font-size: var(--fs-xs); color: var(--muted); }
+  .fixline.bad { color: var(--bad); }
   .meta2 .stage { margin-top: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .learned { position: absolute; bottom: 6px; right: 6px; font-size: var(--fs-label); border-radius: 10px; padding: 1px 7px; background: rgba(255,255,255,.92); color: var(--muted); }
   .learned.yes { background: #e3f4e8; color: var(--good-ink); }
@@ -136,6 +139,12 @@
   .action:hover .ico { box-shadow: 0 2px 8px rgba(47,111,237,.35); }
   .action .title { font-weight: 600; font-size: 15px; }
   .action .sub { color: var(--muted); font-size: var(--fs-xs); margin-top: 2px; }
+  /* beside Do this next or Needs you, starting a new edit is the less likely act: white, the blue only on the icon */
+  .actions.quiet .action { background: var(--panel); border: 1px solid var(--edge); }
+  .actions.quiet .action:hover, .actions.quiet .action:focus-visible { background: var(--panel); border-color: var(--accent); box-shadow: 0 4px 14px rgba(0,0,0,.08); }
+  .actions.quiet .action .ico { background: #e3edff; color: var(--accent); width: 34px; height: 34px; }
+  .actions.quiet .action:hover .ico { box-shadow: none; }
+  .actions.quiet .action .title { font-size: var(--fs-body); }
   .row { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; margin-bottom: 10px; }
   .row .k { color: var(--muted); font-size: 12px; }
   .needs { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; }
@@ -166,7 +175,7 @@
   .drawer .aside { margin: -4px 0 12px; display: flex; gap: 10px; align-items: center; }
   .drawer .aside .btn { flex: none; white-space: nowrap; }
   /* Set aside from the grid: a small button on the thumbnail, shown on hover or when the card has focus */
-  .qaside { position: absolute; top: 6px; right: 6px; z-index: 1; display: none; border: 0; border-radius: 10px; padding: 2px 8px;
+  .qaside { position: absolute; bottom: 6px; left: 6px; z-index: 1; display: none; border: 0; border-radius: 10px; padding: 2px 8px;
             background: rgba(28,28,26,.82); color: #fff; font: inherit; font-size: var(--fs-label); font-weight: 600; cursor: pointer; }
   .qaside:hover { background: var(--ink); }
   .card.proj:hover .qaside, .card.proj:focus-within .qaside, .card.proj:focus .qaside { display: block; }
@@ -289,7 +298,7 @@
   .js.skipped .lb { text-decoration: line-through; }
   .jbar-line { margin-top: 6px; font-size: var(--fs-xs); color: var(--muted); }
   .jbar-line b { color: var(--ink); font-weight: 600; }
-  .marks { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .marks { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
   .hd-right { display: inline-flex; align-items: center; gap: 10px; flex: none; }
   .an-more { background: none; border: 0; padding: 5px 0; margin: -5px 0; color: var(--accent); font-size: var(--fs-xs); cursor: pointer; }
   @media (prefers-reduced-motion: reduce) { .dot, .pill.work.live::before, .pstep.doing.live, .js.doing.live .seg { animation: none; } }
@@ -379,10 +388,16 @@
   .pchip:hover:not(:disabled) { border-color: var(--ink); }
   .pchip .pbox { width: 15px; height: 15px; border-radius: 50%; border: 1.5px solid #c4c4bd; display: inline-flex; align-items: center; justify-content: center; font-size: var(--fs-label); line-height: 1; }
   .pchip.on { background: #e3f4e8; border-color: #b9e2c5; color: var(--good-ink); }
-  /* the mark that is the next step (Retouched, while you retouch): drawn as the page's one primary */
-  .pchip.next { background: var(--ink); border-color: var(--ink); color: #fff; font-weight: 600; padding: 6px 14px 6px 8px; }
-  .pchip.next:hover:not(:disabled) { background: var(--ink-2); border-color: var(--ink-2); }
-  .pchip.next .pbox { border-color: #fff; }
+  /* the mark that is your next step: still an unticked toggle (white, empty box), with an accent edge and a Next word,
+     so it never reads as already on */
+  .pchip.next { border: 1.5px solid var(--accent); color: var(--ink); font-weight: 600; padding: 4px 6px 4px 6px; }
+  .pchip.next:hover:not(:disabled) { border-color: #2459c9; background: #f3f7ff; }
+  .pchip.next .pbox { border-color: var(--accent); }
+  .pchip .nx { margin-left: 2px; padding: 1px 6px; border-radius: 999px; background: #e3edff; color: #2459c9; font-size: var(--fs-label); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+  .pchip .pc-warn { color: var(--amber-ink); font-weight: 600; }
+  /* Claude's part is finished: a status, not a toggle; Reopen goes to the chat box */
+  .jdone { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-xs); padding: 4px 10px; border-radius: 999px; background: #e3f4e8; color: var(--good-ink); }
+  .marks .linkish { font-size: var(--fs-xs); }
   .pchip.on .pbox { background: var(--good); border-color: var(--good); color: #fff; }
   .pchip:disabled { cursor: default; }
   .pchip.fixed { cursor: default; }
@@ -482,6 +497,18 @@
   .err-line button { background: none; border: 0; padding: 0; color: var(--bad); font-size: var(--fs-xs); text-decoration: underline; cursor: pointer; }
   .vo details summary { cursor: pointer; font-size: var(--fs-xs); color: var(--muted); margin-bottom: 6px; }
   .vo .script { font-size: var(--fs-sm); overflow-x: auto; }
+  .vo .script > div, .vo .script > .li { max-width: 75ch; }   /* prose lines of the script: a readable measure; tables keep their width */
+  /* Lines to record: what you read at the mic, numbered in order, at a reading size */
+  .rec { margin: 2px 0 12px; }
+  .rec-h { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: var(--fs-xs); color: var(--muted); margin-bottom: 8px; }
+  .rec-h .vcopyall { flex: none; }
+  .rec-l { list-style: none; margin: 0; padding: 0; counter-reset: rec; display: grid; gap: 6px; max-width: 80ch; }
+  .rec-l li { position: relative; counter-increment: rec; display: grid; grid-template-columns: 26px 1fr; gap: 1px 8px; padding: 8px 46px 8px 10px;
+              border: 1px solid var(--line); border-radius: var(--radius); background: #fff; }
+  .rec-l li::before { content: counter(rec); grid-row: span 2; font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .rec-at { font-size: var(--fs-xs); color: var(--muted); font-variant-numeric: tabular-nums; }
+  .rec-at:empty { display: none; }
+  .rec-say { font-size: var(--fs-body); line-height: 1.45; max-width: 70ch; }
   .md-h { font-weight: 700; margin: 10px 0 4px; }
   .pc { border: 1px solid var(--line); background: #fff; border-radius: 8px; padding: 10px 12px; margin-top: 8px; }
   .pc-hd { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
@@ -506,7 +533,8 @@
   .vcopyall { display: inline-flex; align-items: center; gap: 6px; color: var(--accent); border-color: var(--accent); font-weight: 600; }
   .vcopyall:hover { background: var(--accent); color: #fff; }
   .facts { font-size: var(--fs-sm); display: grid; gap: 4px; margin-top: 6px; max-width: 58ch; }
-  .facts .f-ok { color: var(--good-ink); } .facts .f-check { color: #a36a00; } .facts .f-wrong { color: var(--bad); }
+  .facts .f-ok, .facts .f-mine { color: var(--good-ink); } .facts .f-check { color: var(--amber-ink); } .facts .f-wrong { color: var(--bad); }
+  .facts .f-row { color: var(--ink); text-align: left; font: inherit; cursor: pointer; }
   .post-btns { display: flex; gap: 6px; margin-top: 10px; flex-wrap: wrap; }
 </style>
 </head>
@@ -591,13 +619,16 @@ function phase(p) {
   return at;
 }
 
+const PARTWAY = ["retouch", "voiceover", "post"];   // edited, not posted: what Do this next carries on
 function chipCount(id) {   // how many a chip shows, within the search when there is one
-  return data.projects.filter(p => findQ(p.name) && (id === "all" ? !p.set_aside : id === "needs" ? !!p.needs_you : phase(p) === id)).length;
+  return data.projects.filter(p => findQ(p.name) && (id === "all" ? !p.set_aside : id === "needs" ? !!p.needs_you
+    : id === "partway" ? PARTWAY.includes(phase(p)) : phase(p) === id)).length;
 }
 function findQ(name) { const q = homeQ.trim().toLowerCase(); return !q || name.toLowerCase().includes(q); }
 function matches(p) {
   if (filter === "all") return !p.set_aside;   // set aside: only under its own chip
   if (filter === "needs") return !!p.needs_you;
+  if (filter === "partway") return PARTWAY.includes(phase(p));
   return phase(p) === filter;
 }
 
@@ -609,7 +640,16 @@ function learnMark(p) {
   if (p.learn_open) return `<span class="learned doing" title="Learn found changes that wait for you to place them, on the job page">${p.learn_open} to place</span>`;
   if (st === "done") return `<span class="learned yes" title="Your hand changes to this edit were learned into your style">Learned ✓</span>`;
   if (st === "doing") return `<span class="learned work" title="Learning from your hand changes">Learning…</span>`;
+  if (p.set_aside || phase(p) === "posted") return "";   // Learn is optional: no standing "not learned" on finished work
   return `<span class="learned" title="Optional: Learn from my changes on the job page teaches your style from your hand changes">Not learned</span>`;
+}
+
+/* A recipe as a card can show it: the shape first, then the name without the shape words that a narrow line would cut
+   ("Voiceover Vlog (Hor…" → "16:9 Voiceover Vlog"). The full name stays in the title. */
+function recipeShort(r) {
+  if (!r) return "No recipe yet";
+  const name = r.name.replace(/\s*\((horizontal|vertical|wide|tall|landscape|portrait)\)/gi, "").replace(/\s*\b(9:16|16:9|1:1|4:5)\b/g, "").trim() || r.name;
+  return r.aspect ? `${r.aspect} ${name}` : name;
 }
 
 function card(p) {
@@ -631,18 +671,23 @@ function card(p) {
     !p.media && !p.ai_edit && ["Empty", "Nothing imported yet: add videos in CapCut", "bad"],
     live && p.offline && !allOff && [`${plural(p.offline, "file")} offline`, `${plural(p.offline, "file")} of ${p.media} this project uses moved or were deleted. Relink them in CapCut if the edit needs them.`, "quiet"]].filter(Boolean);
   const tag = flags.length ? `<span class="tag ${flags[0][2]}" title="${esc(flags.map(f => f[1]).join(" "))}">${esc(flags[0][0])}</span>` : "";
+  // the fix for a flag is said on the card, not only in the tag's tooltip
+  const FIX = { "Original not found": "Only the AI edit is left", "Media offline": "Relink the files in CapCut", "Empty": "Add videos in CapCut" };
+  const fix = flags.length && flags[0][2] === "bad" && FIX[flags[0][0]] ? FIX[flags[0][0]] : flags.length && flags[0][2] === "quiet" ? "Relink in CapCut if needed" : "";
   const busy = p.job && (p.job.state === "working" || p.job.state === "queued") ? `<span class="tag r"><span class="dot"></span>Editing</span>` : "";
   const sel = panel && panel.name === p.name ? " sel" : "";
+  const canAside = !busy && (p.set_aside || phase(p) !== "posted");   // a posted video is finished: nothing to set aside
   return `<div class="card proj${sel}" data-project="${esc(p.name)}" ${p.job ? `data-job="${esc(p.job.id)}"` : ""} role="button" tabindex="0" ${findQ(p.name) ? "" : "hidden"}
-      aria-label="${esc(p.name)}: ${nDone} of ${steps.length}, ${esc(stageLine(p))}${flags.map(f => ", " + f[0].toLowerCase()).join("")}${p.learn_open ? `, ${p.learn_open} to place` : ""}${p.checks_open ? `, ${p.checks_open} to check in CapCut` : ""}.${p.job ? " Enter opens the job page, Space the project." : ""} S to ${p.set_aside ? "bring back" : "set aside"}"
+      aria-label="${esc(p.name)}: ${nDone} of ${steps.length}, ${esc(stageLine(p))}${flags.map(f => ", " + f[0].toLowerCase()).join("")}${p.learn_open ? `, ${p.learn_open} to place` : ""}${p.checks_open ? `, ${p.checks_open} to check in CapCut` : ""}.${p.job ? " Enter opens the job page, Space the project." : ""}${canAside ? ` S to ${p.set_aside ? "bring back" : "set aside"}` : ""}${fix ? `. ${esc(fix)}` : ""}"
       title="${p.ai_edit ? "AI edit: " + esc(p.ai_edit) : "Not edited yet"}">
-    <div class="thumb">${tag}${busy}${learnMark(p)}${busy ? "" : `<button class="qaside" data-qaside="${esc(p.name)}" data-undo="${p.set_aside ? 1 : ""}" tabindex="-1"
+    <div class="thumb">${tag}${busy}${learnMark(p)}${!canAside ? "" : `<button class="qaside" data-qaside="${esc(p.name)}" data-undo="${p.set_aside ? 1 : ""}" tabindex="-1"
         title="${p.set_aside ? "Bring it back into Home's counts" : "Won't finish it? Hide it from Home's counts (S)"}">${p.set_aside ? "Bring back" : "Set aside"}</button>`}<img loading="lazy" src="/thumb/${encodeURIComponent(p.name)}" alt="" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'none',textContent:'No preview'}))"></div>
     <div class="body">
       <div class="name" title="${esc(p.name)}">${esc(p.name)}</div>
-      <div class="meta" title="Changed ${esc(fullDate(p.changed))}">${ago(p.changed)} · ${recipe ? esc(recipe.name) : "No recipe yet"}</div>
+      <div class="meta" title="Changed ${esc(fullDate(p.changed))}${recipe ? ` · ${esc(recipe.name)}` : ""}">${ago(p.changed)} · ${esc(recipeShort(recipe))}</div>
       <div class="pbar" style="grid-template-columns: repeat(${all.length}, 1fr)" title="${all.map(s => STAGE_NAMES[s] + ": " + (said[p.stages[s]] || p.stages[s])).join(" · ")}">${bar}</div>
       <div class="meta2"><div class="stage ${live ? "open" : ""}">${esc(stageLine(p))}${p.checks_open ? ` · <b>${p.checks_open} to check</b>` : ""}</div></div>
+      ${fix ? `<div class="fixline ${flags[0][2]}">${esc(fix)}</div>` : ""}
     </div>
   </div>`;
 }
@@ -655,14 +700,16 @@ function carryOn() {
   if (!data) return { top: null, going: [] };
   const going = data.projects.filter(p => !p.set_aside && !p.needs_you && p.job && DO_NEXT[phase(p)]).sort((a, b) => b.changed - a.changed);
   const opened = recentJobs().map(x => going.find(p => p.job.id === x.id)).find(Boolean);
-  return { top: opened || going[0] || null, going };
+  // why says how it was picked, on its small line, so the pick is never a mystery
+  return { top: opened || going[0] || null, going, why: opened ? "You opened this last" : going[0] ? "Changed last" : "" };
 }
 
 function projectsPage() {
   const ps = data.projects;
-  if (!["all", "needs"].includes(filter) && !ps.some(p => phase(p) === filter)) { filter = "all"; saveHome(); }   // its last project moved on
-  // [id, label, count within the search, total]: an empty stage is no chip
-  const chips = [["all", "All", chipCount("all"), 1], ["needs", "Needs you", chipCount("needs"), ps.filter(p => p.needs_you).length]]
+  if (!["all", "needs"].includes(filter) && !ps.some(p => filter === "partway" ? PARTWAY.includes(phase(p)) : phase(p) === filter)) { filter = "all"; saveHome(); }   // its last project moved on
+  // [id, label, count within the search, total]: an empty stage is no chip; Part-way shows only while it is the filter
+  const chips = [["all", "All", chipCount("all"), 1], ["needs", "Needs you", chipCount("needs"), ps.filter(p => p.needs_you).length],
+    ["partway", "Part-way", chipCount("partway"), 0]]
     .concat(PHASES.map(([id, label]) => [id, label, chipCount(id), ps.filter(p => phase(p) === id).length]))
     .filter(([id, , , t]) => t || id === filter);
   const order = PHASES.map(x => x[0]);
@@ -683,26 +730,27 @@ function projectsPage() {
       `<a href="#job/${encodeURIComponent(p.job.id)}">${plural(p.learn_open, "change")} to place in Learn · ${esc(p.name)}</a>`).join("")}</div>` : "";
   // one video to carry on with (carryOn), named by what you do next; the rest wait in the grid below (their cards
   // already say their step), so nothing is listed twice
-  const { top, going } = carryOn(), topRecipe = top && data.recipes.find(r => r.id === top.recipe);
-  const upnext = top ? `<h2>Do this next</h2>
+  const { top, going, why } = carryOn(), topRecipe = top && data.recipes.find(r => r.id === top.recipe);
+  // with nothing in Needs you, the heading still says so: the blocked list is never just missing
+  const upnext = top ? `<h2>Do this next${needs ? "" : `<span class="h2note">· nothing is blocked on you</span>`}</h2>
     <a class="dnext" href="#job/${encodeURIComponent(top.job.id)}" aria-label="${esc(DO_NEXT[phase(top)])}: ${esc(top.name)}, ${esc(stageLine(top).toLowerCase())}${top.checks_open ? `, ${top.checks_open} to check in CapCut` : ""}. Open the job page">
       <img loading="lazy" src="/thumb/${encodeURIComponent(top.name)}" alt="" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'none'}))">
       <span class="t"><span class="w">${esc(DO_NEXT[phase(top)])}${top.checks_open ? ` · <b>${top.checks_open} to check in CapCut</b>` : ""}</span>
         <span class="p" title="${esc(top.name)}">${esc(top.name)}</span>
-        <span class="when" title="Changed ${esc(fullDate(top.changed))}">${esc(stageLine(top))} · ${ago(top.changed)} · ${topRecipe ? esc(topRecipe.name) : "No recipe yet"}</span></span>
+        <span class="when" title="Changed ${esc(fullDate(top.changed))}${topRecipe ? ` · ${esc(topRecipe.name)}` : ""}">${esc(why)} · ${esc(stageLine(top))} · ${ago(top.changed)} · ${esc(recipeShort(topRecipe))}</span></span>
       <span class="btn primary go" aria-hidden="true">Open the job</span></a>
-    ${going.length > 1 ? `<div class="dn-more">${plural(going.length - 1, "more video")} part-way · <button class="linkish" data-skipgrid>see them in the projects</button></div>` : ""}` : "";
+    ${going.length > 1 ? `<div class="dn-more">${plural(going.length - 1, "more video")} part-way · <button class="linkish" data-partway>show them</button></div>` : ""}` : "";
   const needsSec = needs || opt ? `<h2>Needs you</h2>${needs || `<div class="empty">Nothing is blocked on you.</div>`}${opt}` : "";
   return `<h1 class="sr-only">Home: your CapCut projects</h1><button class="btn small skip" data-skipgrid>Skip to the projects</button>${live}
     <div class="home-top ${needsSec || upnext ? "split" : ""}">${needsSec || upnext ? `<div class="ht-main">${needsSec}${upnext}</div>` : ""}
     <div class="ht-side">${needsSec || upnext ? `<h2>Start a new edit</h2>` : ""}
-    <div class="actions">
+    <div class="actions${needsSec || upnext ? " quiet" : ""}">
       <button class="action" data-newclips><span class="ico"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span><span><div class="title">New from clips</div><div class="sub">Drop videos and photos, pick a recipe. The app makes the CapCut project and edits it.</div></span></button>
       <button class="action" data-pickproject><span class="ico"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z"/><path d="m13.5 6.5 4 4"/></svg></span><span><div class="title">Edit a CapCut project</div><div class="sub">Pick a project already in CapCut, even one with only the media imported.</div></span></button>
     </div>
     </div></div>
     <h2>CapCut projects${needsSec || upnext ? "" : `<span class="h2note">· nothing needs you right now</span>`}</h2>
-    <div class="chips" role="group" aria-label="Show projects">${chips.map(([id, label, n]) => `<button class="chip ${filter === id ? "on" : ""}" data-filter="${id}" aria-pressed="${filter === id}">${esc(label)}<span class="n">${n}</span></button>`).join("")}
+    <div class="chips" role="group" aria-label="Show projects">${chips.map(([id, label, n]) => `<button class="chip ${filter === id ? "on" : ""}${id === "aside" ? " quiet" : ""}" data-filter="${id}" aria-pressed="${filter === id}" ${id === "aside" ? `aria-label="Set aside, ${n}"` : ""}>${esc(label)}${id !== "aside" || filter === id ? `<span class="n">${n}</span>` : ""}</button>`).join("")}
       <span class="find">
         <input type="search" id="hq" placeholder="Search projects  ( / )" aria-label="Search projects by name" value="${esc(homeQ)}">
         <select id="hsort" aria-label="Sort projects">${[["changed", "Last changed"], ["name", "Name"], ["stage", "Stage"]].map(([k, v]) => `<option value="${k}" ${homeSort === k ? "selected" : ""}>${v}</option>`).join("")}</select>
@@ -1518,29 +1566,61 @@ function taskLine(t, what) {
 }
 function voPanel(V) {
   if (!V || (!V.script && !V.task)) return "";
+  // the script's own first heading repeats this panel's name: dropped
+  const script = (V.script || "").replace(/^#\s+voiceover script\b[^\n]*\n+/i, "");
+  // before the insert, the panel opens on what you record: only the lines to say, in order, each with Copy;
+  // the full script (hooks, what is on screen, the checks) folds under it
+  const rec = V.script && !V.inserted ? recLines(script) : [];
+  const next = V.takes ? `${plural(V.takes, "take")} in the AI edit's media: Insert voiceover puts them on their lines`
+    : "Record these, add the takes to the AI edit's media in CapCut, then Insert voiceover";
   return `<div class="vo"><h3>Voiceover script</h3>${taskLine(V.task, "the voiceover script")}
-    ${V.script ? `<details ${V.inserted ? "" : "open"}><summary>${V.inserted ? "Inserted on the timeline · show the script" : V.takes ? `${plural(V.takes, "take")} in the AI edit's media: Insert voiceover puts them on their lines` : "Record these lines, add the takes to the AI edit's media in CapCut, then Insert voiceover"}</summary><div class="script">${voCopy(md(V.script))}</div></details>` : ""}
+    ${rec.length ? `<div class="rec"><div class="rec-h"><span>${esc(next)}. Pick your hook in the full script.</span>${rec.length > 1 ? `<button class="btn small vcopyall" data-vocopy="${esc(rec.map(x => x.say).join("\n\n"))}" title="Every line to record, one paragraph each">${COPY_ICON}<span>Copy all ${rec.length} lines</span></button>` : ""}</div>
+      <ol class="rec-l" aria-label="Lines to record">${rec.map(x => `<li><span class="rec-at">${esc(x.at)}</span><span class="rec-say">${esc(x.say)}</span><button class="vcopy" data-vocopy="${esc(x.say)}" title="Copy this line" aria-label="Copy this line">${COPY_ICON}</button></li>`).join("")}</ol></div>` : ""}
+    ${V.script ? `<details ${V.inserted || rec.length ? "" : "open"}><summary>${V.inserted ? "Inserted on the timeline · show the script" : rec.length ? "Full script: hooks, what's on screen, checks before recording" : next}</summary><div class="script">${voCopy(md(script))}</div></details>` : ""}
   </div>`;
 }
-/* A Copy button on every line to record (the "Say" column, not the "(keep: ...)" rows where the footage talks),
-   and one above each such table for all its lines at once */
+/* A Copy button on every line to record (the "Say" column), never on a stage direction: a cell that is all in
+   brackets ("(no VO)", "(hook goes at 0:04.5)", "(keep: ...)") is not said. Copy all for a table of lines said in a
+   row; the hooks table is alternatives, so each hook copies on its own. */
 const COPY_ICON = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>`;
 const CHECK_ICON = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>`;
+const isDirection = t => !t || /^\([\s\S]*\)$/.test(t) || /^\(keep\b/i.test(t);
+const sayCol = tb => [...tb.rows[0].cells].findIndex(c => /^say\b/i.test(c.textContent.trim()));
+function tableHeading(tb) {   // the markdown heading a table sits under ("Opening hooks", "Script")
+  let e = tb.previousElementSibling;
+  while (e && !e.classList.contains("md-h")) e = e.previousElementSibling;
+  return e ? e.textContent : "";
+}
+function recLines(script) {   // the lines to record, in order, from every Say table but the hooks
+  const t = document.createElement("template");
+  t.innerHTML = md(script);
+  const out = [];
+  t.content.querySelectorAll("table.mdt").forEach(tb => {
+    const col = sayCol(tb);
+    if (col < 0 || /hook/i.test(tableHeading(tb))) return;
+    const tc = [...tb.rows[0].cells].findIndex(c => /^time\b/i.test(c.textContent.trim()));
+    [...tb.rows].slice(1).forEach(r => {
+      const say = r.cells[col] ? r.cells[col].textContent.trim() : "";
+      if (!isDirection(say)) out.push({ say, at: tc >= 0 && r.cells[tc] ? r.cells[tc].textContent.trim() : "" });
+    });
+  });
+  return out;
+}
 function voCopy(html) {
   const t = document.createElement("template");
   t.innerHTML = html;
   t.content.querySelectorAll("table.mdt").forEach(tb => {
-    const col = [...tb.rows[0].cells].findIndex(c => /^say\b/i.test(c.textContent.trim()));
+    const col = sayCol(tb);
     if (col < 0) return;
     const lines = [];
     [...tb.rows].slice(1).forEach(r => {
       const c = r.cells[col], text = c ? c.textContent.trim() : "";
-      if (!text || /^\(keep\b/i.test(text)) return;
+      if (isDirection(text)) return;
       lines.push(text);
       c.classList.add("vline");
       c.insertAdjacentHTML("beforeend", `<button class="vcopy" data-vocopy="${esc(text)}" title="Copy this line" aria-label="Copy this line">${COPY_ICON}</button>`);
     });
-    if (lines.length > 1)
+    if (lines.length > 1 && !/hook/i.test(tableHeading(tb)))
       tb.insertAdjacentHTML("beforebegin", `<div class="vall"><button class="btn small vcopyall" data-vocopy="${esc(lines.join("\n\n"))}" title="Every line to record, one paragraph each">${COPY_ICON}<span>Copy all ${lines.length} lines</span></button></div>`);
   });
   return t.innerHTML;
@@ -1572,6 +1652,20 @@ function foldTxt(key, text) {   // two lines and "Show all" when the text is lon
   const t = String(text || ""), long = t.length > 160 || t.split("\n").length > 2, open = pcOpen.has(key);
   return `<div class="pc-txt ${long && !open ? "clamp" : ""}">${esc(t)}</div>${long ? `<button class="an-more pc-fold" data-pcfold="${key}" aria-expanded="${open}">${open ? "Show less" : "Show all"}</button>` : ""}`;
 }
+const factOpen = f => f.status !== "ok" && !f.checked;   // a fact the check could not confirm, until you tick it
+document.addEventListener("click", async e => {
+  const b = e.target.closest && e.target.closest("[data-fact]");
+  if (!b || !jobData) return;
+  const jid = jobData.job.id, n = +b.dataset.fact, f = ((jobData.post.cards || {}).facts || [])[n] || {}, text = f.claim || "";
+  const set = async done => {
+    try { await api(`/api/job/${encodeURIComponent(jid)}/fact`, { n, done }); clearErr("post"); }
+    catch (err) { failJob("post", err); }
+    jobLast = ""; loadJob(jid);
+  };
+  b.disabled = true;
+  await set(true);
+  toast(`Checked: ${text.length > 48 ? text.slice(0, 47) + "…" : text}`, () => set(false));
+});
 function postPanel(P) {
   if (!P) return "";
   const c = P.cards || {}, busy = P.busy, T = P.tasks || {};
@@ -1580,10 +1674,16 @@ function postPanel(P) {
   copyBuf.length = 0;
   let html = `<div class="post"><h3>Post ${c.posted ? `<span class="badge ok">posted</span>` : ""}</h3>`;
   html += shown.map(([k, t]) => taskLine(t, TASK_WHAT(k, t))).join("");
-  const factsFirst = !c.posted && (c.facts || []).some(f => f.status !== "ok");   // check these before you post
+  const factsFirst = !c.posted && (c.facts || []).some(factOpen);   // check these before you post
+  // the ones to check come first, each a row you tick once you have looked; the confirmed ones fold under one line
   const factsCard = () => {
-    const mark = { ok: "✓", check: "?", wrong: "✗" };
-    return `<div class="pc" id="r-facts" tabindex="-1"><div class="pc-hd"><b role="heading" aria-level="4">${factsFirst ? "Facts to check before you post" : "Facts"}</b></div><div class="facts">${c.facts.map(f => `<div class="f-${esc(f.status)}">${mark[f.status] || "·"} ${esc(f.claim)}${f.note ? ` <span class="hint">: ${esc(f.note)}</span>` : ""}</div>`).join("")}</div></div>`;
+    const mark = { ok: "✓", check: "?", wrong: "✗" }, all = c.facts.map((f, i) => [f, i]);
+    const open = all.filter(([f]) => factOpen(f)), done = all.filter(([f]) => !factOpen(f)), shut = !pcOpen.has("facts-ok");
+    const row = ([f, i]) => `<div class="f-${esc(f.status)}${f.checked ? " f-mine" : ""}">${f.checked ? "✓" : mark[f.status] || "·"} ${esc(f.claim)}${f.note ? ` <span class="hint">: ${esc(f.note)}</span>` : ""}${f.checked ? ` <span class="hint">· you checked it</span>` : ""}</div>`;
+    return `<div class="pc" id="r-facts" tabindex="-1"><div class="pc-hd"><b role="heading" aria-level="4">${open.length ? `Facts to check before you post · ${open.length}` : "Facts"}</b></div><div class="facts">
+      ${open.map(([f, i]) => `<button class="tc-row f-row" data-fact="${i}" title="Tick when you have checked it yourself"><span class="tc-box" aria-hidden="true"></span><span><span class="f-${esc(f.status)}">${mark[f.status] || "·"}</span> ${esc(f.claim)}${f.note ? ` <span class="hint">: ${esc(f.note)}</span>` : ""}</span></button>`).join("")}
+      ${done.length ? (open.length ? `<button class="an-more pc-fold" data-pcfold="facts-ok" aria-expanded="${!shut}">${shut ? `${done.length} confirmed ›` : "Hide confirmed"}</button>${shut ? "" : done.map(row).join("")}` : done.map(row).join("")) : ""}
+    </div></div>`;
   };
   if (factsFirst) html += factsCard();
   const hooks = c.hooks || [];
@@ -1669,8 +1769,9 @@ function voButtons(j, d) {
   const canInsert = V.script && (V.inserted || V.takes) && !d.running;
   const why = !V.script ? "Write the voiceover script first" : !V.inserted && !V.takes ? "Add your recorded takes to the AI edit's media in CapCut and save: Insert voiceover opens once they are there"
     : V.inserted ? "Put the takes on their lines again" : `Puts the ${plural(V.takes, "take")} in the AI edit's media on their script lines`;
+  // with no takes in yet, Insert is not shown at all: the row's why-line says when it opens
   return `<button class="btn small" data-act="voiceover" ${j.done_once && !busy ? "" : "disabled"} title="Sonnet writes the lines for the quiet stretches, from the edit as you left it">${V.script ? "Write script again" : "Voiceover script"}</button>
-    <button class="btn small" data-act="insert" ${canInsert ? "" : "disabled"} title="${esc(why)}">${V.inserted ? "Insert again" : "Insert voiceover"}</button>`;
+    ${V.script && !V.inserted && !V.takes ? "" : `<button class="btn small" data-act="insert" ${canInsert ? "" : "disabled"} title="${esc(why)}">${V.inserted ? "Insert again" : "Insert voiceover"}</button>`}`;
 }
 
 const nrWhy = lines => lines.filter(Boolean).map(t => `<span class="hint nr-why">${esc(t)}</span>`).join("");
@@ -1688,31 +1789,40 @@ function jobPage(id) {
   const learnOpen = (jobData.learn.items || []).filter(x => !x.done).length;
   // Results opens on what waits on you, then the stage the job is at, then the rest in stage order
   const skip = s => ["done", "skipped"].includes(stages[s]);
-  const current = ["learn", "voiceover", "post"].find(s => !skip(s));
-  const order = [...new Set([...(learnOpen ? ["learn"] : []), ...(current ? [current] : []), "edit", "learn", "voiceover", "post"])];
+  const STEPS = ["learn", "voiceover", "post"], current = STEPS.find(s => !skip(s));
   const panelOf = { edit: () => animPanel(jobData.motion, j.state === "done"), learn: () => learnPanel(jobData.learn),
                     voiceover: () => voPanel(jobData.voiceover), post: () => postPanel(jobData.post) };
-  const panels = order.map(s => [s, panelOf[s]()]).filter(([, h]) => h);
+  const built = Object.fromEntries(Object.entries(panelOf).map(([s, f]) => [s, f()]));
+  // the current stage leads; one with nothing to show yet (Learn before you retouch) hands the lead to the next that has
+  const lead = current ? STEPS.slice(STEPS.indexOf(current)).find(s => built[s]) : null;
+  const order = [...new Set([...(learnOpen ? ["learn"] : []), ...(lead ? [lead] : []), "edit", ...STEPS])];
+  const panels = order.map(s => [s, built[s]]).filter(([, h]) => h);
   const results = panels.map(([s, h]) => h.replace(/^\s*<div /, `<div id="r-${s}" tabindex="-1" `)).join("");
   // the head names what Results holds, in its order, and jumps to each: no promise of a panel that is not there
   const M = jobData.motion, P = jobData.post && jobData.post.cards || {};
   const jumpName = { learn: "Learn", edit: "Animations", voiceover: "Voiceover", post: "Post" };
-  const jumpCount = { learn: learnOpen ? `${learnOpen} to place` : "", edit: M && M.clips && M.clips.length ? `${M.clips.filter(c => c.state === "passed" || (j.state === "done" && c.in_edit)).length} of ${M.clips.length}` : "",
+  const jumpCount = { learn: learnOpen ? `${learnOpen} to place` : "", edit: M && M.clips && M.clips.length
+      ? (j.state === "done" ? `${M.clips.filter(c => c.in_edit).length} used` : `${M.clips.filter(c => c.state === "passed").length} of ${M.clips.length} ready`) : "",
     voiceover: "", post: ["hooks", "youtube", "tiktok", "facebook"].filter(k => P[k] && (!Array.isArray(P[k]) || P[k].length)).length || "" };
   const resultsSub = panels.length > 1 ? `<nav class="r-jump" aria-label="Jump to">${panels.map(([s]) => `<button class="r-j" data-jump="r-${s}">${jumpName[s]}${jumpCount[s] !== "" ? `<span>${jumpCount[s]}</span>` : ""}</button>`).join("")}</nav>`
     : panels.length ? `${jumpName[panels[0][0]]}` : "What Claude made for this edit";
-  const toCheck = ((P.facts || []).filter(f => f.status !== "ok")).length;   // facts still to check get their own jump
+  const toCheck = ((P.facts || []).filter(factOpen)).length;   // facts still to check get their own jump
   const resultsNav = toCheck && panels.length > 1 && stages.post !== "done" && !P.posted ? resultsSub.replace("</nav>", `<button class="r-j" data-jump="r-facts">Facts<span>${toCheck} to check</span></button></nav>`) : resultsSub;
   const retouchDone = stages.retouch === "done";
   // two kinds of buttons: work Claude does for you, and marks you set to track where the video is
   const posted = stages.post === "done", jobDone = j.state === "done";
-  const chip = (act, on, label, title, dis, nx) => `<button class="pchip ${on ? "on" : ""}${nx ? " next" : ""}" data-act="${act}" aria-pressed="${on}" ${dis ? "disabled" : ""} title="${esc(title)}"><span class="pbox">${on ? "✓" : ""}</span>${label}</button>`;
+  // a mark that is your next step stays an unticked toggle (white, empty box) with an accent edge and a "Next" word
+  const chip = (act, on, label, title, dis, nx) => `<button class="pchip ${on ? "on" : ""}${nx ? " next" : ""}" data-act="${act}" aria-pressed="${on}" ${dis ? "disabled" : ""} title="${esc(title)}"><span class="pbox">${on ? "✓" : ""}</span>${label}${nx ? `<span class="nx">Next</span>` : ""}</button>`;
+  // Posted is next once the required steps before it are done; facts not yet checked are said on it
+  const postNext = !posted && j.done_once && ["retouch", "voiceover"].every(s => ["done", "skipped"].includes(stages[s]));
+  const unchecked = !posted ? toCheck : 0;
   // Mark progress lives in the Progress card; under Results is only work Claude does for you, and saving a recipe
   const marks = `<div class="marks" role="group" aria-label="Mark progress">
-      ${chip("retouched", retouchDone, "Retouched", retouchDone ? "Retouched. Click if you are still fixing things in CapCut" : "Your next step: fix things by hand in CapCut, then tick this. Learn my changes comes after", !j.done_once, j.done_once && !retouchDone)}
-      ${chip("posted", posted, "Posted", posted ? "Posted. Click if it is not posted after all" : "Tick when the video is up, with or without captions written here", false)}
-      ${jobDone ? `<button class="pchip on fixed" data-skipchat aria-label="Job done. Send Claude a message to reopen it: this goes to the chat box" title="Done. Click to write to Claude: a message reopens the job."><span class="pbox">✓</span>Job done</button>`
-        : chip("done", false, "Job done", "Tick to close this job: Claude stops waiting on it", false)}
+      ${chip("retouched", retouchDone, "Retouched", retouchDone ? "Retouched. Click if you are still fixing things in CapCut" : "Your next step: fix things by hand in CapCut, then tick this. Learn my changes comes after", !j.done_once, j.done_once && !skip("retouch"))}
+      ${chip("posted", posted, unchecked ? `Posted <span class="pc-warn">· ${plural(unchecked, "fact")} unchecked</span>` : "Posted", posted ? "Posted. Click if it is not posted after all"
+        : unchecked ? `${plural(unchecked, "fact")} still to check under Post. Tick when the video is up` : "Tick when the video is up, with or without captions written here", false, postNext)}
+      ${jobDone ? `<span class="jdone" role="status">✓ Edit written</span><button class="linkish" data-skipchat title="A message to Claude reopens the job: this goes to the chat box">Reopen</button>`
+        : chip("done", false, "Close the job", "Tick to close this job: Claude stops waiting on it", false)}
     </div>`;
   // the one primary: the stage that is next, unless a Learn change waits (that decision is in Results). Learn only
   // once Retouched is ticked: before that there is nothing changed by hand to learn, and the Retouched mark is the step
@@ -1722,7 +1832,7 @@ function jobPage(id) {
   const retouching = j.done_once && !retouchDone && stages.retouch !== "skipped" && stages.learn !== "done";
   const nextRow = `<div class="nextrow">${errLine("act")}
     <div class="nr-btns" role="group" aria-label="Ask Claude">
-      <button class="btn small" data-act="learn" ${j.done_once && !retouching && !jobData.running ? "" : "disabled"} title="${retouching ? "Tick Retouched first, once you have fixed things by hand in CapCut" : "Claude reads what you changed by hand in the AI edit; you pick where each change goes"}">${stages.learn === "done" ? "Learn again" : "Learn my changes"}</button>
+      ${retouching ? "" : `<button class="btn small" data-act="learn" ${j.done_once && !jobData.running ? "" : "disabled"} title="Claude reads what you changed by hand in the AI edit; you pick where each change goes">${stages.learn === "done" ? "Learn again" : "Learn my changes"}</button>`}
       <button class="btn small" data-act="post" ${j.done_once && !jobData.post.busy ? "" : "disabled"} title="Optional. Sonnet writes the hooks, YouTube title and description, TikTok and Facebook captions">${Object.keys(jobData.post.cards || {}).length ? "Captions & titles again" : "Captions & titles"}</button>
       ${voButtons(j, jobData)}
       ${saveRecipeUI(j)}
@@ -1737,9 +1847,9 @@ function jobPage(id) {
   const next = `<div class="nextrow">${errLine("act")}
     <div class="nr-btns" role="group" aria-label="Ask Claude">
       ${primaryRerun || ""}${firsts.join("")}
-      ${nrWhy([retouching && "Next: fix things by hand in CapCut, then tick Retouched. Learn my changes opens after it",
-        V.order === "after" && !V.script && "Insert voiceover opens once the script is written",
-        V.script && !insertReady && "Insert voiceover opens once your recorded takes are in the AI edit's media in CapCut"])}
+      ${nrWhy([retouching ? "Next: fix things by hand in CapCut, then tick Retouched. Learn my changes opens after it"
+        : V.order === "after" && !V.script ? "Insert voiceover opens once the script is written"
+        : V.script && !insertReady ? "Insert voiceover opens once your recorded takes are in the AI edit's media in CapCut" : ""])}
       ${rerunsFolded.length ? `<details class="nr-more" ${nrMoreOpen ? "open" : ""}><summary class="btn small" aria-label="Run again: ${rerunsFolded.length} more">Run again ▾</summary><div class="nr-menu">${rerunsFolded.join("")}</div></details>` : ""}
       ${saveRecipeUI(j)}
     </div>
@@ -1790,7 +1900,7 @@ function jobPage(id) {
     <div class="stack">
     ${(q => q ? `<div class="col topcard">${cardHead("Requests", q.quiet ? "" : "Your messages. Claude does them one at a time, in order.", q.live ? pill("work", `${q.live} to do`) : q.failed ? pill("bad", `${q.failed} failed`) : jobDone ? "" : pill("", "All done"))}<div class="qpane" id="queuebox">${q.html}</div></div>` : "")(queuePanel(jobData))}
     <div class="col">
-      ${cardHead("Chat with Claude", jobData.running ? "Claude is on it. A new message waits its turn in Requests above." : "Type a change or a question: Claude picks it up. Press / to jump here, L for Learn.", "")}
+      ${cardHead("Chat with Claude", jobData.running ? "Claude is on it. A new message waits its turn in Requests above." : `Type a change or a question: Claude picks it up. Press / to jump here${built.learn ? ", L for Learn" : ""}.`, "")}
       <div class="bd" id="feedbox" tabindex="0" role="log" aria-label="Chat history. Alt with up or down moves between folded actions."><div class="feed">${msgs}</div></div>
       ${errLine("chat") ? `<div style="padding:0 10px">${errLine("chat")}</div>` : ""}<div class="chatwrap" id="chatwrap">${chatImages.length ? `<div class="pend">${chatImages.map((u, k) => `<div class="pi"><img src="${u}" alt="Image to send"><button data-unpend="${k}" title="Remove">×</button></div>`).join("")}</div>` : ""}
         <div class="chatbox"><button class="btn attach" id="attach" title="Add photos or screenshots (you can also paste or drop them)" aria-label="Attach images"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg></button><input type="file" id="attachfile" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden><textarea id="chat" rows="1" aria-label="Message Claude" placeholder="Message Claude (Enter sends)" title="Enter sends, Shift+Enter for a new line; paste or drop images">${esc(chatDraft)}</textarea><button class="btn primary" id="send">Send</button></div></div>
@@ -2401,6 +2511,10 @@ function render() {
   app.innerHTML = (page === "recipes" ? recipesPage() : page === "settings" ? settingsPage() : projectsPage())
     + `<div class="foot">Version ${esc(data.version)}</div>`;
   app.querySelectorAll("[data-filter]").forEach(b => b.onclick = () => { filter = b.dataset.filter; saveHome(); render(); });
+  app.querySelectorAll("[data-partway]").forEach(b => b.onclick = () => {   // Do this next's "N more part-way": exactly those, in the grid
+    filter = "partway"; saveHome(); render();
+    const c = app.querySelector('.card.proj[tabindex="0"]:not([hidden])'); if (c) c.focus();
+  });
   app.querySelectorAll("[data-project]").forEach(c => {
     c.onclick = () => openPanel(c.dataset.project);
     c.onkeydown = e => {

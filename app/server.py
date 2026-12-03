@@ -597,6 +597,20 @@ def post_start(job_id, body):
     return tasks.spawn(job_id, "post")
 
 
+def fact_checked(job_id, n, done=True):
+    """Tick a fact the check could not confirm (or flagged) once you have looked at it yourself; done=False unticks.
+    The tick lives on the fact, so a new fact check starts the list fresh."""
+    j = jobs.get(job_id)
+    f = Path(j["edit"]) / "post" / "cards.json"
+    c = post.load(f, {}) or {}
+    facts = c.get("facts") or []
+    if not isinstance(n, int) or not 0 <= n < len(facts):
+        raise ValueError("No such fact")
+    facts[n]["checked"] = bool(done)
+    post.save(f, c)
+    return post_view(j)
+
+
 def facts_start(job_id):
     j = jobs.get(job_id)
     if not (Path(j["edit"]) / "post" / "cards.json").exists():
@@ -1115,6 +1129,9 @@ class Handler(BaseHTTPRequestHandler):
             m = re.match(r"^/api/job/([^/]+)/checked$", path)
             if m:
                 return self.js(jobs.checked(m.group(1), body.get("n"), body.get("done", True)))
+            m = re.match(r"^/api/job/([^/]+)/fact$", path)
+            if m:
+                return self.js(fact_checked(m.group(1), body.get("n"), body.get("done", True)))
             m = re.match(r"^/api/job/([^/]+)/learn(/start|/undo)?$", path)
             if m:
                 return self.js(learn_start(m.group(1)) if m.group(2) == "/start" else
@@ -1316,6 +1333,16 @@ def demo():
         assert pv["cards"]["posted"] and state("Talk")["stages"]["post"] == "done" and not pv["busy"]
         pv = posted(jt["id"], undo=True)
         assert "posted" not in pv["cards"] and state("Talk")["stages"]["post"] == "doing"
+        # a fact the check could not confirm is ticked once you have looked yourself, and unticked again
+        post.merge_cards(jt["edit"], {"facts": [{"claim": "A", "status": "ok"}, {"claim": "B", "status": "check"}]})
+        assert fact_checked(jt["id"], 1)["cards"]["facts"][1]["checked"] is True
+        assert fact_checked(jt["id"], 1, False)["cards"]["facts"][1]["checked"] is False
+        for bad in (2, -1, "1", None):
+            try:
+                fact_checked(jt["id"], bad)
+                raise AssertionError(f"fact {bad!r} accepted")
+            except ValueError:
+                pass
         # Write again keeps the card it replaces; Previous version swaps it back, and again swaps forward
         assert post_start(jt["id"], {"card": "tiktok"})["state"] == "running"
         tasks._set(jt, "card", state="done")

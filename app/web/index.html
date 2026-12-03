@@ -71,8 +71,9 @@
   .dnext { display: flex; align-items: center; gap: 16px; padding: 12px 16px 12px 12px; background: var(--panel); border: 1px solid var(--edge);
            border-radius: var(--radius); box-shadow: var(--shadow); color: var(--ink); text-decoration: none; min-width: 0;
            transition: border-color .12s, box-shadow .12s, transform .12s; }
-  .dnext:hover, .dnext:focus-visible { border-color: var(--ink); box-shadow: 0 4px 14px rgba(0,0,0,.08); transform: translateY(-1px); outline: none; }
-  .dnext img, .dnext .none { flex: none; width: 64px; height: 80px; border-radius: var(--radius); object-fit: cover; background: var(--todo); }
+  .dnext:hover, .dnext:focus-visible { border-color: var(--ink); box-shadow: 0 4px 14px rgba(0,0,0,.08); transform: translateY(-1px); }
+  .dnext:focus-visible, .card.proj:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }   /* the app's focus ring, not only a border */
+  .dnext img, .dnext .none { flex: none; width: 64px; height: 80px; border-radius: var(--radius); object-fit: cover; object-position: top; background: var(--todo); }   /* top: the burned-in hook stays in view */
   .dnext .t { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 2px; }
   .dnext .w { font-size: var(--fs-title); font-weight: 700; }
   .dnext .w b { color: var(--amber-ink); font-weight: 600; font-size: var(--fs-sm); }
@@ -116,6 +117,9 @@
   .meta2 .stage b { color: var(--amber-ink); font-weight: 600; }
   .fixline { margin-top: 2px; font-size: var(--fs-xs); color: var(--muted); }
   .fixline.bad { color: var(--bad); }
+  .card.proj .meta { font-size: var(--fs-xs); }   /* a card's meta and stage line are captions (12px), not labels */
+  .card.proj .meta2 .stage { font-size: var(--fs-xs); }
+  .card.proj .meta2 .stage.open { font-weight: 600; }
   .meta2 .stage { margin-top: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .learned { position: absolute; bottom: 6px; right: 6px; font-size: var(--fs-label); border-radius: 10px; padding: 1px 7px; background: rgba(255,255,255,.92); color: var(--muted); }
   .learned.yes { background: #e3f4e8; color: var(--good-ink); }
@@ -213,7 +217,7 @@
     .job.done { grid-template-columns: minmax(380px, 1fr) 12px min(var(--job-mid, 360px), 34%) 12px min(var(--job-right, 260px), 22%); }
     .job.done.noscript { grid-template-columns: minmax(380px, 1fr) 12px min(var(--job-mid, 440px), 42%); }
   }
-  .hd-right .marks { margin-top: 0; flex-wrap: nowrap; }
+  .hd-right .marks { margin-top: 0; flex-wrap: wrap; justify-content: flex-end; }
   .to-place { display: block; width: 100%; margin-top: 6px; padding: 6px 10px; border: 0; border-radius: 8px; background: var(--amber-tint); color: var(--amber-ink);
               font: inherit; font-size: var(--fs-sm); font-weight: 600; text-align: left; cursor: pointer; }
   .to-place:hover { background: var(--amber-hover); }
@@ -299,7 +303,7 @@
   .jbar-line { margin-top: 6px; font-size: var(--fs-xs); color: var(--muted); }
   .jbar-line b { color: var(--ink); font-weight: 600; }
   .marks { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
-  .hd-right { display: inline-flex; align-items: center; gap: 10px; flex: none; }
+  .hd-right { display: inline-flex; align-items: center; gap: 10px; flex: 0 1 auto; min-width: 0; flex-wrap: wrap; justify-content: flex-end; }
   .an-more { background: none; border: 0; padding: 5px 0; margin: -5px 0; color: var(--accent); font-size: var(--fs-xs); cursor: pointer; }
   @media (prefers-reduced-motion: reduce) { .dot, .pill.work.live::before, .pstep.doing.live, .js.doing.live .seg { animation: none; } }
   .chatbox { border-top: 1px solid var(--line); padding: 10px; display: flex; gap: 8px; align-items: flex-end; }
@@ -386,7 +390,7 @@
   .pchip { display: inline-flex; align-items: center; gap: 6px; font: inherit; font-size: var(--fs-xs); padding: 4px 10px 4px 6px; border-radius: 999px;
            border: 1px solid var(--line); background: #fff; color: var(--ink); cursor: pointer; }
   .pchip:hover:not(:disabled) { border-color: var(--ink); }
-  .pchip .pbox { width: 15px; height: 15px; border-radius: 50%; border: 1.5px solid #c4c4bd; display: inline-flex; align-items: center; justify-content: center; font-size: var(--fs-label); line-height: 1; }
+  .pchip .pbox { width: 15px; height: 15px; border-radius: 50%; border: 1.5px solid #8e8e87; display: inline-flex; align-items: center; justify-content: center; font-size: var(--fs-label); line-height: 1; }
   .pchip.on { background: #e3f4e8; border-color: #b9e2c5; color: var(--good-ink); }
   /* the mark that is your next step: still an unticked toggle (white, empty box), with an accent edge and a Next word,
      so it never reads as already on */
@@ -395,10 +399,11 @@
   .pchip.next .pbox { border-color: var(--accent); }
   .pchip .nx { margin-left: 2px; padding: 1px 6px; border-radius: 999px; background: #e3edff; color: #2459c9; font-size: var(--fs-label); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
   .pchip .pc-warn { color: var(--amber-ink); font-weight: 600; }
-  /* Claude's part is finished: a status, not a toggle; Reopen goes to the chat box */
-  .jdone { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-xs); padding: 4px 10px; border-radius: 999px; background: #e3f4e8; color: var(--good-ink); }
+  /* Claude's part is finished: plain status text, not a toggle or a pill (a message in the chat box reopens it) */
+  .jdone { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-xs); padding: 4px 2px; color: var(--muted); }
+  .jdone b { color: var(--good-ink); }
   .marks .linkish { font-size: var(--fs-xs); }
-  .pchip.on .pbox { background: var(--good); border-color: var(--good); color: #fff; }
+  .pchip.on .pbox { background: var(--good-ink); border-color: var(--good-ink); color: #fff; }
   .pchip:disabled { cursor: default; }
   .pchip.fixed { cursor: default; }
   .pchip.fixed:hover { border-color: #b9e2c5; }
@@ -509,6 +514,21 @@
   .rec-at { font-size: var(--fs-xs); color: var(--muted); font-variant-numeric: tabular-nums; }
   .rec-at:empty { display: none; }
   .rec-say { font-size: var(--fs-body); line-height: 1.45; max-width: 70ch; }
+  .rec-l li.hook { counter-increment: none; border-color: var(--edge); background: var(--head); }
+  .rec-l li.hook::before { content: "H"; }
+  .rec-l li.hook.slot { counter-increment: rec; }   /* the script's own hook line: still line 1, its words are the hook you pick */
+  .rec-l li.hook.slot::before { content: counter(rec); }
+  .hk-nav { width: 24px; height: 22px; margin-left: 4px; padding: 0; border: 1px solid var(--edge); border-radius: 6px; background: #fff; color: var(--ink-2); font-size: var(--fs-sm); line-height: 1; cursor: pointer; vertical-align: middle; }
+  .hk-nav:hover { border-color: var(--accent); color: var(--accent); }
+  .vo-hd { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+  .vo-hd h3 { margin: 0; }
+  .rec-warn { margin: 4px 0 10px; padding: 8px 10px; border-radius: var(--radius); background: var(--amber-tint); color: var(--amber-ink); font-size: var(--fs-xs); max-width: 80ch; }
+  .rec-warn b { font-weight: 600; }
+  .vo-checks { margin: 0 0 12px; font-size: var(--fs-sm); max-width: 80ch; }
+  .vo .vo-checks > summary { display: inline-block; margin: 0; padding: 4px 10px; border-radius: 999px; background: var(--amber-tint); color: var(--amber-ink); font-size: var(--fs-xs); font-weight: 600; }
+  .vo .vo-checks > summary:hover { background: var(--amber-hover); }
+  .vo .vo-checks[open] > summary { margin-bottom: 6px; }
+  .vo-checks .li { max-width: 75ch; margin: 2px 0; }
   .md-h { font-weight: 700; margin: 10px 0 4px; }
   .pc { border: 1px solid var(--line); background: #fff; border-radius: 8px; padding: 10px 12px; margin-top: 8px; }
   .pc-hd { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
@@ -535,6 +555,8 @@
   .facts { font-size: var(--fs-sm); display: grid; gap: 4px; margin-top: 6px; max-width: 58ch; }
   .facts .f-ok, .facts .f-mine { color: var(--good-ink); } .facts .f-check { color: var(--amber-ink); } .facts .f-wrong { color: var(--bad); }
   .facts .f-row { color: var(--ink); text-align: left; font: inherit; cursor: pointer; }
+  .facts .f-item { margin-bottom: 2px; }
+  .facts .f-sub { padding: 0 4px 2px 27px; font-size: var(--fs-xs); color: var(--muted); max-width: 75ch; }
   .post-btns { display: flex; gap: 6px; margin-top: 10px; flex-wrap: wrap; }
 </style>
 </head>
@@ -686,7 +708,7 @@ function card(p) {
       <div class="name" title="${esc(p.name)}">${esc(p.name)}</div>
       <div class="meta" title="Changed ${esc(fullDate(p.changed))}${recipe ? ` · ${esc(recipe.name)}` : ""}">${ago(p.changed)} · ${esc(recipeShort(recipe))}</div>
       <div class="pbar" style="grid-template-columns: repeat(${all.length}, 1fr)" title="${all.map(s => STAGE_NAMES[s] + ": " + (said[p.stages[s]] || p.stages[s])).join(" · ")}">${bar}</div>
-      <div class="meta2"><div class="stage ${live ? "open" : ""}">${esc(stageLine(p))}${p.checks_open ? ` · <b>${p.checks_open} to check</b>` : ""}</div></div>
+      <div class="meta2"><div class="stage ${live ? "open" : ""}">${p.facts_open && phase(p) === "post" ? `Post · <b>${plural(p.facts_open, "fact")} to check</b>` : esc(stageLine(p))}${p.checks_open ? ` · <b>${p.checks_open} to check</b>` : ""}</div></div>
       ${fix ? `<div class="fixline ${flags[0][2]}">${esc(fix)}</div>` : ""}
     </div>
   </div>`;
@@ -694,6 +716,12 @@ function card(p) {
 
 /* What you do next at each part-way step: Do this next leads with it, the step's state goes on the small line */
 const DO_NEXT = { retouch: "Retouch it in CapCut", voiceover: "Record the voiceover", post: "Write the captions and post it" };
+// what to do next on this video, from its real state: at Post, captions already written or facts to check change it
+function doNext(p) {
+  if (phase(p) !== "post") return DO_NEXT[phase(p)];
+  if (p.facts_open) return `Check ${plural(p.facts_open, "fact")}, then post it`;
+  return p.post_cards ? "Post it, then tick Posted" : DO_NEXT.post;
+}
 /* The one video to carry on with: the part-way job you opened last (the header's way back uses the same list), or,
    with none of those, the part-way video changed last. going: every part-way video, for the "N more" line. */
 function carryOn() {
@@ -730,16 +758,17 @@ function projectsPage() {
       `<a href="#job/${encodeURIComponent(p.job.id)}">${plural(p.learn_open, "change")} to place in Learn · ${esc(p.name)}</a>`).join("")}</div>` : "";
   // one video to carry on with (carryOn), named by what you do next; the rest wait in the grid below (their cards
   // already say their step), so nothing is listed twice
-  const { top, going, why } = carryOn(), topRecipe = top && data.recipes.find(r => r.id === top.recipe);
+  const { top, why } = carryOn(), topRecipe = top && data.recipes.find(r => r.id === top.recipe);
+  const nPart = ps.filter(p => PARTWAY.includes(phase(p))).length;   // the same count the Part-way chip shows
   // with nothing in Needs you, the heading still says so: the blocked list is never just missing
   const upnext = top ? `<h2>Do this next${needs ? "" : `<span class="h2note">· nothing is blocked on you</span>`}</h2>
-    <a class="dnext" href="#job/${encodeURIComponent(top.job.id)}" aria-label="${esc(DO_NEXT[phase(top)])}: ${esc(top.name)}, ${esc(stageLine(top).toLowerCase())}${top.checks_open ? `, ${top.checks_open} to check in CapCut` : ""}. Open the job page">
+    <a class="dnext" href="#job/${encodeURIComponent(top.job.id)}" aria-label="${esc(doNext(top))}: ${esc(top.name)}, ${esc(stageLine(top).toLowerCase())}${top.checks_open ? `, ${top.checks_open} to check in CapCut` : ""}. Open the job page">
       <img loading="lazy" src="/thumb/${encodeURIComponent(top.name)}" alt="" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'none'}))">
-      <span class="t"><span class="w">${esc(DO_NEXT[phase(top)])}${top.checks_open ? ` · <b>${top.checks_open} to check in CapCut</b>` : ""}</span>
+      <span class="t"><span class="w">${esc(doNext(top))}${top.checks_open ? ` · <b>${top.checks_open} to check in CapCut</b>` : ""}</span>
         <span class="p" title="${esc(top.name)}">${esc(top.name)}</span>
         <span class="when" title="Changed ${esc(fullDate(top.changed))}${topRecipe ? ` · ${esc(topRecipe.name)}` : ""}">${esc(why)} · ${esc(stageLine(top))} · ${ago(top.changed)} · ${esc(recipeShort(topRecipe))}</span></span>
       <span class="btn primary go" aria-hidden="true">Open the job</span></a>
-    ${going.length > 1 ? `<div class="dn-more">${plural(going.length - 1, "more video")} part-way · <button class="linkish" data-partway>show them</button></div>` : ""}` : "";
+    ${nPart > 1 ? `<div class="dn-more">${nPart - 1} more part-way · <button class="linkish" data-partway>show all ${nPart}</button></div>` : ""}` : "";
   const needsSec = needs || opt ? `<h2>Needs you</h2>${needs || `<div class="empty">Nothing is blocked on you.</div>`}${opt}` : "";
   return `<h1 class="sr-only">Home: your CapCut projects</h1><button class="btn small skip" data-skipgrid>Skip to the projects</button>${live}
     <div class="home-top ${needsSec || upnext ? "split" : ""}">${needsSec || upnext ? `<div class="ht-main">${needsSec}${upnext}</div>` : ""}
@@ -1441,7 +1470,8 @@ function pickOf(it) {
 }
 function whereName(t, rs) {
   if (t === "all") return "every video";
-  return (rs.find(r => r.id === t) || { name: t }).name;
+  const r = (data && data.recipes || []).find(x => x.id === t) || rs.find(x => x.id === t);   // named as Home names it
+  return r ? recipeShort(r) : t;
 }
 /* The script as the user wrote it, in markdown: "**[SCENE 1: HOOK]**" is a heading, "**ME 1:**" bold, "*Atomic Habits*" italic */
 const scriptMark = t => (/^\s*\**\s*\[([^\]]+)\]\s*\**\s*$/.exec(t || "") || [])[1];
@@ -1564,21 +1594,66 @@ function taskLine(t, what) {
   if (t.state === "failed") return `<div class="hint" style="color:var(--bad)">Could not finish ${what}: ${esc(t.error || "")}</div>`;
   return "";
 }
+let voChecksOpen = false;   // "Check before recording", folded to one line by default, kept as you left it across refreshes
+document.addEventListener("toggle", e => { if (e.target.classList && e.target.classList.contains("vo-checks")) voChecksOpen = e.target.open; }, true);
+const voHookAt = {};   // the hook you picked to record, per job (starts on the script's recommended one)
 function voPanel(V) {
   if (!V || (!V.script && !V.task)) return "";
   // the script's own first heading repeats this panel's name: dropped
   const script = (V.script || "").replace(/^#\s+voiceover script\b[^\n]*\n+/i, "");
-  // before the insert, the panel opens on what you record: only the lines to say, in order, each with Copy;
-  // the full script (hooks, what is on screen, the checks) folds under it
+  // before the insert, the panel opens on what you record: the hook you pick, then only the lines to say, in order,
+  // each with Copy; the script's checks sit above them; the full script folds under it
   const rec = V.script && !V.inserted ? recLines(script) : [];
+  const hooks = rec.length ? voHooks(script) : [], jid = jobData && jobData.job.id;
+  if (hooks.length && voHookAt[jid] == null) voHookAt[jid] = Math.min(hooks.length, +((/Recommended:?\**\s*:?\s*#(\d+)/i.exec(script) || [])[1] || 1)) - 1;
+  const hk = hooks.length ? hooks[(voHookAt[jid] % hooks.length + hooks.length) % hooks.length] : null;
+  const rcm = +((/Recommended:?\**\s*:?\s*#(\d+)/i.exec(script) || [])[1] || 0) - 1;
+  // a script line that says one of the hooks is the hook's slot: the hook you pick is said there, at its time.
+  // With no such line the hook is its own row, first
+  const slot = hk ? rec.findIndex(x => hooks.some(h => h.say === x.say)) : -1;
+  const lines = !hk ? rec : slot >= 0 ? rec.map((x, k) => k === slot ? { ...x, say: hk.say, hook: true } : x) : [{ at: "", say: hk.say, hook: true }, ...rec];
+  const all = lines.map(x => x.say), checks = rec.length ? voChecks(script) : [];
+  const hookAt = hk ? `Hook ${hooks.indexOf(hk) + 1} of ${hooks.length}${hooks.indexOf(hk) === rcm ? " · recommended" : ""}${hk.screen ? ` · on screen: ${esc(hk.screen)}` : ""}${hooks.length > 1 ? ` <button class="hk-nav" data-vohook="-1" aria-label="Previous hook">‹</button><button class="hk-nav" data-vohook="1" aria-label="Next hook">›</button>` : ""}` : "";
+  // the lines carry the timeline's times: a trim in the retouch moves them, so record after the retouch
+  const pre = jobData && jobData.job.done_once && !["done", "skipped"].includes(jobData.stages.retouch);
   const next = V.takes ? `${plural(V.takes, "take")} in the AI edit's media: Insert voiceover puts them on their lines`
-    : "Record these, add the takes to the AI edit's media in CapCut, then Insert voiceover";
-  return `<div class="vo"><h3>Voiceover script</h3>${taskLine(V.task, "the voiceover script")}
-    ${rec.length ? `<div class="rec"><div class="rec-h"><span>${esc(next)}. Pick your hook in the full script.</span>${rec.length > 1 ? `<button class="btn small vcopyall" data-vocopy="${esc(rec.map(x => x.say).join("\n\n"))}" title="Every line to record, one paragraph each">${COPY_ICON}<span>Copy all ${rec.length} lines</span></button>` : ""}</div>
-      <ol class="rec-l" aria-label="Lines to record">${rec.map(x => `<li><span class="rec-at">${esc(x.at)}</span><span class="rec-say">${esc(x.say)}</span><button class="vcopy" data-vocopy="${esc(x.say)}" title="Copy this line" aria-label="Copy this line">${COPY_ICON}</button></li>`).join("")}</ol></div>` : ""}
-    ${V.script ? `<details ${V.inserted || rec.length ? "" : "open"}><summary>${V.inserted ? "Inserted on the timeline · show the script" : rec.length ? "Full script: hooks, what's on screen, checks before recording" : next}</summary><div class="script">${voCopy(md(script))}</div></details>` : ""}
+    : "Record these, add the takes to the AI edit's media in CapCut and save. Insert voiceover appears once they are in";
+  return `<div class="vo"><div class="vo-hd"><h3>Voiceover script</h3>${V.previous ? `<button class="btn small copy" data-voprev ${V.task && V.task.state === "running" ? "disabled" : ""} title="Swap the script with the version the last rewrite replaced. Click again to swap back.">Previous version</button>` : ""}</div>${taskLine(V.task, "the voiceover script")}
+    ${rec.length && pre ? `<div class="rec-warn">The times are from before your retouch. A trim in CapCut moves them: retouch first, then <b>Write script again</b> so every line still fits its gap.</div>` : ""}
+    ${checks.length ? `<details class="vo-checks" ${voChecksOpen ? "open" : ""}><summary>Check before recording · ${checks.length}</summary>${md(checks.join("\n"))}</details>` : ""}
+    ${rec.length ? `<div class="rec"><div class="rec-h"><span>${esc(next)}.</span>${all.length > 1 ? `<button class="btn small vcopyall" data-vocopy="${esc(all.join("\n\n"))}" title="Your hook and every line to record, one paragraph each">${COPY_ICON}<span>Copy all ${all.length} lines</span></button>` : ""}</div>
+      <ol class="rec-l" aria-label="Lines to record">${lines.map(x => x.hook
+        ? `<li class="hook${slot >= 0 ? " slot" : ""}"><span class="rec-at">${x.at ? `${esc(x.at)} · ` : ""}${hookAt}</span><span class="rec-say">${esc(x.say)}</span><button class="vcopy" data-vocopy="${esc(x.say)}" title="Copy the hook" aria-label="Copy the hook">${COPY_ICON}</button></li>`
+        : `<li><span class="rec-at">${esc(x.at)}</span><span class="rec-say">${esc(x.say)}</span><button class="vcopy" data-vocopy="${esc(x.say)}" title="Copy this line" aria-label="Copy this line">${COPY_ICON}</button></li>`).join("")}</ol></div>` : ""}
+    ${V.script ? `<details ${V.inserted || rec.length ? "" : "open"}><summary>${V.inserted ? "Inserted on the timeline · show the script" : rec.length ? "Full script: every hook, what's on screen, the notes" : next}</summary><div class="script">${voCopy(md(script))}</div></details>` : ""}
   </div>`;
 }
+function voHooks(script) {   // the hook options: what to say and what goes on screen, from the table under the hooks heading
+  const t = document.createElement("template");
+  t.innerHTML = md(script);
+  const tb = [...t.content.querySelectorAll("table.mdt")].find(x => /hook/i.test(tableHeading(x)) && sayCol(x) >= 0);
+  if (!tb) return [];
+  const col = sayCol(tb), sc = [...tb.rows[0].cells].findIndex(c => /^on screen\b/i.test(c.textContent.trim()));
+  return [...tb.rows].slice(1).map(r => ({ say: r.cells[col] ? r.cells[col].textContent.trim() : "", screen: sc >= 0 && r.cells[sc] ? r.cells[sc].textContent.trim() : "" }))
+    .filter(h => !isDirection(h.say));
+}
+function voChecks(script) {   // the "Check before recording" bullets, as markdown lines
+  const ls = script.split("\n"), at = ls.findIndex(l => /^#{1,4}\s.*check.*before recording/i.test(l));
+  if (at < 0) return [];
+  const out = [];
+  for (const l of ls.slice(at + 1)) { if (/^#{1,4}\s/.test(l)) break; if (/^\s*[-*]\s+/.test(l)) out.push(l); }
+  return out;
+}
+document.addEventListener("click", async e => {
+  const h = e.target.closest && e.target.closest("[data-vohook]");
+  if (h && jobData) { voHookAt[jobData.job.id] = (voHookAt[jobData.job.id] || 0) + +h.dataset.vohook; render(); return; }
+  const p = e.target.closest && e.target.closest("[data-voprev]");
+  if (!p || !jobData) return;
+  const jid = jobData.job.id;
+  try { await api(`/api/job/${encodeURIComponent(jid)}/voiceover`, { restore: true }); clearErr("act"); toast("Swapped to the other version of the script"); }
+  catch (err) { failJob("act", err); }
+  jobLast = ""; loadJob(jid);
+});
 /* A Copy button on every line to record (the "Say" column), never on a stage direction: a cell that is all in
    brackets ("(no VO)", "(hook goes at 0:04.5)", "(keep: ...)") is not said. Copy all for a table of lines said in a
    row; the hooks table is alternatives, so each hook copies on its own. */
@@ -1653,6 +1728,22 @@ function foldTxt(key, text) {   // two lines and "Show all" when the text is lon
   return `<div class="pc-txt ${long && !open ? "clamp" : ""}">${esc(t)}</div>${long ? `<button class="an-more pc-fold" data-pcfold="${key}" aria-expanded="${open}">${open ? "Show less" : "Show all"}</button>` : ""}`;
 }
 const factOpen = f => f.status !== "ok" && !f.checked;   // a fact the check could not confirm, until you tick it
+// which cards a fact appears in: its numbers ("350", "2019", "4.5") found in a card's text
+const CARD_TEXT = { hooks: c => (c.hooks || []).map(h => h.text).join(" | "), youtube: c => c.youtube ? [c.youtube.title, c.youtube.description, c.youtube.tags, ...(c.youtube.backups || [])].join(" | ") : "",
+                    tiktok: c => c.tiktok || "", facebook: c => c.facebook || "" };
+const CARD_NAME = { hooks: "On-screen hook", youtube: "YouTube", tiktok: "TikTok", facebook: "Facebook" };
+function factCards(f, c) {
+  const toks = [...new Set((String(f.claim || "").match(/\d[\d,.:]*\d|\d/g) || []).map(t => t.replace(/,/g, "")))].filter(t => t.length > 1);   // one digit alone matches too much
+  if (!toks.length) return [];
+  return Object.keys(CARD_TEXT).filter(k => { const tx = CARD_TEXT[k](c).replace(/(\d),(\d)/g, "$1$2");
+    return tx && toks.some(t => numIn(t, tx)); });
+}
+function numIn(t, tx) {   // t appears in tx as a whole number: no digit or point right before it, no digit right after
+  for (let at = tx.indexOf(t); at >= 0; at = tx.indexOf(t, at + 1)) {
+    if (!/[0-9.]/.test(tx[at - 1] || "") && !/[0-9]/.test(tx[at + t.length] || "")) return true;
+  }
+  return false;
+}
 document.addEventListener("click", async e => {
   const b = e.target.closest && e.target.closest("[data-fact]");
   if (!b || !jobData) return;
@@ -1681,22 +1772,26 @@ function postPanel(P) {
     const open = all.filter(([f]) => factOpen(f)), done = all.filter(([f]) => !factOpen(f)), shut = !pcOpen.has("facts-ok");
     const row = ([f, i]) => `<div class="f-${esc(f.status)}${f.checked ? " f-mine" : ""}">${f.checked ? "✓" : mark[f.status] || "·"} ${esc(f.claim)}${f.note ? ` <span class="hint">: ${esc(f.note)}</span>` : ""}${f.checked ? ` <span class="hint">· you checked it</span>` : ""}</div>`;
     return `<div class="pc" id="r-facts" tabindex="-1"><div class="pc-hd"><b role="heading" aria-level="4">${open.length ? `Facts to check before you post · ${open.length}` : "Facts"}</b></div><div class="facts">
-      ${open.map(([f, i]) => `<button class="tc-row f-row" data-fact="${i}" title="Tick when you have checked it yourself"><span class="tc-box" aria-hidden="true"></span><span><span class="f-${esc(f.status)}">${mark[f.status] || "·"}</span> ${esc(f.claim)}${f.note ? ` <span class="hint">: ${esc(f.note)}</span>` : ""}</span></button>`).join("")}
+      ${open.map(([f, i]) => { const w = factCards(f, c).map(k => CARD_NAME[k]);
+        return `<div class="f-item"><button class="tc-row f-row${f.status === "wrong" ? " f-bad" : ""}" data-fact="${i}" title="Tick when you have checked it yourself"><span class="tc-box" aria-hidden="true"></span><span>${f.status === "wrong" ? `<span class="f-wrong">Looks wrong:</span> ` : ""}${esc(f.claim)}</span></button>${f.note ? `<div class="f-sub">${esc(f.note)}</div>` : ""}${w.length ? `<div class="f-sub">Appears in: ${esc(w.join(", "))}</div>` : ""}</div>`; }).join("")}
       ${done.length ? (open.length ? `<button class="an-more pc-fold" data-pcfold="facts-ok" aria-expanded="${!shut}">${shut ? `${done.length} confirmed ›` : "Hide confirmed"}</button>${shut ? "" : done.map(row).join("")}` : done.map(row).join("")) : ""}
     </div></div>`;
   };
   if (factsFirst) html += factsCard();
+  const openFacts = c.posted ? [] : (c.facts || []).filter(factOpen);
+  const warn = k => { const n = openFacts.filter(f => factCards(f, c).includes(k)).length;
+    return n ? `<span class="pc-warn" title="Tick the fact under Facts to check once you have looked">${plural(n, "unchecked fact")}</span>` : ""; };
   const hooks = c.hooks || [];
   if (hooks.length) {
     hookIdx = (hookIdx % hooks.length + hooks.length) % hooks.length;
     const h = hooks[hookIdx], pick = (c.pick || []).includes(hookIdx);
-    html += `<div class="pc"><div class="pc-hd"><b role="heading" aria-level="4">On-screen hook</b>${copyBtn(h.text, "the hook")}${againBtn("hooks", busy)}</div>
+    html += `<div class="pc"><div class="pc-hd"><b role="heading" aria-level="4">On-screen hook</b>${warn("hooks")}${copyBtn(h.text, "the hook")}${againBtn("hooks", busy)}</div>
       <div class="pc-hook">${esc(h.text)}</div>
       <div class="pc-flip"><button class="btn small copy" data-hook="-1" aria-label="Previous hook">‹</button><span>${hookIdx + 1} of ${hooks.length}${h.angle ? " · " + esc(h.angle) : ""}${pick ? ` · <b>recommended</b>` : ""}</span><button class="btn small copy" data-hook="1" aria-label="Next hook">›</button></div></div>`;
   }
   const y = c.youtube;
   if (y) {
-    html += `<div class="pc"><div class="pc-hd"><b role="heading" aria-level="4">YouTube</b>${copyBtn([y.title, y.description, y.tags].filter(Boolean).join("\n\n"), "the YouTube title, description and tags", "Copy all")}${againBtn("youtube", busy)}</div>
+    html += `<div class="pc"><div class="pc-hd"><b role="heading" aria-level="4">YouTube</b>${warn("youtube")}${copyBtn([y.title, y.description, y.tags].filter(Boolean).join("\n\n"), "the YouTube title, description and tags", "Copy all")}${againBtn("youtube", busy)}</div>
       <div class="pc-k">Title ${copyBtn(y.title, "the YouTube title")}</div><div class="pc-txt">${esc(y.title)}</div>
       ${(y.backups || []).length ? `<button class="an-more pc-fold" data-pcfold="yt-backups" aria-expanded="${pcOpen.has("yt-backups")}">${pcOpen.has("yt-backups") ? "Hide backup titles" : `${plural(y.backups.length, "backup title")} ›`}</button>
         ${pcOpen.has("yt-backups") ? y.backups.map(b => `<div class="pc-k"><span>${esc(b)}</span>${copyBtn(b, "this backup title")}</div>`).join("") : ""}` : ""}
@@ -1704,7 +1799,7 @@ function postPanel(P) {
       ${y.tags ? `<div class="pc-k">Tags ${copyBtn(y.tags, "the YouTube tags")}</div>${foldTxt("yt-tags", y.tags)}` : ""}</div>`;
   }
   for (const [k, n] of [["tiktok", "TikTok"], ["facebook", "Facebook"]]) {
-    if (c[k]) html += `<div class="pc"><div class="pc-hd"><b role="heading" aria-level="4">${n} caption</b>${copyBtn(c[k], `the ${n} caption`)}${againBtn(k, busy)}</div>${foldTxt(k, c[k])}</div>`;
+    if (c[k]) html += `<div class="pc"><div class="pc-hd"><b role="heading" aria-level="4">${n} caption</b>${warn(k)}${copyBtn(c[k], `the ${n} caption`)}${againBtn(k, busy)}</div>${foldTxt(k, c[k])}</div>`;
   }
   if ((c.facts || []).length && !factsFirst) html += factsCard();
   if (Object.keys(c).length) html += `<div class="post-btns"><button class="btn small" data-act="facts" ${busy ? "disabled" : ""}>Check facts</button></div>`;
@@ -1770,7 +1865,7 @@ function voButtons(j, d) {
   const why = !V.script ? "Write the voiceover script first" : !V.inserted && !V.takes ? "Add your recorded takes to the AI edit's media in CapCut and save: Insert voiceover opens once they are there"
     : V.inserted ? "Put the takes on their lines again" : `Puts the ${plural(V.takes, "take")} in the AI edit's media on their script lines`;
   // with no takes in yet, Insert is not shown at all: the row's why-line says when it opens
-  return `<button class="btn small" data-act="voiceover" ${j.done_once && !busy ? "" : "disabled"} title="Sonnet writes the lines for the quiet stretches, from the edit as you left it">${V.script ? "Write script again" : "Voiceover script"}</button>
+  return `<button class="btn small" data-act="voiceover" ${j.done_once && !busy ? "" : "disabled"} title="${V.script ? "Sonnet writes the script again from the edit as it is now. The current script is kept: Previous version swaps back" : "Sonnet writes the lines for the quiet stretches, from the edit as you left it"}">${V.script ? "Write script again" : "Voiceover script"}</button>
     ${V.script && !V.inserted && !V.takes ? "" : `<button class="btn small" data-act="insert" ${canInsert ? "" : "disabled"} title="${esc(why)}">${V.inserted ? "Insert again" : "Insert voiceover"}</button>`}`;
 }
 
@@ -1803,7 +1898,7 @@ function jobPage(id) {
   const jumpName = { learn: "Learn", edit: "Animations", voiceover: "Voiceover", post: "Post" };
   const jumpCount = { learn: learnOpen ? `${learnOpen} to place` : "", edit: M && M.clips && M.clips.length
       ? (j.state === "done" ? `${M.clips.filter(c => c.in_edit).length} used` : `${M.clips.filter(c => c.state === "passed").length} of ${M.clips.length} ready`) : "",
-    voiceover: "", post: ["hooks", "youtube", "tiktok", "facebook"].filter(k => P[k] && (!Array.isArray(P[k]) || P[k].length)).length || "" };
+    voiceover: "", post: (n => n ? `${n} ${n === 1 ? "card" : "cards"}` : "")(["hooks", "youtube", "tiktok", "facebook"].filter(k => P[k] && (!Array.isArray(P[k]) || P[k].length)).length) };
   const resultsSub = panels.length > 1 ? `<nav class="r-jump" aria-label="Jump to">${panels.map(([s]) => `<button class="r-j" data-jump="r-${s}">${jumpName[s]}${jumpCount[s] !== "" ? `<span>${jumpCount[s]}</span>` : ""}</button>`).join("")}</nav>`
     : panels.length ? `${jumpName[panels[0][0]]}` : "What Claude made for this edit";
   const toCheck = ((P.facts || []).filter(factOpen)).length;   // facts still to check get their own jump
@@ -1821,7 +1916,7 @@ function jobPage(id) {
       ${chip("retouched", retouchDone, "Retouched", retouchDone ? "Retouched. Click if you are still fixing things in CapCut" : "Your next step: fix things by hand in CapCut, then tick this. Learn my changes comes after", !j.done_once, j.done_once && !skip("retouch"))}
       ${chip("posted", posted, unchecked ? `Posted <span class="pc-warn">· ${plural(unchecked, "fact")} unchecked</span>` : "Posted", posted ? "Posted. Click if it is not posted after all"
         : unchecked ? `${plural(unchecked, "fact")} still to check under Post. Tick when the video is up` : "Tick when the video is up, with or without captions written here", false, postNext)}
-      ${jobDone ? `<span class="jdone" role="status">✓ Edit written</span><button class="linkish" data-skipchat title="A message to Claude reopens the job: this goes to the chat box">Reopen</button>`
+      ${jobDone ? `<span class="jdone" role="status"><b aria-hidden="true">✓</b> Edit written</span>`
         : chip("done", false, "Close the job", "Tick to close this job: Claude stops waiting on it", false)}
     </div>`;
   // the one primary: the stage that is next, unless a Learn change waits (that decision is in Results). Learn only
@@ -1830,6 +1925,17 @@ function jobPage(id) {
   const primary = learnOpen ? "" : current === "learn" && j.done_once ? (retouchDone ? "learn" : "") : current === "post" ? (Object.keys(jobData.post.cards || {}).length ? "" : "post") : current === "voiceover" ? (V.script ? (insertReady ? "insert" : "") : "voiceover") : "";
   // while you retouch, Learn waits for the Retouched tick: there is nothing changed by hand to read before it
   const retouching = j.done_once && !retouchDone && stages.retouch !== "skipped" && stages.learn !== "done";
+  // one line under the buttons says what the next step is, at every stage
+  const hasCards = Object.keys(jobData.post.cards || {}).length;
+  const whyNext = !j.done_once || jobData.running ? "" : retouching ? "Next: fix things by hand in CapCut, then tick Retouched. Learn my changes opens after it"
+    : learnOpen ? `Next: place the ${plural(learnOpen, "change")} under Learn`
+    : current === "learn" ? "Next, optional: Learn my changes reads what you fixed by hand, so the next edit starts closer"
+    : current === "voiceover" && (V.order === "after" || V.script) ? (!V.script ? "Next: Voiceover script writes the lines to record for the quiet stretches"
+      : !insertReady ? "Next: record the lines, add the takes to the AI edit's media in CapCut and save. Insert voiceover opens once they are in"
+      : !V.inserted ? `Next: Insert voiceover puts the ${plural(V.takes, "take")} on their lines` : "")
+    : current === "post" && !posted ? (toCheck ? `Next: check the ${plural(toCheck, "fact")} under Post, then tick Posted`
+      : hasCards ? "Next: post it, then tick Posted" : "Next: Captions & titles writes the hooks, titles and captions. Or post it and tick Posted")
+    : "";
   const nextRow = `<div class="nextrow">${errLine("act")}
     <div class="nr-btns" role="group" aria-label="Ask Claude">
       ${retouching ? "" : `<button class="btn small" data-act="learn" ${j.done_once && !jobData.running ? "" : "disabled"} title="Claude reads what you changed by hand in the AI edit; you pick where each change goes">${stages.learn === "done" ? "Learn again" : "Learn my changes"}</button>`}
@@ -1847,9 +1953,7 @@ function jobPage(id) {
   const next = `<div class="nextrow">${errLine("act")}
     <div class="nr-btns" role="group" aria-label="Ask Claude">
       ${primaryRerun || ""}${firsts.join("")}
-      ${nrWhy([retouching ? "Next: fix things by hand in CapCut, then tick Retouched. Learn my changes opens after it"
-        : V.order === "after" && !V.script ? "Insert voiceover opens once the script is written"
-        : V.script && !insertReady ? "Insert voiceover opens once your recorded takes are in the AI edit's media in CapCut" : ""])}
+      ${nrWhy([whyNext])}
       ${rerunsFolded.length ? `<details class="nr-more" ${nrMoreOpen ? "open" : ""}><summary class="btn small" aria-label="Run again: ${rerunsFolded.length} more">Run again ▾</summary><div class="nr-menu">${rerunsFolded.join("")}</div></details>` : ""}
       ${saveRecipeUI(j)}
     </div>

@@ -79,7 +79,7 @@
   .dnext .when { color: var(--muted); font-size: var(--fs-xs); }
   .dnext .go { flex: none; }
   .dn-more { margin-top: 8px; color: var(--muted); font-size: var(--fs-sm); }
-  .linkish { font: inherit; color: var(--accent); background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+  .linkish { font: inherit; color: #2459c9;   /* accent, darkened to pass 4.5:1 on the bench grey */ background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
   @media (prefers-reduced-motion: reduce) { .dnext:hover, .dnext:focus-visible { transform: none; } }
   .optional { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: baseline; margin-top: 10px; font-size: var(--fs-sm); }
   .optional .k { color: var(--muted); font-size: var(--fs-label); font-weight: 700; text-transform: uppercase; letter-spacing: .06em; }
@@ -106,7 +106,7 @@
   .pstep.done { background: var(--good); }
   .pstep.doing { background: var(--doing); }
   .pstep.doing.live { animation: pulse 1.4s infinite; }
-  .pstep.next { background: #cfcfc8; }
+  .pstep.next { background: #8e8e87; }   /* the step after the done ones: 3:1 on white, so it reads apart from to-do */
   .pstep.skipped { background: repeating-linear-gradient(135deg, var(--todo) 0 3px, transparent 3px 5px); }
   .stage { color: var(--muted); font-size: var(--fs-label); margin-top: 4px; }
   .stage .cnt { color: var(--ink); font-weight: 600; }
@@ -279,7 +279,9 @@
   .js.done .seg { background: var(--good); }
   .js.doing .seg { background: var(--doing); }
   .js.doing.live .seg { animation: pulse 1.4s infinite; }
-  .js.next .seg { background: #cfcfc8; }
+  .js.next .seg { background: #8e8e87; }
+  .js.opt .seg { opacity: .4; }   /* Learn: optional, drawn fainter and never counted */
+  .js.opt .lb { font-style: italic; }
   .js.skipped .seg { background: repeating-linear-gradient(135deg, var(--todo) 0 3px, transparent 3px 5px); }
   .js .lb { display: block; margin-top: 4px; font-size: var(--fs-label); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .js.done .lb { color: var(--good-ink); }
@@ -643,6 +645,17 @@ function card(p) {
   </div>`;
 }
 
+/* What you do next at each part-way step: Do this next leads with it, the step's state goes on the small line */
+const DO_NEXT = { retouch: "Retouch it in CapCut", voiceover: "Record the voiceover", post: "Write the captions and post it" };
+/* The one video to carry on with: the part-way job you opened last (the header's way back uses the same list), or,
+   with none of those, the part-way video changed last. going: every part-way video, for the "N more" line. */
+function carryOn() {
+  if (!data) return { top: null, going: [] };
+  const going = data.projects.filter(p => !p.set_aside && !p.needs_you && p.job && DO_NEXT[phase(p)]).sort((a, b) => b.changed - a.changed);
+  const opened = recentJobs().map(x => going.find(p => p.job.id === x.id)).find(Boolean);
+  return { top: opened || going[0] || null, going };
+}
+
 function projectsPage() {
   const ps = data.projects;
   if (!["all", "needs"].includes(filter) && !ps.some(p => phase(p) === filter)) { filter = "all"; saveHome(); }   // its last project moved on
@@ -666,17 +679,15 @@ function projectsPage() {
   const optional = ps.filter(p => p.learn_open && p.job && !p.set_aside);
   const opt = optional.length ? `<div class="optional"><span class="k">Optional</span>${optional.map(p =>
       `<a href="#job/${encodeURIComponent(p.job.id)}">${plural(p.learn_open, "change")} to place in Learn · ${esc(p.name)}</a>`).join("")}</div>` : "";
-  const WHAT = { retouch: "Retouch it in CapCut", voiceover: "Voiceover", post: "Captions and post" };
-  const going = ps.filter(p => !p.set_aside && !p.needs_you && p.job && WHAT[phase(p)]).sort((a, b) => b.changed - a.changed);
-  // one video to carry on with: the part-way one you touched last, its next step named; the rest wait in the grid
-  // below (their cards already say their step), so nothing is listed twice
-  const top = going[0], topRecipe = top && data.recipes.find(r => r.id === top.recipe);
+  // one video to carry on with (carryOn), named by what you do next; the rest wait in the grid below (their cards
+  // already say their step), so nothing is listed twice
+  const { top, going } = carryOn(), topRecipe = top && data.recipes.find(r => r.id === top.recipe);
   const upnext = top ? `<h2>Do this next</h2>
-    <a class="dnext" href="#job/${encodeURIComponent(top.job.id)}" aria-label="${esc(top.name)}: ${esc(stageLine(top))}${top.checks_open ? `, ${top.checks_open} to check in CapCut` : ""}. Open the job page">
+    <a class="dnext" href="#job/${encodeURIComponent(top.job.id)}" aria-label="${esc(DO_NEXT[phase(top)])}: ${esc(top.name)}, ${esc(stageLine(top).toLowerCase())}${top.checks_open ? `, ${top.checks_open} to check in CapCut` : ""}. Open the job page">
       <img loading="lazy" src="/thumb/${encodeURIComponent(top.name)}" alt="" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'none'}))">
-      <span class="t"><span class="w">${esc(stageLine(top))}${top.checks_open ? ` · <b>${top.checks_open} to check in CapCut</b>` : ""}</span>
+      <span class="t"><span class="w">${esc(DO_NEXT[phase(top)])}${top.checks_open ? ` · <b>${top.checks_open} to check in CapCut</b>` : ""}</span>
         <span class="p" title="${esc(top.name)}">${esc(top.name)}</span>
-        <span class="when" title="Changed ${esc(fullDate(top.changed))}">${ago(top.changed)} · ${topRecipe ? esc(topRecipe.name) : "No recipe yet"}</span></span>
+        <span class="when" title="Changed ${esc(fullDate(top.changed))}">${esc(stageLine(top))} · ${ago(top.changed)} · ${topRecipe ? esc(topRecipe.name) : "No recipe yet"}</span></span>
       <span class="btn primary go" aria-hidden="true">Open the job</span></a>
     ${going.length > 1 ? `<div class="dn-more">${plural(going.length - 1, "more video")} part-way · <button class="linkish" data-skipgrid>see them in the projects</button></div>` : ""}` : "";
   const needsSec = needs || opt ? `<h2>Needs you</h2>${needs || `<div class="empty">Nothing is blocked on you.</div>`}${opt}` : "";
@@ -688,7 +699,7 @@ function projectsPage() {
       <button class="action" data-pickproject><span class="ico"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z"/><path d="m13.5 6.5 4 4"/></svg></span><span><div class="title">Edit a CapCut project</div><div class="sub">Pick a project already in CapCut, even one with only the media imported.</div></span></button>
     </div>
     </div></div>
-    <h2>CapCut projects${needsSec ? "" : `<span class="h2note">· nothing needs you right now</span>`}</h2>
+    <h2>CapCut projects${needsSec || upnext ? "" : `<span class="h2note">· nothing needs you right now</span>`}</h2>
     <div class="chips" role="group" aria-label="Show projects">${chips.map(([id, label, n]) => `<button class="chip ${filter === id ? "on" : ""}" data-filter="${id}" aria-pressed="${filter === id}">${esc(label)}<span class="n">${n}</span></button>`).join("")}
       <span class="find">
         <input type="search" id="hq" placeholder="Search projects  ( / )" aria-label="Search projects by name" value="${esc(homeQ)}">
@@ -1145,9 +1156,9 @@ function jobBar(stages, live) {
   const line = stepLine(stages);
   return `<div class="jbar" role="img" aria-label="${esc(line)}. ${nDone} of ${req.length} steps done.">${order.map(s => {
       const st = stages[s] || "todo";
-      return `<div class="js ${esc(st)}${s === next && !anyDoing ? " next" : ""}${live && st === "doing" ? " live" : ""}" title="${STAGE_NAMES[s]}${s === "learn" ? " (optional)" : ""}: ${said[st] || esc(st)}"><span class="seg"></span><span class="lb">${STAGE_NAMES[s]}</span></div>`;
+      return `<div class="js ${esc(st)}${s === "learn" ? " opt" : ""}${s === next && !anyDoing ? " next" : ""}${live && st === "doing" ? " live" : ""}" title="${STAGE_NAMES[s]}${s === "learn" ? " (optional)" : ""}: ${said[st] || esc(st)}"><span class="seg"></span><span class="lb">${STAGE_NAMES[s]}</span></div>`;
     }).join("")}</div>
-    <div class="jbar-line"><b>${esc(line)}</b><span> · ${nDone} of ${req.length} done</span></div>`;
+    <div class="jbar-line"><b>${esc(line)}</b><span> · ${nDone} of ${req.length} done${stages.learn === "done" ? " · Learn done (optional)" : ""}</span></div>`;
 }
 
 function checksBox(j) {   // what Claude says is still off in the copy, until you tick it: never only in the chat
@@ -2291,7 +2302,8 @@ function jobPill(x) {   // its state, from the projects list; Done only when not
 }
 let recentOpen = false;
 function drawHeader(page, curJob) {
-  const list = recentJobs(), back = page === "job" ? null : list[0];
+  // on Home, Do this next is the way back (same rule): the header shows no second "carry on" pointing elsewhere
+  const list = recentJobs(), back = page === "job" || (page === "projects" && carryOn().top) ? null : list[0];
   $("#hright").innerHTML = (back ? `<a class="backjob" href="#job/${encodeURIComponent(back.id)}" title="Back to the last job you opened">
       <span class="arr">↩</span><span class="nm">${esc(back.project)}</span>${jobPill(back)}</a>` : "")
     + (list.length ? `<details class="recent" ${recentOpen ? "open" : ""}><summary>Recent jobs ▾</summary><div class="recent-menu">

@@ -66,15 +66,25 @@
   .grid-hd h2 { margin: 0; }
   .grid-hd .h2note { margin-left: 0; }
   .keys-t { font-size: var(--fs-xs); }
-  .drawer .src { margin-bottom: 10px; }
-  .lib-how { margin: 0 0 4px; font-size: var(--fs-sm); line-height: 1.5; max-width: 62ch; }
+  .drawer .src { margin-bottom: 12px; }
+  .lib-how { margin: 0 0 4px; font-size: var(--fs-sm); line-height: 1.5; max-width: 62ch; text-wrap: pretty; }
   .set-lib { margin: 6px 0 0; }
-  .chips input[type="search"] { width: 220px; border: 1px solid var(--edge); border-radius: 999px; padding: 5px 12px; background: var(--panel); }
-  .chips select { border: 1px solid var(--edge); border-radius: 999px; padding: 5px 10px; background: var(--panel); }
+  /* search and sort: one pair, the chips' own shape (30px pills, Edge border, 13px) */
+  .find input[type="search"], .find select { height: 30px; box-sizing: border-box; border: 1px solid var(--edge); border-radius: 999px; background-color: var(--panel);
+    color: var(--ink); font: inherit; font-size: var(--fs-sm); }
+  .find input[type="search"] { width: 220px; padding: 0 12px; }
+  .find input[type="search"]::placeholder { color: var(--muted); }
+  .find select { appearance: none; -webkit-appearance: none; padding: 0 28px 0 12px; cursor: pointer;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%236b6b66' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    background-repeat: no-repeat; background-position: right 11px center; }
+  .find input[type="search"]:hover, .find select:hover { border-color: var(--ink-2); }
+  .find input[type="search"]:focus-visible, .find select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-color: var(--accent); }
   main.withdrawer { max-width: none; margin: 0; padding-right: calc(max(35%, 380px) + 20px); }   /* an open drawer takes its room, nothing hides under it */
-  .grp-h { font-size: var(--fs-sm); font-weight: 600; color: var(--muted); margin: 22px 0 10px; }
+  main.withdrawer .grid { grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); }   /* the cards stay card-sized, not 210px wide */
+  main.withdrawer .dnext .w, main.withdrawer .dnext .when { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .grp-h { font-size: var(--fs-label); font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 28px 0 10px; }
   .grp:not(:has(.card.proj:not([hidden]))) { display: none; }   /* a search that hides every posted card hides the group */
-  .grid.posted .thumb img { filter: saturate(.55); }
+  .grid.posted .thumb img { filter: saturate(.3); }
   .grid.posted .card.proj:hover .thumb img, .grid.posted .card.proj:focus-visible .thumb img { filter: none; }
   .dnext { display: flex; align-items: center; gap: 16px; padding: 12px 16px 12px 12px; background: var(--panel); border: 1px solid var(--edge);
            border-radius: var(--radius); box-shadow: var(--shadow); color: var(--ink); text-decoration: none; min-width: 0;
@@ -84,7 +94,7 @@
    /* top: the burned-in hook stays in view */
   .dn-thumb { position: relative; flex: none; width: 80px; height: 100px; border-radius: var(--radius); overflow: hidden; isolation: isolate; background: var(--todo); }
   .dn-thumb img, .dn-thumb .none { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top; }
-  .dn-thumb.wide { width: 160px; height: 90px; background: #1c1c1a; }
+  .dn-thumb.wide { background: #1c1c1a; }   /* same 80x100 as a tall one: the row keeps its shape, the blur fills */
   .dn-thumb.wide::before { content: ""; position: absolute; inset: -12px; z-index: -1; background: var(--src) center / cover; filter: blur(10px) brightness(.6); }
   .dn-thumb.wide img { object-fit: contain; }
   .dnext { max-width: 760px; }   /* below 1200px it has the full width: capped, so its line doesn't run 700px past the text */
@@ -139,7 +149,10 @@
   .meta2 .stage b { color: var(--amber-ink); font-weight: 600; }
   .fixline { margin-top: 2px; font-size: var(--fs-xs); color: var(--muted); }
   .fixline.bad { color: var(--bad); }
-  .card.proj .meta { font-size: var(--fs-xs); }   /* a card's meta and stage line are captions (12px), not labels */
+  .card.proj .meta { font-size: var(--fs-xs); margin-bottom: 4px; }
+  .card.proj .body { flex: 1; }
+  .card.proj .pbar { margin-top: auto; }   /* a two-line name doesn't push its bar below its neighbours' */
+  .card.proj.aside .pstep.doing, .card.proj.aside .pstep.next { background: #8e8e87; }   /* set aside: nothing is in progress, so no amber */   /* a card's meta and stage line are captions (12px), not labels */
   .card.proj .meta2 .stage { font-size: var(--fs-xs); }
   .card.proj .meta2 .stage.open { font-weight: 600; }
   .meta2 .stage { margin-top: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -148,6 +161,7 @@
   .learned.doing { background: var(--amber-tint); color: var(--amber-ink); }   /* waits on you */
   .learned.work { background: #e3edff; color: #1d4fb8; }     /* Claude is on it: blue, as the header's Working */
   /* Home's top band: what waits (Needs you, Up next) leads; starting something new is the side column */
+  .home-top h2, .grid-hd h2 { font-size: var(--fs-label); font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-2); margin-bottom: 10px; }
   .home-top.split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 340px); gap: 0 32px; align-items: start; }
   .home-top.split .ht-main > h2:first-child, .home-top.split .ht-side > h2:first-child { margin-top: 4px; }
   .home-top.split .actions { grid-template-columns: 1fr; gap: 10px; margin: 0; max-width: none; }
@@ -167,10 +181,10 @@
   .action { display: flex; gap: 14px; align-items: center; text-align: left; width: 100%; padding: 14px 16px; border: 1.5px solid var(--accent); border-radius: var(--radius); background: #f3f7ff; color: var(--ink); font: inherit; cursor: pointer; transition: background .12s, box-shadow .12s, transform .12s; }
   .action:hover, .action:focus-visible { background: #e3edff; box-shadow: 0 0 0 3px rgba(47,111,237,.18), 0 6px 16px rgba(47,111,237,.12); transform: translateY(-1px); outline: none; }
   .action:active { transform: translateY(0); }
-  .action .ico { flex: none; width: 40px; height: 40px; border-radius: 10px; background: var(--accent); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 22px; line-height: 1; }
+  .action .ico { flex: none; width: 40px; height: 40px; border-radius: 10px; background: var(--accent); color: #fff; display: flex; align-items: center; justify-content: center; line-height: 1; }
   .action:hover .ico { box-shadow: 0 2px 8px rgba(47,111,237,.35); }
-  .action .title { font-weight: 600; font-size: 15px; }
-  .action .sub { color: var(--muted); font-size: var(--fs-xs); margin-top: 2px; }
+  .action .title { display: block; font-weight: 600; font-size: 15px; }
+  .action .sub { display: block; color: var(--muted); font-size: var(--fs-xs); margin-top: 2px; }
   .actions.quiet .action .sub { display: none; }   /* beside Do this next the titles say enough */
   /* beside Do this next or Needs you, starting a new edit is the less likely act: white, the blue only on the icon */
   .actions.quiet .action { background: var(--panel); border: 1px solid var(--edge); }
@@ -196,8 +210,25 @@
 
   /* the project panel */
   .drawer { position: fixed; top: 56px; right: 0; bottom: 0; width: 35%; min-width: 380px; background: var(--panel); border-left: 1px solid var(--line); box-shadow: -8px 0 24px rgba(0,0,0,.06); overflow-y: auto; padding: 20px 22px 28px; z-index: 4; }
-  .drawer .x { float: right; border: none; background: none; font-size: 20px; cursor: pointer; color: var(--muted); }
+  .drawer .x { float: right; position: sticky; top: -20px; z-index: 3; width: 30px; height: 30px; margin: -4px -6px 0 8px; border: none; border-radius: 8px; background: none;
+                font-size: var(--fs-title); line-height: 1; cursor: pointer; color: var(--muted); }
+  .drawer .x:hover { background: var(--soft); color: var(--ink); }
   .drawer h2 { margin-top: 0; }
+  /* the drawer's head: what the project is and where it stands, the card's own picture, bar and next step */
+  .dh { display: flex; gap: 14px; align-items: flex-start; padding-bottom: 14px; margin-bottom: 4px; border-bottom: 1px solid var(--line); }
+  .dh .dn-thumb { width: 56px; height: 70px; border-radius: 8px; }
+  .dh-t { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 4px; }
+  .dh-t h2 { margin: 0; font-size: var(--fs-title); overflow-wrap: anywhere; }
+  .dh-t .pbar { margin-top: 2px; max-width: 260px; }
+  .dh-next { font-size: var(--fs-sm); font-weight: 600; color: var(--ink); }
+  .dh-next b { color: var(--amber-ink); font-weight: 600; }
+  .dh-meta { font-size: var(--fs-xs); color: var(--muted); display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; }
+  .drawer .foot-aside { margin-top: 22px; display: flex; gap: 8px; align-items: baseline; font-size: var(--fs-xs); color: var(--muted); }
+  .drawer .foot-aside .linkish { font-size: var(--fs-xs); }
+  /* with Edit again open, its sticky button is the panel's one ink button: Open the job page steps back */
+  .drawer:has(details.again[open]) .lead .btn.primary { background: var(--panel); color: var(--ink); border-color: var(--edge); }
+  .drawer input[type="checkbox"], .drawer input[type="radio"] { accent-color: var(--accent); }
+  .drawer a:not(.btn) { color: #2459c9; text-underline-offset: 2px; }   /* Action Blue Ink: links pass 4.5:1 */
   .drawer h2:focus { outline: none; }
   /* the drawer's one action stays in view at the bottom while the choices scroll */
   .drawer .sec.go { position: sticky; bottom: -28px; margin: 18px -22px -28px; padding: 12px 22px 16px; background: var(--panel); border-top: 1px solid var(--line); }
@@ -209,7 +240,7 @@
   .drawer .aside .btn { flex: none; white-space: nowrap; }
   /* The card opens its job; the project and Set aside are small buttons on the thumbnail, shown on hover or focus */
   .qbtns { position: absolute; bottom: 6px; left: 6px; right: 6px; z-index: 1; display: none; gap: 8px; }
-  .qaside { min-height: 26px; border: 0; border-radius: 13px; padding: 4px 10px;
+  .qaside { min-height: 26px; border: 0; border-radius: 999px; padding: 4px 10px;
             background: rgba(28,28,26,.82); color: #fff; font: inherit; font-size: var(--fs-label); font-weight: 600; cursor: pointer; }
   .qaside:hover { background: var(--ink); }
   .qbtns [data-qaside] { margin-left: auto; }   /* Set aside sits apart from Project: a mis-hit on one never lands on the other */
@@ -222,7 +253,7 @@
   #toast .btn { background: transparent; color: #fff; border-color: rgba(255,255,255,.45); }
   #toast .btn:hover { border-color: #fff; }
   .sec { margin: 18px 0 0; }
-  .sec > .k { color: var(--muted); font-size: 12px; margin-bottom: 6px; font-weight: 600; text-transform: uppercase; letter-spacing: .03em; }
+  .sec > .k { color: var(--muted); font-size: var(--fs-label); margin-bottom: 8px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; }
   .opts { display: flex; flex-direction: column; gap: 6px; }
   .opts label { display: flex; gap: 8px; align-items: center; cursor: pointer; }
   textarea { width: 100%; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; resize: vertical; background: #fff; }
@@ -231,12 +262,27 @@
   .picklist { display: flex; flex-direction: column; gap: 6px; }
   .pickrow { display: flex; gap: 10px; align-items: center; text-align: left; background: none; border: 1px solid var(--line); border-radius: 8px; padding: 6px; cursor: pointer; font: inherit; color: inherit; }
   .pickrow:hover { border-color: var(--accent); }
+  .pickrow.off { cursor: default; background: var(--head); }
+  .pickrow.off:hover { border-color: var(--line); }
+  .pickrow.off img { filter: grayscale(1); opacity: .6; }
   .pickrow img { width: 44px; height: 44px; object-fit: cover; border-radius: 6px; flex: none; background: #eee; }
   .pickrow > span { display: flex; flex-direction: column; min-width: 0; }
   .pickrow b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .dropzone { border: 1.5px dashed var(--line); border-radius: 10px; padding: 18px 12px; text-align: center; }
+  .dropzone { border: 1.5px dashed #8e8e87; border-radius: 10px; padding: 20px 16px; text-align: center; background: var(--head); color: var(--ink-2); }
+  .dropzone::before { content: ""; display: block; width: 20px; height: 20px; margin: 0 auto 6px; background: var(--muted);
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 16V4M7 9l5-5 5 5M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3'/%3E%3C/svg%3E") center / contain no-repeat;
+            mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 16V4M7 9l5-5 5 5M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3'/%3E%3C/svg%3E") center / contain no-repeat; }
   .dropzone.over { border-color: var(--accent); background: #f3f7ff; }
-  .toggle { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+  .dropzone.over::before { background: var(--accent); }
+  /* a toggle row: the box first, like every other box in the drawers */
+  .toggle { display: flex; justify-content: flex-start; align-items: flex-start; gap: 10px; }
+  .toggle .check-lg { order: -1; margin-top: 2px; flex: none; }
+  /* the source switch is a segmented control, so it never reads as more recipe chips */
+  .seg2 { display: inline-flex; padding: 2px; gap: 2px; border: 1px solid var(--edge); border-radius: 8px; background: var(--soft); }
+  .seg2 button { border: 0; border-radius: 6px; padding: 5px 12px; background: none; color: var(--ink-2); font: inherit; font-size: var(--fs-sm); cursor: pointer; }
+  .seg2 button:hover { color: var(--ink); }
+  .seg2 button.on { background: var(--panel); color: var(--ink); font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+  .mstyle-all { margin-top: 8px; font-size: var(--fs-xs); }
   .hint { color: var(--muted); font-size: var(--fs-xs); }
 
   /* the job page */
@@ -435,7 +481,7 @@
   .mstyle .nm { font-weight: 600; font-size: 13px; }
   .mstyle .fit { font-size: 11px; font-weight: 600; color: var(--good-ink); }
   .segs { display: grid; gap: 6px; }
-  .segs > .seg { display: grid; grid-template-columns: 80px 1fr auto; gap: 8px; align-items: center; height: auto; text-align: left; border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; background: transparent; cursor: pointer; color: inherit; font: inherit; font-size: 12.5px; }
+  .segs > .seg { display: grid; grid-template-columns: 80px 1fr auto; gap: 8px; align-items: center; height: auto; text-align: left; border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; background: transparent; cursor: pointer; color: inherit; font: inherit; font-size: var(--fs-xs); }
   .segs > .seg span { opacity: .7; }
   .segs > .seg.on { border-color: var(--accent, #2f6fed); box-shadow: 0 0 0 2px var(--accent, #2f6fed) inset; }
   /* the action bar under Results: three small groups, label above buttons, so it stays a few lines tall in a 300px column */
@@ -779,16 +825,20 @@ function recipeShort(r) {
   return r.aspect ? `${r.aspect} ${short}` : short;
 }
 
-function card(p, i) {   // i: place in the first grid; its first row loads at once, the rest when scrolled to
-  const recipe = data.recipes.find(r => r.id === p.recipe);
-  // the same five segments as the job page: Learn is optional (faded once decided, dashed while to do) and never
-  // counts as a step or as next; a skipped stage is stripes
+// the same five segments as the job page: Learn is optional (faded once decided, dashed while to do) and never
+// counts as a step or as next; a skipped stage is stripes. The card and the project panel draw it
+function stageBar(p) {
   const all = data.stages, steps = all.filter(s => s !== "learn" && p.stages[s] !== "skipped");
   const next = steps.find(s => p.stages[s] === "todo");
   const said = { done: "done", doing: "in progress", todo: "to do", skipped: "skipped" };
   // a step pulses only while Claude works on it: retouching or posting in progress is the user's own, still work
   const working = p.job && (p.job.state === "working" || p.job.state === "queued");
   const bar = all.map(s => `<div class="pstep ${esc(p.stages[s])}${s === "learn" ? " opt" : ""}${s === next && !steps.some(x => p.stages[x] === "doing") ? " next" : ""}${working && p.stages[s] === "doing" ? " live" : ""}" title="${STAGE_NAMES[s]}: ${said[p.stages[s]] || esc(p.stages[s])}"></div>`).join("");
+  return `<div class="pbar" style="grid-template-columns: repeat(${all.length}, 1fr)" title="${all.map(s => STAGE_NAMES[s] + ": " + (said[p.stages[s]] || p.stages[s])).join(" · ")}">${bar}</div>`;
+}
+function card(p, i) {   // i: place in the first grid; its first row loads at once, the rest when scrolled to
+  const recipe = data.recipes.find(r => r.id === p.recipe);
+  const steps = data.stages.filter(s => s !== "learn" && p.stages[s] !== "skipped");
   const nDone = steps.filter(s => p.stages[s] === "done").length;
   // the stage bar already says an edit exists; the thumbnail only carries what the bar can't: a lost original, Claude at work
   // offline files only matter while there is work left: a posted or set-aside video doesn't get a flag for them
@@ -805,15 +855,15 @@ function card(p, i) {   // i: place in the first grid; its first row loads at on
   const busy = p.job && (p.job.state === "working" || p.job.state === "queued") ? `<span class="tag r"><span class="dot"></span>Editing</span>` : "";
   const sel = panel && panel.name === p.name ? " sel" : "";
   const canAside = !busy && (p.set_aside || phase(p) !== "posted");   // a posted video is finished: nothing to set aside
-  return `<div class="card proj${sel}" data-project="${esc(p.name)}" ${p.job ? `data-job="${esc(p.job.id)}"` : ""} role="${p.job ? "link" : "button"}" tabindex="0" ${findQ(p.name) ? "" : "hidden"}
-      aria-label="${esc(p.name)}: ${nDone} of ${steps.length} steps done, ${esc(stageLine(p))}${flags.map(f => ", " + f[0].toLowerCase()).join("")}${p.learn_open ? `, ${p.learn_open} to place` : ""}${p.checks_open ? `, ${p.checks_open} to check in CapCut` : ""}.${p.job ? " Opens the job page; Space opens the project." : ""}${canAside ? ` S to ${p.set_aside ? "bring back" : "set aside"}` : ""}${fix ? `. ${esc(fix)}` : ""}"
+  return `<div class="card proj${sel}${p.set_aside ? " aside" : ""}" data-project="${esc(p.name)}" ${p.job ? `data-job="${esc(p.job.id)}"` : ""} role="${p.job ? "link" : "button"}" tabindex="0" ${findQ(p.name) ? "" : "hidden"}
+      aria-label="${esc(p.name)}: ${nDone} of ${steps.length} required steps done, ${esc(stageLine(p))}${flags.map(f => ", " + f[0].toLowerCase()).join("")}${p.learn_open ? `, ${p.learn_open} to place` : ""}${p.checks_open ? `, ${p.checks_open} to check in CapCut` : ""}.${p.job ? " Opens the job page; Space opens the project." : ""}${canAside ? ` S to ${p.set_aside ? "bring back" : "set aside"}` : ""}${fix ? `. ${esc(fix)}` : ""}"
       title="${p.ai_edit ? "AI edit: " + esc(p.ai_edit) : "Not edited yet"}">
     <div class="thumb" style="--src:url('/thumb/${encodeURIComponent(p.name).replace(/'/g, "%27")}')">${tag}${busy}${learnMark(p)}${!canAside && !p.job ? "" : `<span class="qbtns" aria-hidden="true">${p.job ? `<button class="qaside" data-qproj="${esc(p.name)}" tabindex="-1" title="The project: its files, recipe and edits (Space)">Project</button>` : ""}${!canAside ? "" : `<button class="qaside" data-qaside="${esc(p.name)}" data-undo="${p.set_aside ? 1 : ""}" tabindex="-1"
         title="${p.set_aside ? "Bring it back into Home's counts" : "Won't finish it? Hide it from Home's counts (S)"}">${p.set_aside ? "Bring back" : "Set aside"}</button>`}</span>`}<img loading="${i < 6 ? "eager" : "lazy"}" src="/thumb/${encodeURIComponent(p.name)}" alt="" onload="if(this.naturalWidth>this.naturalHeight*1.1)this.parentNode.classList.add('wide')" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'none',textContent:'No preview'}))"></div>
     <div class="body">
       <div class="name" title="${esc(p.name)}">${esc(p.name)}</div>
       <div class="meta" title="Changed ${esc(fullDate(p.changed))}${recipe ? ` · ${esc(recipe.name)}` : ""}">${ago(p.changed)} · ${esc(recipeShort(recipe))}</div>
-      <div class="pbar" style="grid-template-columns: repeat(${all.length}, 1fr)" title="${all.map(s => STAGE_NAMES[s] + ": " + (said[p.stages[s]] || p.stages[s])).join(" · ")}">${bar}</div>
+      ${stageBar(p)}
       <div class="meta2"><div class="stage ${live ? "open" : ""}">${p.facts_open && phase(p) === "post" ? `To post · <b>${plural(p.facts_open, "fact")} to check</b>` : (!p.set_aside && !p.job && !p.ai_edit && p.media ? "Not edited · open to start" : esc(stageLine(p)))}${p.checks_open ? ` · <b>${p.checks_open} to check</b>` : ""}</div></div>
       ${fix ? `<div class="fixline ${flags[0][2]}">${esc(fix)}</div>` : ""}
     </div>
@@ -842,9 +892,10 @@ function projectsPage() {
   const ps = data.projects;
   if (!["all", "needs"].includes(filter) && !ps.some(p => filter === "partway" ? PARTWAY.includes(phase(p)) : phase(p) === filter)) { filter = "all"; saveHome(); }   // its last project moved on
   // [id, label, count within the search, total]: an empty stage is no chip; Part-way shows only while it is the filter
-  const chips = [["all", "All", chipCount("all"), 1], ["needs", "Needs you", chipCount("needs"), ps.filter(p => p.needs_you).length],
-    ["partway", "Part-way", chipCount("partway"), 0]]
-    .concat(PHASES.map(([id, label]) => [id, label, chipCount(id), ps.filter(p => phase(p) === id).length]))
+  // Part-way goes after the stages, so choosing it never shifts the chips under the cursor
+  const stageChips = PHASES.map(([id, label]) => [id, label, chipCount(id), ps.filter(p => phase(p) === id).length]);
+  const chips = [["all", "All", chipCount("all"), 1], ["needs", "Needs you", chipCount("needs"), ps.filter(p => p.needs_you).length]]
+    .concat(stageChips.filter(c => c[0] !== "aside"), [["partway", "Part-way", chipCount("partway"), 0]], stageChips.filter(c => c[0] === "aside"))
     .filter(([id, , , t]) => t || id === filter);
   const order = PHASES.map(x => x[0]);
   const shown = ps.filter(matches).slice().sort(homeSort === "name" ? (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })
@@ -880,8 +931,8 @@ function projectsPage() {
     <div class="home-top ${needsSec || upnext ? "split" : ""}">${needsSec || upnext ? `<div class="ht-main">${needsSec}${upnext}</div>` : ""}
     <div class="ht-side">${needsSec || upnext ? `<h2>Start a new edit</h2>` : ""}
     <div class="actions${needsSec || upnext ? " quiet" : ""}">
-      <button class="action" data-newclips><span class="ico"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span><span><div class="title">New from clips</div><div class="sub">Drop videos and photos, pick a recipe. The app makes the CapCut project and edits it.</div></span></button>
-      <button class="action" data-pickproject><span class="ico"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z"/><path d="m13.5 6.5 4 4"/></svg></span><span><div class="title">Edit a CapCut project</div><div class="sub">Pick a project already in CapCut, even one with only the media imported.</div></span></button>
+      <button class="action" data-newclips><span class="ico"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span><span><span class="title">New from clips</span><span class="sub">Drop videos and photos, or pick from your library. The app makes the CapCut project and edits it.</span></span></button>
+      <button class="action" data-pickproject><span class="ico"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z"/><path d="m13.5 6.5 4 4"/></svg></span><span><span class="title">Edit a CapCut project</span><span class="sub">Pick a project already in CapCut, even one with only the media imported.</span></span></button>
     </div>
     </div></div>
     <div class="grid-hd"><h2 class="with-note">CapCut projects</h2>${needsSec || upnext ? "" : `<span class="h2note">· nothing needs you right now</span>`}
@@ -939,11 +990,19 @@ function drawPanel() {
   const busy = i.job && (i.job.state === "working" || i.job.state === "queued");
   const p = data.projects.find(x => x.name === i.name);
   // a project with a job: the likely errand is the job page, so that leads; a new edit is behind Edit again
-  const lead = i.job ? `<div class="lead"><div class="st">${busy ? "Claude is editing this project."
-      : i.job.state === "waiting" ? "Waiting for you: " + esc(i.job.needs) : p ? esc(stageLine(p)) + (p.learn_open ? ` · ${plural(p.learn_open, "change")} to place in Learn` : "") : "Last edit: " + esc(i.job.state)}</div>
-      <a class="btn primary" style="text-decoration:none" href="#job/${encodeURIComponent(i.job.id)}">Open the job page</a></div>` : "";
-  const aside = p && !busy ? `<div class="aside"><button class="btn small" data-aside="${p.set_aside ? "undo" : ""}">${p.set_aside ? "Bring back" : "Set aside"}</button>
-      <span class="hint">${p.set_aside ? "Out of Home's counts, under Set aside." : "Won't finish it? Hide it from Home's counts."}</span></div>` : "";
+  // the head says what the card says, and more: the picture, the bar, the next step, the recipe and the AI edit
+  const rcp = p && data.recipes.find(r => r.id === p.recipe);
+  const nextLine = busy ? "Claude is editing this project" : i.job && i.job.state === "waiting" ? "Waiting for you: " + esc(i.job.needs)
+    : !p ? "" : p.set_aside ? "Set aside · " + esc(stageLine(p)) : DO_NEXT[phase(p)] ? esc(doNext(p)) + (p.checks_open ? ` · <b>${p.checks_open} to check in CapCut</b>` : "")
+    : !i.job && !p.ai_edit ? "Not edited yet" : esc(stageLine(p));
+  const head = `<div class="dh"><span class="dn-thumb" style="--src:url('/thumb/${encodeURIComponent(i.name).replace(/'/g, "%27")}')"><img src="/thumb/${encodeURIComponent(i.name)}" alt="" onload="if(this.naturalWidth>this.naturalHeight*1.1)this.parentNode.classList.add('wide')" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'none'}))"></span>
+    <div class="dh-t"><h2 tabindex="-1">${esc(i.name)}</h2>${p ? stageBar(p) : ""}
+      ${nextLine ? `<div class="dh-next">${nextLine}${p && p.learn_open ? ` · ${plural(p.learn_open, "change")} to place in Learn` : ""}</div>` : ""}
+      ${p ? `<div class="dh-meta"><span title="Changed ${esc(fullDate(p.changed))}">${ago(p.changed)}</span>${rcp ? `<span>· ${esc(recipeShort(rcp))}</span>` : ""}${p.ai_edit ? `<span>· ${esc(p.ai_edit)}</span>${copyBtn(p.ai_edit, "the AI edit's name", "Copy name")}` : ""}</div>` : ""}</div></div>`;
+  const lead = i.job ? `<div class="lead"><a class="btn primary" style="text-decoration:none" href="#job/${encodeURIComponent(i.job.id)}">Open the job page</a></div>` : "";
+  // Set aside is the rare act: a quiet line at the foot, and never on a posted video (it is finished)
+  const aside = p && !busy && (p.set_aside || phase(p) !== "posted") ? `<div class="foot-aside"><button class="linkish" data-aside="${p.set_aside ? "undo" : ""}">${p.set_aside ? "Bring it back" : "Set aside"}</button>
+      <span>${p.set_aside ? "Out of Home's counts, under Set aside." : "Won't finish it? Hides it from Home's counts."}</span></div>` : "";
   const missing = !i.detect.take && f.media === "take" && i.detect.videos > 1;
   const off = i.detect.offline || 0;
   const nothing = (!i.detect.videos && !i.detect.photos) || !!(p && p.offline && !p.usable);   // no file Claude can read: nothing to edit
@@ -952,14 +1011,14 @@ function drawPanel() {
       ${missing ? `<div class="hint">No single take found: Claude will treat every clip as footage.</div>` : ""}
       ${off ? `<div class="err">${plural(off, "file")} this project uses ${off === 1 ? "was" : "were"} moved or deleted. Relink ${off === 1 ? "it" : "them"} in CapCut${nothing ? " first" : ", or Claude edits without " + (off === 1 ? "it" : "them")}.</div>` : ""}
       ${nothing && !off ? `<div class="err">Nothing is imported yet. Add videos to the project in CapCut first.</div>` : ""}</div>
-    <div class="sec"><div class="k">Voiceover</div><div class="opts">${Object.entries(VO_NAMES).map(([k, v]) => `<label><input type="radio" name="vo" value="${k}" ${f.voiceover === k ? "checked" : ""}> ${v}${k === "recorded" && !i.detect.recorded ? ` <span class="hint">(none in the project yet)</span>` : ""}</label>`).join("")}</div></div>
-    <div class="sec"><div class="k">What to add</div><div class="opts">${Object.entries(ADD_NAMES).map(([k, v]) => `<label><input type="checkbox" name="add" value="${k}" ${f.add.includes(k) ? "checked" : ""}> ${v}</label>`).join("")}</div></div>
-    ${f.add.includes("motion") ? motionSection(i.motion, f) : ""}
     <div class="sec"><div class="k">Script</div>
       <textarea class="drop" id="script" rows="5" placeholder="Paste the script, or drop a .txt or .md file here (optional)">${esc(f.script)}</textarea>
       <div class="hint">No script yet? Write it with Claude in the chat, then paste it here.</div></div>
     <div class="sec"><div class="k">Notes for Claude</div><textarea id="notes" class="drop" rows="3" placeholder="Anything Claude should know: the hook, what to cut, a length">${esc(f.notes)}</textarea>
       ${catalogField(f)}</div>
+    <div class="sec"><div class="k">Voiceover</div><div class="opts">${Object.entries(VO_NAMES).map(([k, v]) => `<label><input type="radio" name="vo" value="${k}" ${f.voiceover === k ? "checked" : ""}> ${v}${k === "recorded" && !i.detect.recorded ? ` <span class="hint">(none in the project yet)</span>` : ""}</label>`).join("")}</div></div>
+    <div class="sec"><div class="k">What to add</div><div class="opts">${Object.entries(ADD_NAMES).map(([k, v]) => `<label><input type="checkbox" name="add" value="${k}" ${f.add.includes(k) ? "checked" : ""}> ${v}</label>`).join("")}</div></div>
+    ${f.add.includes("motion") ? motionSection(i.motion, f) : ""}
     <div class="sec toggle"><div><div style="font-weight:600">Write without asking</div><div class="hint">Claude shows the plan in the chat and writes it. Off: it waits for your OK.</div></div>
       <input type="checkbox" id="go" ${f.go ? "checked" : ""} class="check-lg"></div>
     <div class="sec go"><button class="btn primary wide" id="editbtn" ${busy || panel.busy || !i.detect.guess || nothing ? "disabled" : ""}>${busy ? "Claude is editing…" : panel.busy ? "Starting…" : nothing ? "Nothing to edit yet" : i.job ? "Edit again in CapCut" : "Edit in CapCut"}</button>
@@ -967,10 +1026,10 @@ function drawPanel() {
       <div class="hint">Claude writes into a new copy, "${esc(i.name)} - AI edit" (numbered when one exists). Your project and earlier copies are never changed. Close CapCut before it writes; Claude asks if it is open.</div></div>`;
   el.innerHTML = `<div class="drawer" role="dialog" aria-label="${esc(i.name)}">
     <button class="x" data-close aria-label="Close">×</button>
-    <h2 tabindex="-1">${esc(i.name)}</h2>
-    ${aside}
+    ${head}
     ${lead}
     ${i.job ? `<details class="again" ${panel.again || panel.err ? "open" : ""}><summary>Edit again in a new copy</summary>${form}</details>` : form}
+    ${aside}
   </div>`;
   bindPanel();
   drawerRestore(keep);
@@ -1005,6 +1064,12 @@ function noteOpener() { drawerFrom = focusSel(document.activeElement) || drawerF
 /* Animations: one style per project (locked after the first edit), and how hard to build */
 function cap(t) { return t ? t[0].toUpperCase() + t.slice(1) : t; }
 function tok(n) { return n == null ? "?" : n >= 1000 ? Math.round(n / 1000) + "k" : String(n); }
+let mstyleAll = false;   // every animation style shown, not only the picked and suggested three
+document.addEventListener("click", e => {
+  if (!(e.target.closest && e.target.closest("[data-mstyleall]"))) return;
+  mstyleAll = !mstyleAll;
+  if (panel) drawPanel(); else if (newp) drawNew();
+});
 function motionSection(M, f) {
   if (!M) return "";
   const locked = M.locked && !f.change_style;
@@ -1025,10 +1090,14 @@ function motionSection(M, f) {
     return `<button class="seg ${f.effort === k ? "on" : ""}" data-effort="${k}" title="${esc(e.how)}">
       <b>${esc(e.name)}</b><span>${esc(e.model)} · ${e.rounds} round${e.rounds > 1 ? "s" : ""}</span><span>~${c.minutes ?? "?"} min · ~${tok(c.tokens)}</span></button>`;
   }).join("");
+  // the one picked and the ones that fit lead, three tiles; the rest fold under "All N styles"
+  const lead3 = [...new Set([f.motion_style, ...sug.map(x => x.id), ...M.styles.map(x => x.id)])].slice(0, 3);
+  const shown = mstyleAll ? M.styles : lead3.map(id => M.styles.find(x => x.id === id)).filter(Boolean);
   const why = sug.length ? `<div class="hint">Suggested for this video: ${sug.map(x => `<b>${esc(x.name)}</b> (${esc(x.why.split(": ").pop())})`).join(", ")}</div>` : "";
   return `<div class="sec"><div class="k">Animation style</div>
       ${locked ? `<div class="hint">This project's animations are in <b>${esc(style ? style.name : M.locked)}</b>, so every clip matches. <a href="#" data-mchange>Change style</a> (rebuilds all of them)</div>` : why}
-      <div class="mstyles">${(locked ? M.styles.filter(s => s.id === M.locked) : M.styles).map(card).join("")}</div>
+      <div class="mstyles">${(locked ? M.styles.filter(s => s.id === M.locked) : shown).map(card).join("")}</div>
+      ${!locked && M.styles.length > shown.length || mstyleAll ? `<button class="linkish mstyle-all" data-mstyleall>${mstyleAll ? "Show fewer styles" : `All ${M.styles.length} styles ›`}</button>` : ""}
     </div>
     <div class="sec"><div class="k">Effort</div><div class="segs">${effort}</div>
       <div class="hint">${esc(cap((M.efforts[f.effort] || {}).how || ""))}. Time and tokens are per clip; a video has 2-4.</div></div>`;
@@ -1134,18 +1203,27 @@ function drawPick() {
   const el = $("#drawer");
   if (!pick) { el.innerHTML = ""; return; }
   const rows = pickRows(), asideN = data.projects.filter(p => p.set_aside && !p.original_missing && !(p.offline && !p.usable)).length;
+  const asideAll = data.projects.filter(p => p.set_aside).length;
+  // a search also lists the projects it matches that can't be edited, greyed, with why: "no match" is never a fib
+  const qq = pick.q.trim().toLowerCase();
+  const cant = qq ? data.projects.filter(p => p.name.toLowerCase().includes(qq) && (p.original_missing || (p.offline && !p.usable))) : [];
+  const phaseName = p => (PHASES.find(x => x[0] === phase(p)) || [, ""])[1];
   el.innerHTML = `<div class="drawer" role="dialog" aria-label="Edit a CapCut project">
     <button class="x" data-pclose aria-label="Close">×</button>
     <h2 tabindex="-1">Edit a CapCut project</h2>
     <p class="hint">Pick the project. Claude edits a copy of it ("&lt;project&gt; - AI edit"), so your project stays as it is. A project with only the media imported is fine: Claude starts from the media.</p>
     <div class="sec"><input id="pq" type="search" aria-label="Search your projects, set-aside ones too" class="rin" placeholder="Search your projects, set-aside ones too" value="${esc(pick.q)}">
-      ${!pick.q.trim() && asideN ? `<div class="hint pq-aside">${plural(asideN, "set-aside project")} not listed: search to find ${asideN === 1 ? "it" : "them"}.</div>` : ""}</div>
+      ${!pick.q.trim() && asideN ? `<div class="hint pq-aside">${asideN === asideAll ? `${plural(asideN, "set-aside project")} not listed` : `${asideN} of ${asideAll} set-aside projects can be edited`}: search to find ${asideN === 1 ? "it" : "them"}.</div>` : ""}</div>
     ${[["Not edited yet", rows.filter(p => !p.set_aside && !p.edited)], ["Edited before: a new copy", rows.filter(p => !p.set_aside && p.edited)],
        ["Set aside: an edit brings it back to Home", rows.filter(p => p.set_aside)]].filter(([, r]) => r.length).map(([head, r]) =>
       `<div class="sec"><div class="k">${head} (${r.length})</div><div class="picklist">${r.map(p => `<button class="pickrow" data-pick="${esc(p.name)}">
         <img loading="lazy" src="/thumb/${encodeURIComponent(p.name)}" alt="" onerror="this.style.visibility='hidden'">
-        <span><b>${esc(p.name)}</b><span class="hint">${p.bare ? "Original: media only" : "Original has a timeline"} · ${p.media} media · changed ${ago(p.changed)}</span></span>
-      </button>`).join("")}</div></div>`).join("") || `<p class="empty">${pick.q.trim() ? "No project matches, set-aside ones included." : "No project to start an edit on: ones whose files are all offline are left out, and set-aside ones show when you search."}</p>`}
+        <span><b>${esc(p.name)}</b><span class="hint">${esc(phaseName(p))} · ${p.media} media · changed ${ago(p.changed)}${p.bare ? "" : " · the original has a timeline"}</span></span>
+      </button>`).join("")}</div></div>`).join("")
+      + (cant.length ? `<div class="sec"><div class="k">Can't be edited (${cant.length})</div><div class="picklist">${cant.map(p => `<div class="pickrow off" aria-disabled="true">
+        <img loading="lazy" src="/thumb/${encodeURIComponent(p.name)}" alt="" onerror="this.style.visibility='hidden'">
+        <span><b>${esc(p.name)}</b><span class="hint">${p.original_missing ? "Original not found: only the AI edit is left" : "Every file it uses was moved or deleted: relink them in CapCut"}</span></span></div>`).join("")}</div></div>` : "")
+      || `<p class="empty">${pick.q.trim() ? "No project matches, set-aside ones included." : "No project to start an edit on: ones whose files are all offline are left out, and set-aside ones show when you search."}</p>`}
   </div>`;
   el.querySelector("[data-pclose]").onclick = closePick;
   const q = $("#pq");
@@ -1203,9 +1281,9 @@ function drawNew() {
     <p class="hint">The app makes a new CapCut project with these files in its media panel, then Claude edits it as usual. You never have to open CapCut.</p>
     <div class="sec"><label class="k block" for="nname">Project name</label><input id="nname" ${input} placeholder="Name the project, e.g. Japan Day 8" value="${esc(newp.name)}"></div>
     <div class="sec"><div class="k">Videos and photos</div>
-      ${libReady() ? `<div class="chips flush src" role="radiogroup" aria-label="Where the clips come from">
-        <button class="chip ${newp.source === "files" ? "on" : ""}" data-nsrc="files" role="radio" aria-checked="${newp.source === "files"}">Drop files or a folder</button>
-        <button class="chip ${newp.source === "library" ? "on" : ""}" data-nsrc="library" role="radio" aria-checked="${newp.source === "library"}">Pick from my video library</button></div>` : ""}
+      ${libReady() ? `<div class="seg2 src" role="radiogroup" aria-label="Where the clips come from">
+        <button class="${newp.source === "files" ? "on" : ""}" data-nsrc="files" role="radio" aria-checked="${newp.source === "files"}">Drop files or a folder</button>
+        <button class="${newp.source === "library" ? "on" : ""}" data-nsrc="library" role="radio" aria-checked="${newp.source === "library"}">Pick from my video library</button></div>` : ""}
       ${newp.source === "library" ? `<p class="lib-how">Claude reads <b>${esc(data.settings.library.name)}</b> (${data.settings.library.on_disk.toLocaleString()} clips on disk) and picks the clips your notes ask for, about three times what the video needs. The project uses them where they are: <b>nothing is copied</b>. Only the text is read, never the videos, so it takes a minute or two.</p>
       <div class="hint">Why each clip was picked shows in the job's chat and plan.</div>` : `
       <div id="ndrop" class="dropzone">${n ? `${plural(n, "file")} (${plural(vids, "video")}, ${plural(n - vids, "photo")}), ${mb(size)}` : "Drop videos and photos here, or a whole folder"}
@@ -1213,15 +1291,17 @@ function drawNew() {
       <input type="file" id="nfiles" multiple accept="video/*,image/*" style="display:none">
       ${n ? `<div class="hint">${newp.files.slice(0, 6).map(x => esc(x.name)).join(", ")}${n > 6 ? ` and ${n - 6} more` : ""}</div>
       <div class="hint">Dropped files are copied to ${esc((data.settings || {}).clips_folder || "your Videos folder")}\\${esc(newp.name || "(project name)")}, where CapCut reads them.</div>` : ""}
-      <label class="k block gap" for="nfolder">Or a folder on this computer (the files stay where they are)</label>
+      <label class="k block gap" for="nfolder">Or a folder</label>
+      <div class="hint" style="margin:-4px 0 6px">On this computer. The files stay where they are.</div>
       <input id="nfolder" ${input} placeholder="C:\\Users\\you\\Videos\\Japan Day 8" value="${esc(newp.folder)}">
       ${(data.settings || {}).library ? "" : `<div class="hint gap">Have a CSV that lists your clips? Set it as your <a href="#settings">Video library</a> and Claude can pick from it without copying anything.</div>`}`}</div>
+    <!-- the notes lead the choices: in library mode they are what the clip pick reads -->
+    <div class="sec"><div class="k">Notes for Claude</div><textarea id="nnotes" class="drop" rows="${newp.source === "library" ? 5 : 3}" placeholder="${newp.source === "library" ? "What the video is about, who should be in it, the moments to look for, a length. Paste the script here too." : "What the video is about, what to open with, a length"}">${esc(f.notes)}</textarea>
+      ${newp.source === "library" ? "" : catalogField(f, "A clip_catalog.csv in the folder is picked up on its own.")}</div>
     <div class="sec"><div class="k">Recipe</div><div class="chips flush">${data.recipes.map(r => `<button class="chip ${f.recipe === r.id ? "on" : ""}" data-nrecipe="${r.id}">${esc(r.name)}</button>`).join("")}</div></div>
     <div class="sec"><div class="k">Voiceover</div><div class="opts">${Object.entries(VO_NAMES).map(([k, v]) => `<label><input type="radio" name="nvo" value="${k}" ${f.voiceover === k ? "checked" : ""}> ${v}</label>`).join("")}</div></div>
     <div class="sec"><div class="k">What to add</div><div class="opts">${Object.entries(ADD_NAMES).map(([k, v]) => `<label><input type="checkbox" name="nadd" value="${k}" ${f.add.includes(k) ? "checked" : ""}> ${v}</label>`).join("")}</div></div>
     ${f.add.includes("motion") ? (newp.motion ? motionSection(newp.motion, f) : `<div class="sec"><div class="k">Animation style</div><p class="empty">Loading the styles…</p></div>`) : ""}
-    <div class="sec"><div class="k">Notes for Claude</div><textarea id="nnotes" class="drop" rows="${newp.source === "library" ? 5 : 3}" placeholder="${newp.source === "library" ? "What the video is about, who should be in it, the moments to look for, a length. Paste the script here too." : "What the video is about, what to open with, a length"}">${esc(f.notes)}</textarea>
-      ${newp.source === "library" ? "" : catalogField(f, "A clip_catalog.csv in the folder is picked up on its own.")}</div>
     <div class="sec toggle"><div><div style="font-weight:600">Write without asking</div><div class="hint">Claude shows the plan in the chat and writes it. Off: it waits for your OK.</div></div>
       <input type="checkbox" id="ngo" ${f.go ? "checked" : ""} class="check-lg" aria-label="Write without asking"></div>
     <div class="sec go">

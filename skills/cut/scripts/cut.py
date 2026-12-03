@@ -24,6 +24,10 @@ Claude writes spans.json from it, by word number (or quoting, when that is easie
      "hook":   {"from": 140, "to": 152}}
 "remove" ranges are inclusive word numbers. "hook" (optional) plays first: those words move to the start of the
 cut. A quoted phrase said more than once needs "after" (seconds) to say which one: the first match is never guessed.
+"repeat_ok" (optional, same ranges as remove): words said twice on purpose, which build leaves alone (below).
+
+build then reads the cut it made for a restart left in it (restarts(): a phrase said again straight after, "mag-isa
+lang ako mag-isa lang ako"), cuts the first try and builds again, and prints each one it cut. Plain code, no model.
 
 prep also checks Whisper against the audio, because a retake can vanish from the transcript: a word timed across
 a pause (more than 0.8 s with a pause inside it) is heard again on its own window (transcribe.py relisten), and
@@ -57,6 +61,7 @@ UNHEARD_SPAN = 1.0            # speech with no words over this long is heard aga
 UNHEARD = "[?]"               # speech Whisper gave no words, kept as a word so it has a number and can be cut
 PHRASE_GAP = 0.45             # a pause this long starts a new transcript line
 REPEAT_WINDOW = 40.0          # words said again within this many seconds: a restart or a retake
+RESTART_GAP = 4.0             # a phrase said again this soon after its first try ends, still in the cut: a restart
 HARD_FILLERS = {"um", "umm", "uh", "uhh", "uhm", "eh", "ehh", "hmm", "hm", "mm", "ah", "ahh", "erm"}
 SOFT_FILLERS = {"like", "parang", "ano", "basically", "actually", "so", "yung", "ganun", "diba"}
 SELF_TALK = ["wait", "teka", "ulit", "sorry", "start again", "isa pa", "one more", "cut", "mali", "again"]
@@ -123,6 +128,42 @@ def repeats(words, n=4):
                 out.append((i, j, k))
                 covered.update(range(i, i + k))
                 break
+    return out
+
+
+def restarts(words, ok=()):
+    """[(i, j, k)]: in a cut's words, i..j-1 is a first try (and what it trailed off into) said again from j, k words
+    the same: a restart the cut kept, to cut. Back to back, from 2 words ("limang pushups limang pushups"); with 1-2
+    words between (where the first try trailed off), from 3. Two words with any punctuation between are left alone
+    (said twice on purpose: "Not bad, not bad", "Grabe talaga. Grabe talaga."), and so is the same word over and
+    over ("go go go").
+    A word whose index is in ok (said twice on purpose) is never part of one. Keeps the LAST try: three tries give
+    two hits."""
+    toks = [norm(w["text"]) for w in words]
+    out, i = [], 0
+    while i < len(toks) - 3:
+        hit = None
+        for k in range(min(8, (len(toks) - i) // 2), 1, -1):
+            ph = toks[i:i + k]
+            if not all(ph) or len(set(ph)) == 1 or max(map(len, ph)) < 3:
+                continue
+            for gap in ((0, 1, 2) if k >= 3 else (0,)):
+                j = i + k + gap
+                if toks[j:j + k] != ph or words[j]["start"] - words[i + k - 1]["end"] > RESTART_GAP:
+                    continue
+                if any(x in ok for x in range(i, j + k)):
+                    continue
+                if k < 3 and any(words[x]["text"][-1:] in ",.?!" for x in range(i, j)):
+                    continue
+                hit = (i, j, k)
+                break
+            if hit:
+                break
+        if hit:
+            out.append(hit)
+            i = hit[1]
+        else:
+            i += 1
     return out
 
 
@@ -414,7 +455,8 @@ def silences(media, floor=-35, min_len=0.12):
 
 
 def resolve(spans, words):
-    """spans.json -> (set of removed word numbers, [hook word numbers]). Errors name what to fix."""
+    """spans.json -> (set of removed word numbers, [hook word numbers], set of repeat_ok word numbers). Errors name
+    what to fix."""
     toks = [norm(w["text"]) for w in words]
 
     def rng(s, what):
@@ -440,7 +482,24 @@ def resolve(spans, words):
     for s in spans.get("remove", []):
         gone.update(rng(s, "remove"))
     hook = list(rng(spans["hook"], "hook")) if spans.get("hook") else []
-    return gone, hook
+    ok = set()
+    for s in spans.get("repeat_ok", []):
+        ok.update(rng(s, "repeat_ok"))
+    return gone, hook, ok
+
+
+def cut_restarts(cut_words, gone, hook, ok):
+    """Restarts left in a cut, as take word numbers to remove: [(from, to, said, again_at)]. Never inside the hook
+    (moved first, so its words sit apart from the rest)."""
+    rw = [w for w in cut_words if w["text"] != UNHEARD]
+    out = []
+    okc = {n for n, w in enumerate(rw) if w["src"] in ok}
+    for i, j, k in restarts(rw, okc):
+        a, b = rw[i]["src"], rw[j]["src"]
+        if b <= a or any(x in hook for x in range(a, rw[j + k - 1]["src"] + 1)):
+            continue
+        out.append((a, b - 1, " ".join(w["text"] for w in rw[i:i + k]), rw[j]["start"]))
+    return out
 
 
 def runs(idx):
@@ -528,9 +587,18 @@ def build(edit, take, max_pause=0.3, floor=-35):
     spans = load(ed / "spans.json", {"remove": []})
     if isinstance(spans, list):
         spans = {"remove": spans}
-    gone, hook = resolve(spans, words)
+    gone, hook, ok = resolve(spans, words)
     dur = duration(take)
     keeps, cut_words, pos = cut_at(words, gone, hook, take, dur, max_pause, floor)
+    caught = []
+    for _ in range(3):   # a cut restart can leave the next one back to back: look again, three times at most
+        more = cut_restarts(cut_words, gone, set(hook), ok)
+        if not more:
+            break
+        caught += more
+        for a, b, _, _ in more:
+            gone.update(range(a, b + 1))
+        keeps, cut_words, pos = cut_at(words, gone, hook, take, dur, max_pause, floor)
     save(ed / "decisions.json", keeps)
     save(ed / "words.json", [w for w in cut_words if w["text"] != UNHEARD])   # captions and cues: real words only
     # the paper edit: the cut as text on its own clock, then what went and why
@@ -545,9 +613,14 @@ def build(edit, take, max_pause=0.3, floor=-35):
         what = f"[{s['from']}-{s.get('to', s['from'])}] " + " ".join(words[i]["text"] for i in range(int(s["from"]), int(s.get("to", s["from"])) + 1)) \
             if "from" in s else f"\"{s.get('text')}\""
         lines.append(f"- {what}" + (f"  ({s['why']})" if s.get("why") else ""))
+    for a, b, said, at in caught:
+        lines.append(f"- [{a}-{b}] " + " ".join(words[i]["text"] for i in range(a, b + 1)) + "  (restart, cut by build)")
     (ed / "paper-edit.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     gaps = gaps_of(cw)
     print(f"cut {dur:.1f}s -> {pos:.1f}s, {len(keeps)} pieces, {len(gaps)} gaps over 0.3 s -> decisions.json, words.json, paper-edit.md")
+    for a, b, said, at in caught:
+        print(f"  restart cut: [{a}-{b}] \"{said}\", said again at {clock(at)} (said twice on purpose: add "
+              f"{{\"from\": {a}, \"to\": {b}}} to spans.json \"repeat_ok\")")
     for at, g, x, y in gaps:
         print(f"  gap {g:.2f}s at {clock(at)}  \"{x}\" | \"{y}\"" + ("   <- dead air?" if dead_air(x, y) else ""))
     if any(dead_air(x, y) for _, _, x, y in gaps):
@@ -691,6 +764,17 @@ def demo():
             raise AssertionError("a phrase said twice was guessed")
         except SystemExit as e:
             assert "said 2 times" in str(e)
+        # a restart left in by the spans: build cuts the first try; repeat_ok keeps both
+        save(ed / "spans.json", {"remove": [{"text": "um"}]})
+        assert build(ed, take) == 0
+        assert [w["text"] for w in load(ed / "words.json")][:5] == ["Una,", "ito", "ay", "ang", "tama."], \
+            "the first try (Una, ito ay ang mali) went: its 4 words come again 2 s later"
+        assert "(restart, cut by build)" in (ed / "paper-edit.md").read_text(encoding="utf-8")
+        save(ed / "spans.json", {"remove": [{"text": "um"}], "repeat_ok": [{"from": 0, "to": 4}]})
+        assert build(ed, take) == 0 and load(ed / "words.json")[0]["text"] == "Una," and len(load(ed / "words.json")) == 13
+        save(ed / "spans.json", {"remove": [{"from": 0, "to": 4, "why": "retake"}, {"text": "um"}],
+                                 "hook": {"from": 11, "to": 13}})
+        assert build(ed, take) == 0
         got = words_list(ed, [(0, 1.0)], ["follow me", "nope"])   # the cut's clock: the hook plays first
         assert got[0] == "0-1:" and got[1].startswith("[0-") and "Pangalawa,@0." in got[1], got
         assert got[-3] == '"follow me": 1 time(s)' and ">follow me.< Una, ito" in got[-2], got
@@ -726,6 +810,20 @@ def demo():
     assert abs(ranges_for([0], w3, [], 0.3, 5.0, [])[-1][1] - 2.9) < 1e-6, "no quiet: TAIL_MAX on"
     assert abs(ranges_for([0], w3[:1], [], 0.3, 1.8, [])[-1][1] - 1.8) < 1e-6, "never past the take"
     assert abs(ranges_for([0], w3, [], 0.3, 5.0)[-1][1] - 1.7) < 1e-6, "no tail data: POST as before"
+    # restarts: back to back, trailed off, three tries, and what is said twice on purpose
+    ws = lambda t, gap=0.3: [{"text": x, "start": n * gap, "end": n * gap + 0.25} for n, x in enumerate(t.split())]  # noqa: E731
+    assert restarts(ws("Hi guys mag -isa lang ako mag -isa lang ako and")) == [(2, 6, 4)]
+    assert restarts(ws("Limang push -ups? Limang push -ups, yun lang?")) == [(0, 3, 3)]
+    assert restarts(ws("ito ay ang tama um ito ay ang tama.")) == [(0, 5, 4)], "the trailed-off um goes with it"
+    assert restarts(ws("limang pushups limang pushups lang")) == [(0, 2, 2)]
+    assert restarts(ws("a b c a b c a b c")) == [], "under 3 letters: no word to go by"
+    assert restarts(ws("kain tayo kain tayo kain tayo na")) == [(0, 2, 2), (2, 4, 2)], "three tries: the last stays"
+    assert restarts(ws("Grabe talaga. Grabe talaga.")) == [], "two words, a sentence between: on purpose"
+    assert restarts(ws("Not bad, not bad, sakto")) == [], "two words, a comma between: on purpose"
+    assert restarts(ws("go go go go")) == [], "the same word over and over"
+    assert restarts(ws("punta ko dito punta ko doon")) == [], "two words with words between: a pattern, not a restart"
+    assert restarts(ws("mag -isa lang ako mag -isa lang ako", 5.0)) == [], "seconds apart: not a restart"
+    assert restarts(ws("mag -isa lang ako mag -isa lang ako"), ok={5}) == []
     print("cut demo ok")
     return 0
 

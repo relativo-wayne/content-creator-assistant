@@ -193,8 +193,10 @@ order and the cut; the user's `instructions=` (story, places, length, where thei
    striking moment first (a reveal, a line to camera, the destination), then back to the start of the day.
 5. `python3 "$C" assemble edits/<name>` writes `decisions.json`, `words.json` (only the speech inside the picks,
    moved onto the cut's clock) and `cut.md` (each moment's cut time, length, clip, what it shows and says). A pick
-   that runs past its clip's end is moved back inside it, same length, and named in the summary. Read `cut.md` for
-   the plan table and the animation cue words; no `paper-edit.md`.
+   that runs past its clip's end is moved back inside it, same length, and named in the summary. A pick edge inside a
+   word moves to that word's edge, and a restart inside a pick (a phrase said again straight after) loses its first
+   try: each is printed (`restart cut`). Only a line said twice on purpose gets `"repeat_ok": true` on its pick.
+   Read `cut.md` for the plan table and the animation cue words; no `paper-edit.md`.
 6. In `capcut.json` leave out `main` (each range names its clip) and set `"aspect"` to the job's aspect. Captions only
    when `words.json` has words. Place cards suit a trip: pop-ups with `"at"` (cut seconds) in place of `"word"`, one
    as each new place starts. B-roll is usually not needed: the footage is the picture.
@@ -249,7 +251,8 @@ to spell names and to show each line's takes.
    after a comma, or a number the transcript timed short (4.5%, 200+). A line marked `dead air?` (the room is louder
    than -35 dB): the same run already measured `--floor -30` and `-25` and ends with `-> build again with --floor
    <n>`: build once more at that floor, never each floor in turn. `--max-pause 0.25` on every build, unless the
-   recipe's taste rules give another.
+   recipe's taste rules give another. build also cuts a restart the spans left in (a phrase said again straight
+   after) and prints each as `restart cut`; only a line said twice on purpose goes in spans.json `"repeat_ok"`.
 
 CapCut is the review: nothing renders.
 

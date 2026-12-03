@@ -8,7 +8,8 @@ compatibility: CapCut desktop with readable (plain JSON) projects, tested on 9.6
 
 Paths: `${CLAUDE_SKILL_DIR}` means the folder containing this SKILL.md, and `${CLAUDE_PLUGIN_ROOT}` the plugin folder two levels above it.
 
-Every question goes in the question box: the AskUserQuestion tool (2-4 options, recommended first).
+Outside the app, every question goes in the question box: the AskUserQuestion tool (2-4 options, recommended
+first). From the app's page there is no question box (see below).
 `C="${CLAUDE_SKILL_DIR}/scripts/capcut.py"`. Run scripts with `python3` on Mac and Linux, `py` on Windows.
 The edit folder is `edits/<name>/` in the app's data folder (`~/.content-creator-assistant`), `<name>` a slug of the project's name.
 
@@ -99,8 +100,8 @@ and every shot, card and caption lands on its words. Nothing to ask about timing
    card length, so leave those keys out. A list of costs or items: one `broll` card per item (the user's photo or a
    still from the footage, as a short clip) with no `end`, and a `popups` entry `"role": "label"` with the name and
    price held until the next item; `"sounds": {"overlay": <money sound>}`. Totals and numbers: plain pop-ups; advice
-   lines: captions only when the user asks for written ones (see Captions below). `"music": true` puts their usual
-   music under it.
+   lines: captions only when the user asks for written ones (see Captions below). With `music` chosen,
+   `"music": true` puts their usual music under it.
 5. Plan table, one approval (none with `"go": true`), then `copy` and `write` into a fresh copy (never the copy
    holding their recording).
 
@@ -202,8 +203,10 @@ AskUserQuestion call, skipping what the user already said:
 - **B-roll from** (with B-roll): the project's other media (`media` lists it) and the b-roll folder from Settings
   (Recommended, both), or a folder they name.
 
-**Music and taste (every edit).** Never ask for music: pick it from `sounds` by the video's mood (playful lo-fi, laid-back chill hop, a calm piano
-for a serious or reflective one) at 0.11. Read the taste rules once, both layers, in the app's data folder: `taste.md` (every video), then `recipes/<recipe>.taste.md` (this recipe's own; it wins where they differ). Follow every rule that fits this edit: hook sound, pause length (`--max-pause 0.25`), the CTA from the closing question held to the last frame, entrance sounds.
+**Music and taste.** Music only when the user chose it (`music` in the job's `choices.add`; outside the app, Music
+in What to add): then never ask which, pick it from `sounds` by the video's mood (playful lo-fi, laid-back chill
+hop, a calm piano for a serious or reflective one) at 0.11. Not chosen: no `music` key in `capcut.json`, even
+where a taste rule says "background music on" (taste rules say how chosen music runs; they never add it). Read the taste rules once, both layers, in the app's data folder: `taste.md` (every video), then `recipes/<recipe>.taste.md` (this recipe's own; it wins where they differ). Follow every rule that fits this edit: hook sound, pause length (`--max-pause 0.25`), the CTA from the closing question held to the last frame, entrance sounds.
 
 ## 2. Cut (paper only, nothing renders)
 
@@ -226,10 +229,12 @@ to spell names and to show each line's takes.
    tries (the LAST complete take is the keeper), false starts, talking to self and um/uh; keep soft fillers that
    carry the voice. `hook`: the strongest early line moved first, only when the opening does not already ask or
    promise something.
-3. `python3 "$X" build edits/<name> "<take>" --floor -35` writes `decisions.json`, `words.json` and
+3. `python3 "$X" build edits/<name> "<take>" --floor -35 --max-pause 0.25` writes `decisions.json`, `words.json` and
    `paper-edit.md`, and lists every gap over 0.3 s left between words. Each must be a sentence end, a breath
-   after a comma, or a number the transcript timed short (4.5%, 200+). A line marked `dead air?`: build again with
-   `--floor -30` (the room is louder than -35 dB), then `-25`. `--max-pause` follows the recipe (0.3 by default).
+   after a comma, or a number the transcript timed short (4.5%, 200+). A line marked `dead air?` (the room is louder
+   than -35 dB): the same run already measured `--floor -30` and `-25` and ends with `-> build again with --floor
+   <n>`: build once more at that floor, never each floor in turn. `--max-pause 0.25` on every build, unless the
+   recipe's taste rules give another.
 
 CapCut is the review: nothing renders.
 
@@ -296,9 +301,9 @@ from `post.py brief` on the edit folder.
 - Every media path in the project is absolute: CapCut shows a relative one as a red (offline) clip. `sound_material`
   skips a saved sound whose path is relative or gone and `check` blocks any relative path. A clip the user reports
   red: list the project's audio and video materials with their paths, swap the sound in `capcut.json`, write again.
-- Still images (screenshots, photos) go in as short clips: `capcut.py` probes them as video and stops on a PNG.
-  `ffmpeg -loop 1 -i <png> -t 4 -r 30 -vf "scale=1080:-2:flags=lanczos,format=yuv420p" -c:v libx264 -crf 18
-  edits/<name>/stills/<id>.mp4`, then point the `broll` item at that mp4. Hand the PNGs to the scout directly (no `sheets`).
+- Still images (screenshots, photos): point the `broll` item at the image itself. `write` turns each into a 4 s
+  clip in `edits/<name>/stills/` (CapCut takes overlays as video): no ffmpeg of your own. Hand the images to the
+  scout directly (no `sheets`).
 - Captions are CapCut's caption type (its Captions panel restyles them). No emoji in cards or clips.
 - One video per session: a long session re-reads everything on every step.
 - When something is said, or what is said around a time: `python3 "$X" words edits/<name> <a-b> [--find "<words>"]`

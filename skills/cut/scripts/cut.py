@@ -530,6 +530,59 @@ def build(edit, take, max_pause=0.3, floor=-35):
         spans = {"remove": spans}
     gone, hook = resolve(spans, words)
     dur = duration(take)
+    keeps, cut_words, pos = cut_at(words, gone, hook, take, dur, max_pause, floor)
+    save(ed / "decisions.json", keeps)
+    save(ed / "words.json", [w for w in cut_words if w["text"] != UNHEARD])   # captions and cues: real words only
+    # the paper edit: the cut as text on its own clock, then what went and why
+    lines = [f"# Paper edit: {dur:.1f}s -> {pos:.1f}s ({len(keeps)} pieces)", ""]
+    if hook:
+        lines += [f"Hook first: [{hook[0]}-{hook[-1]}] \"{' '.join(words[i]['text'] for i in hook)}\"", ""]
+    cw = cut_words
+    for a, b in phrases(cw):
+        lines.append(f"{clock(cw[a]['start'])}  " + " ".join(w["text"] for w in cw[a:b + 1]))
+    lines += ["", "## Cut", ""]
+    for s in spans.get("remove", []):
+        what = f"[{s['from']}-{s.get('to', s['from'])}] " + " ".join(words[i]["text"] for i in range(int(s["from"]), int(s.get("to", s["from"])) + 1)) \
+            if "from" in s else f"\"{s.get('text')}\""
+        lines.append(f"- {what}" + (f"  ({s['why']})" if s.get("why") else ""))
+    (ed / "paper-edit.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    gaps = gaps_of(cw)
+    print(f"cut {dur:.1f}s -> {pos:.1f}s, {len(keeps)} pieces, {len(gaps)} gaps over 0.3 s -> decisions.json, words.json, paper-edit.md")
+    for at, g, x, y in gaps:
+        print(f"  gap {g:.2f}s at {clock(at)}  \"{x}\" | \"{y}\"" + ("   <- dead air?" if dead_air(x, y) else ""))
+    if any(dead_air(x, y) for _, _, x, y in gaps):
+        # the room is louder than the floor: what each higher floor would leave, measured now, so one more build
+        # at the right floor replaces trying them one by one (nothing is written for these)
+        # the floor to build at is where trying them in turn would stop: the first that clears them, else the last
+        higher, clear = [f for f in FLOORS if f > floor], None
+        for f in higher:
+            left = [(at, x, y) for at, _, x, y in gaps_of(cut_at(words, gone, hook, take, dur, max_pause, f)[1])
+                    if dead_air(x, y)]
+            print(f"  at --floor {f}: " + (", ".join(f"{clock(at)} \"{x}\" | \"{y}\"" for at, x, y in left)
+                                           + " still dead air?" if left else "no dead air left"))
+            if not left and clear is None:
+                clear = f
+        if higher:
+            print(f"  -> build again with --floor {clear if clear is not None else higher[-1]}"
+                  + ("" if clear is not None else " (none clears them: they may be real pauses)"))
+    return 0
+
+
+FLOORS = (-35, -30, -25)   # the silence floors build tries, quietest room first
+
+
+def dead_air(x, y):
+    """A gap after a word that ends no sentence or clause, with no number around it: quiet the floor did not hear."""
+    return not (x[-1:] in ".?!,:" or re.search(r"\d", x + y))
+
+
+def gaps_of(cw):
+    return [(cw[k]["end"], cw[k + 1]["start"] - cw[k]["end"], cw[k]["text"], cw[k + 1]["text"])
+            for k in range(len(cw) - 1) if cw[k + 1]["start"] - cw[k]["end"] > 0.3]
+
+
+def cut_at(words, gone, hook, take, dur, max_pause, floor):
+    """(keeps, cut words, cut length) for one silence floor."""
     sil = silences(take, floor)
     quiet = silences(take, floor - TAIL_DB)
     order = [hook] if hook else []
@@ -548,28 +601,7 @@ def build(edit, take, max_pause=0.3, floor=-35):
                                    "end": round(min(b, w["end"]) - a + pos, 3), "type": "word", "src": i})
         pos += b - a
     cut_words = sorted((x for _, x in placed.values()), key=lambda x: x["start"])
-    save(ed / "decisions.json", keeps)
-    save(ed / "words.json", [w for w in cut_words if w["text"] != UNHEARD])   # captions and cues: real words only
-    # the paper edit: the cut as text on its own clock, then what went and why
-    lines = [f"# Paper edit: {dur:.1f}s -> {pos:.1f}s ({len(keeps)} pieces)", ""]
-    if hook:
-        lines += [f"Hook first: [{hook[0]}-{hook[-1]}] \"{' '.join(words[i]['text'] for i in hook)}\"", ""]
-    cw = cut_words
-    for a, b in phrases(cw):
-        lines.append(f"{clock(cw[a]['start'])}  " + " ".join(w["text"] for w in cw[a:b + 1]))
-    lines += ["", "## Cut", ""]
-    for s in spans.get("remove", []):
-        what = f"[{s['from']}-{s.get('to', s['from'])}] " + " ".join(words[i]["text"] for i in range(int(s["from"]), int(s.get("to", s["from"])) + 1)) \
-            if "from" in s else f"\"{s.get('text')}\""
-        lines.append(f"- {what}" + (f"  ({s['why']})" if s.get("why") else ""))
-    (ed / "paper-edit.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
-    gaps = [(cw[k]["end"], cw[k + 1]["start"] - cw[k]["end"], cw[k]["text"], cw[k + 1]["text"])
-            for k in range(len(cw) - 1) if cw[k + 1]["start"] - cw[k]["end"] > 0.3]
-    print(f"cut {dur:.1f}s -> {pos:.1f}s, {len(keeps)} pieces, {len(gaps)} gaps over 0.3 s -> decisions.json, words.json, paper-edit.md")
-    for at, g, x, y in gaps:
-        print(f"  gap {g:.2f}s at {clock(at)}  \"{x}\" | \"{y}\"" + ("" if x[-1:] in ".?!,:" or re.search(r"\d", x + y)
-                                                                  else "   <- dead air? raise --floor and build again"))
-    return 0
+    return keeps, cut_words, pos
 
 
 # ---------------------------------------------------------------- the script panel

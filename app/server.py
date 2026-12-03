@@ -438,8 +438,22 @@ def job_view(job_id):
             "stages": settled(vo_stage({**{s: "todo" for s in STAGES}, **(state(j["project"]).get("stages") or {})}, j)),
             "learn": learn_view(j), "motion": motion_view(j, g["copies"][0] if g.get("copies") else None),
             "voiceover": voiceover_view(j, g["copies"][0] if g.get("copies") else None), "post": post_view(j),
+            "picked": picked_view(j, g["copies"][0] if g.get("copies") else None),
             "queue": chatfeed.queue(j["edit"]), "undo_pending": undo.pending(j["edit"]),
             "stopping": (chatfeed.working(j["edit"]) or "") if runner.stop_asked(j, chatfeed.working(j["edit"])) else ""}
+
+
+def picked_view(j, copy_dir=None):
+    """A library pick's shortlist for the page (library-picks.json, no model): each clip's event folder, file name,
+    why it was picked and whether the AI edit uses it. None for a job that didn't start from the library."""
+    d = post.load(Path(j["edit"]) / "library-picks.json", None)
+    if not isinstance(d, dict) or not d.get("picks"):
+        return None
+    names = [Path(x.get("path") or "").name for x in d["picks"]]
+    used = clips_in_edit(copy_dir, names) if copy_dir else set()
+    return {"looked_at": d.get("looked_at"), "events": [e.get("event") for e in d.get("events") or []],
+            "picks": [{"event": Path(x.get("path") or "").parent.name, "file": n, "why": x.get("why") or "",
+                       "used": n in used} for x, n in zip(d["picks"], names)]}
 
 
 def queue_act(job_id, mid, act):
@@ -489,12 +503,29 @@ def vo_after(j):
     return (j.get("choices") or {}).get("voiceover") == "after" or (Path(j["edit"]) / "vo" / "script.md").exists()
 
 
+def vo_in(j):
+    """How the voiceover got into the AI edit: "inserted" (Insert voiceover ran), "recording" (the edit was written
+    again around one recording, as when it was done through the chat: capcut.json names the file), or "" (not in)."""
+    e = Path(j["edit"])
+    if (e / "capcut.before-vo.json").exists():
+        return "inserted"
+    v = (post.load(e / "capcut.json", {}) or {}).get("voiceover")
+    return "recording" if isinstance(v, dict) and v.get("file") else ""
+
+
 def vo_stage(stages, j):
     """The voiceover stage as it is: a job set to "recorded" or "none" was marked skipped when its edit finished, but
-    a script written since means there is a voiceover to record and insert after all. Before settled()."""
-    if not j or stages.get("voiceover") != "skipped" or not (Path(j["edit"]) / "vo" / "script.md").exists():
+    a script written since means there is a voiceover to record and insert after all. A voiceover already in the
+    edit (inserted, or a recording the edit was written around) makes it done. Before settled()."""
+    if j and stages.get("voiceover") == "doing" and vo_in(j) == "recording":
+        return {**stages, "voiceover": "done"}   # "doing" since the script was written; the recording went in by chat
+    if not j or stages.get("voiceover") not in ("skipped", "todo"):
         return stages
-    return {**stages, "voiceover": "done" if (Path(j["edit"]) / "capcut.before-vo.json").exists() else "todo"}
+    if stages.get("voiceover") == "skipped" and not (Path(j["edit"]) / "vo" / "script.md").exists():
+        return stages
+    if stages.get("voiceover") == "todo" and not vo_after(j):
+        return stages
+    return {**stages, "voiceover": "done" if vo_in(j) else "todo"}
 
 
 def vo_takes(copy):
@@ -519,7 +550,9 @@ def voiceover_view(j, copy=None):
     text = f.read_text(encoding="utf-8") if f.exists() else ""
     ticks = post.load(f.with_name("checked.json"), []) or []
     return {"order": vo, "script": text, "checked": [t for t in ticks if isinstance(t, str) and t in text],
-            "task": tasks.state(j, "voiceover"), "inserted": (Path(j["edit"]) / "capcut.before-vo.json").exists(),
+            "task": tasks.state(j, "voiceover"), "inserted": vo_in(j) == "inserted", "vo_in": vo_in(j),
+            "stale": f.exists() and (Path(j["edit"]) / "capcut.json").exists()
+                     and (Path(j["edit"]) / "capcut.json").stat().st_mtime > f.stat().st_mtime + 60,
             "takes": vo_takes(copy) if f.exists() else 0,
             "previous": p.exists() and p.read_text(encoding="utf-8") != text}
 
@@ -529,7 +562,12 @@ def post_state(j):
     c = post.load(Path(j["edit"]) / "post" / "cards.json", {}) if j else {}
     c = c or {}
     return {"cards": any(c.get(k) for k in ("hooks", "youtube", "tiktok", "facebook")),
-            "facts_open": sum(1 for f in c.get("facts") or [] if f.get("status") != "ok" and not f.get("checked"))}
+            "facts_open": sum(1 for f in c.get("facts") or [] if (f.get("status") != "ok" or FACT_FIX.search(f.get("note") or ""))
+                              and not f.get("checked"))}
+
+
+# a confirmed fact whose note still asks for a change counts as one to check (the page's factFix)
+FACT_FIX = re.compile(r"\bsay ['\"‘“]|\bslightly (low|high|off)\b|\bshould be\b|\binstead of\b|\bconfirm the\b", re.I)
 
 
 CARD_KEYS = {"hooks": ("hooks", "pick"), "youtube": ("youtube",), "tiktok": ("tiktok",), "facebook": ("facebook",)}
@@ -806,8 +844,9 @@ def recipe_from_job(job_id, body):
     made = recipes.from_edit(j["edit"], body.get("name"), base=j.get("recipe"),
                              settings={k: c.get(k) for k in ("aspect", "media", "voiceover", "add", "motion_style")},
                              learned_from=cp.read_text(encoding="utf-8").strip() if cp.exists() else j["project"])
-    chatfeed.feed(j["edit"], "tool", f"Saved this edit as the recipe {made['name']} ({made['looks']} look changes, "
-                  f"{made['rules']} rules from your hand edits)")
+    n = lambda k, w: f"{k} {w}" + ("" if k == 1 else "s")
+    chatfeed.feed(j["edit"], "app", f"Saved this edit as the recipe {made['name']} ({n(made['looks'], 'look change')}, "
+                  f"{n(made['rules'], 'rule')} from your hand edits).")
     return {"recipe": made, "recipes": recipe_rows()}
 
 
@@ -1620,6 +1659,13 @@ def demo():
             assert json.loads((ed / "library-picks.json").read_text(encoding="utf-8"))["picks"][0]["why"] == "with his mentor"
             said = [x["text"] for x in chatfeed.read_feed(ed) if x["kind"] == "claude"]
             assert said and "picked 2 clips" in said[0] and "Mentor day (2)" in said[0], said
+            pv = picked_view(r["job"])   # the page's Picked clips: event folder, file, why
+            assert pv and pv["picks"][0] == {"event": "Mentor day", "file": "m0.mp4", "why": "with his mentor", "used": False}, pv
+            # a voiceover the edit was written around (done through the chat) counts as in; before it, nothing is
+            assert vo_in(r["job"]) == ""
+            (ed / "capcut.json").write_text(json.dumps({"voiceover": {"file": "C:/vo/take.mp3"}}), encoding="utf-8")
+            assert vo_in(r["job"]) == "recording"
+            assert FACT_FIX.search("Most sources give ¥490; say 'mga ₱185'.") and not FACT_FIX.search("Japan Travel gives 599 m.")
         # New recipe from @creator: their videos go to the run's folder; the run waits for the runner (off here)
         if shutil.which("ffmpeg"):
             u = upload("", "reel.mp4", io.BytesIO(raw), len(raw), handle="@shan.sebastian")

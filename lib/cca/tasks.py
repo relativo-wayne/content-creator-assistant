@@ -117,7 +117,7 @@ def run(job_id, kind, card=None):
     started = time.time()
     _set(j, kind, state="running", card=card, started=started, ended=None, error=None)
     what = label(kind, card)
-    chatfeed.feed(j["edit"], "tool", f"Writing {what} (Sonnet)")
+    chatfeed.feed(j["edit"], "tool", f"Writing {what}")
     log = Path(j["edit"]) / "job" / f"task-{kind}.log"
     result, code = None, 1
     try:
@@ -214,7 +214,7 @@ def demo():
         assert state(j, "voiceover")["state"] == "done" and (Path(j["edit"]) / "vo" / "script.md").exists()
         assert jobs.project_state("Trip")["stages"]["voiceover"] == "doing"
         feed = chatfeed.read_feed(j["edit"])
-        assert feed[-2]["text"] == "Writing the voiceover script (Sonnet)" and feed[-1]["text"].startswith("Travel vlog")
+        assert feed[-2]["text"] == "Writing the voiceover script" and feed[-1]["text"].startswith("Travel vlog")
         assert run(j["id"], "card", "tiktok") == 0 and "write again only the tiktok card" in prompt(j, "card", "tiktok")
         assert jobs.project_state("Trip")["stages"]["post"] == "doing"
         try:

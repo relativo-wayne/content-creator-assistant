@@ -65,7 +65,7 @@
   .grid-hd { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 28px 0 12px; }
   .grid-hd h2 { margin: 0; }
   .grid-hd .h2note { margin-left: 0; }
-  .keys-t { font-size: var(--fs-xs); }
+  .linkish.keys-t { font-size: var(--fs-xs); }
   .drawer .src { margin-bottom: 12px; }
   .lib-how { margin: 0 0 4px; font-size: var(--fs-sm); line-height: 1.5; max-width: 62ch; text-wrap: pretty; }
   .set-lib { margin: 6px 0 0; }
@@ -309,7 +309,7 @@
   .to-check { margin-top: 6px; padding: 6px 6px 4px; border-radius: 8px; background: var(--amber-tint); color: var(--amber-ink); max-height: 168px; overflow: auto; }
   .rt-do { margin: 0 0 4px; max-width: 72ch; line-height: 1.9; }
   .rt-do .cpy { vertical-align: 1px; }
-  .rt-tick { margin: 4px 0 8px; }
+  .rt-tick { margin: 4px 0 8px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
   .rt > .hint { margin: 0 0 8px; max-width: 72ch; }
   .rt .to-check { max-height: none; }
   .tc-h { font-size: var(--fs-sm); font-weight: 600; padding: 0 4px 2px; }
@@ -388,8 +388,7 @@
   .js.done .lb { color: var(--good-ink); }
   .js.doing .lb, .js.next .lb { color: var(--ink); font-weight: 600; }
   .js.skipped .lb { text-decoration: line-through; }
-  .pst { font-size: var(--fs-xs); font-weight: 400; color: var(--muted); margin-left: 6px; letter-spacing: 0; white-space: nowrap; }
-  .pst::before { content: "·"; margin-right: 6px; }
+  .pst { font-size: var(--fs-xs); font-weight: 400; color: var(--muted); margin-left: 10px; letter-spacing: 0; white-space: nowrap; }
   .pst b { color: var(--ink); font-weight: 600; }
   .col.topcard > .hd { padding-top: 10px; padding-bottom: 10px; }
   .marks { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
@@ -497,9 +496,42 @@
   .nr-more > summary::-webkit-details-marker { display: none; }
   .nr-menu { position: absolute; bottom: calc(100% + 4px); left: 0; z-index: 5; display: flex; flex-direction: column; gap: 4px; padding: 6px;
              background: var(--panel); border: 1px solid var(--edge); border-radius: 8px; box-shadow: var(--shadow); white-space: nowrap; }
-  .nr-menu .btn { text-align: left; }
+  .nr-menu .btn { text-align: left; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; white-space: normal; width: 300px; }
+  .nr-menu .btn[title]::after { content: attr(title); font-size: var(--fs-label); color: var(--muted); font-weight: 400; line-height: 1.35; }
   .steps-more { background: none; border: 0; padding: 5px 0; margin: -5px 0; color: #2459c9; font-size: var(--fs-xs); cursor: pointer; }   /* accent, darkened to pass 4.5:1 on the head */
   .steps-more:hover { text-decoration: underline; }
+  /* Home round 10 */
+  main.withdrawer .card.proj .meta2 .stage { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .drawer .dback { display: inline-block; margin: 0 0 8px; font-size: var(--fs-xs); }
+  .dh-ai { display: flex; align-items: center; gap: 8px; margin-top: 4px; font-size: var(--fs-xs); color: var(--ink-2); min-width: 0; }
+  .dh-ai > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  .mstyles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .opts label.off { color: var(--muted); }
+  .nf-row { display: flex; gap: 6px; align-items: center; }
+  .nf-row input { flex: 1; min-width: 0; }
+  label.k.block { display: block; }
+
+  /* round 10 */
+  .tc-see { color: #1d4fb8; }   /* the link on amber: 5.6:1 on the tint */
+  .learn .hint { max-width: 80ch; }
+  .an-nosheet { margin-top: 6px; padding: 10px 12px; border-radius: 6px; background: var(--head); font-size: var(--fs-xs); color: var(--ink-2); }
+  .pk-h { margin: 6px 0 2px; font-size: var(--fs-xs); font-weight: 600; color: var(--good-ink); }
+  .pk-rest { margin-top: 10px; }
+  .pk-rest .pk-row { color: var(--ink-2); }
+  .vc-more { font-weight: 400; opacity: .85; }
+  .vo-was { margin: 4px 0 6px; font-size: var(--fs-xs); }
+  mark.fx { background: var(--amber-tint); color: var(--amber-ink); font-weight: 600; border-radius: 3px; padding: 0 2px; box-shadow: inset 0 -1.5px 0 var(--amber-ink); }
+  .sr-saved b { color: var(--ink); }
+  .keys-d { display: inline; }
+  .keys-d > summary { display: inline; list-style: none; cursor: pointer; padding: 4px 0; }
+  .keys-d > summary::-webkit-details-marker { display: none; }
+  .keys-pop { display: block; margin-top: 4px; color: var(--ink-2); }
+  .stack > .topcard #stepsbd { max-height: 40vh; min-height: min(160px, 24vh); }
+  /* a click target is at least 24px tall, without moving the text around it */
+  .linkish, .crumbs a { padding-block: 4px; margin-block: -4px; display: inline-block; }
+  .feed-more { padding: 5px 4px; margin-bottom: 6px; }
+  .drawer details.again > summary, .vo details summary, .vo-later > summary, .pk > summary { padding-block: 3px; }
+
   .pchip { display: inline-flex; align-items: center; gap: 6px; font: inherit; font-size: var(--fs-xs); padding: 4px 10px 4px 6px; border-radius: 999px;
            border: 1px solid var(--line); background: #fff; color: var(--ink); cursor: pointer; }
   .pchip:hover:not(:disabled) { border-color: var(--ink); }
@@ -864,7 +896,7 @@ function card(p, i) {   // i: place in the first grid; its first row loads at on
       <div class="name" title="${esc(p.name)}">${esc(p.name)}</div>
       <div class="meta" title="Changed ${esc(fullDate(p.changed))}${recipe ? ` · ${esc(recipe.name)}` : ""}">${ago(p.changed)} · ${esc(recipeShort(recipe))}</div>
       ${stageBar(p)}
-      <div class="meta2"><div class="stage ${live ? "open" : ""}">${p.facts_open && phase(p) === "post" ? `To post · <b>${plural(p.facts_open, "fact")} to check</b>` : (!p.set_aside && !p.job && !p.ai_edit && p.media ? "Not edited · open to start" : esc(stageLine(p)))}${p.checks_open ? ` · <b>${p.checks_open} to check</b>` : ""}</div></div>
+      <div class="meta2"><div class="stage ${live ? "open" : ""}">${p.facts_open && phase(p) === "post" ? `To post · <b>${plural(p.facts_open, "fact")} to check</b>` : (!p.set_aside && !p.job && !p.ai_edit && p.media ? "Not edited · open to start" : esc(stageLine(p)))}${p.checks_open ? ` · <b>${p.checks_open} CapCut ${p.checks_open === 1 ? "check" : "checks"}</b>` : ""}</div></div>
       ${fix ? `<div class="fixline ${flags[0][2]}">${esc(fix)}</div>` : ""}
     </div>
   </div>`;
@@ -875,6 +907,7 @@ const DO_NEXT = { retouch: "Retouch it in CapCut", voiceover: "Record the voiceo
 // what to do next on this video, from its real state: at Post, captions already written or facts to check change it
 function doNext(p) {
   if (phase(p) !== "post") return DO_NEXT[phase(p)];
+  if (p.checks_open) return `Look at ${plural(p.checks_open, "thing")} in CapCut, then post it`;
   if (p.facts_open) return `Check ${plural(p.facts_open, "fact")}, then post it`;
   return p.post_cards ? "Post it, then tick Posted" : DO_NEXT.post;
 }
@@ -918,14 +951,14 @@ function projectsPage() {
   const { top, why } = carryOn(), topRecipe = top && data.recipes.find(r => r.id === top.recipe);
   const nPart = ps.filter(p => PARTWAY.includes(phase(p))).length;   // the same count the Part-way chip shows
   // with nothing in Needs you, the heading still says so: the blocked list is never just missing
-  const upnext = top ? `<h2>Do this next</h2>
+  const upnext = top ? `<h2 class="with-note">Do this next</h2>${data.needs_you.length || optional.length ? "" : `<span class="h2note">· nothing is blocked on you</span>`}
     <a class="dnext" href="#job/${encodeURIComponent(top.job.id)}" aria-label="${esc(doNext(top))}: ${esc(top.name)}, ${esc(stageLine(top).toLowerCase())}${top.checks_open ? `, ${top.checks_open} to check in CapCut` : ""}. Open the job page">
       <span class="dn-thumb" style="--src:url('/thumb/${encodeURIComponent(top.name).replace(/'/g, "%27")}')"><img fetchpriority="high" src="/thumb/${encodeURIComponent(top.name)}" alt="" onload="if(this.naturalWidth>this.naturalHeight*1.1)this.parentNode.classList.add('wide')" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'none'}))"></span>
-      <span class="t"><span class="w">${esc(doNext(top))}${top.checks_open ? ` · <b>${top.checks_open} to check in CapCut</b>` : ""}</span>
+      <span class="t"><span class="w">${esc(doNext(top))}${top.checks_open && phase(top) !== "post" ? ` · <b>${top.checks_open} to check in CapCut</b>` : ""}</span>
         <span class="p" title="${esc(top.name)}">${esc(top.name)}</span>
         <span class="when" title="Changed ${esc(fullDate(top.changed))}${topRecipe ? ` · ${esc(topRecipe.name)}` : ""}">${esc(why)} · ${esc(stageLine(top))} · ${ago(top.changed)} · ${esc(recipeShort(topRecipe))}</span></span>
       <span class="btn primary go" aria-hidden="true">Open the job</span></a>
-    ${nPart > 1 ? `<div class="dn-more"><button class="linkish" data-partway>Show all ${nPart} part-way ›</button></div>` : ""}` : "";
+    ${nPart > 1 ? `<div class="dn-more"><button class="linkish" data-partway="${filter === "partway" ? "off" : ""}">${filter === "partway" ? "Show every project ›" : `Only the ${nPart} part-way ›`}</button></div>` : ""}` : "";
   const needsSec = needs || opt ? `<h2>Needs you</h2>${needs || `<div class="empty">Nothing is blocked on you.</div>`}${opt}` : "";
   return `<h1 class="sr-only">Home: your CapCut projects</h1><button class="btn small skip" data-skipgrid>Skip to the projects</button>${live}
     <div class="home-top ${needsSec || upnext ? "split" : ""}">${needsSec || upnext ? `<div class="ht-main">${needsSec}${upnext}</div>` : ""}
@@ -943,7 +976,7 @@ function projectsPage() {
       </span></div>
     <div class="chips" role="group" aria-label="Show projects">${chips.map(([id, label, n]) => `<button class="chip ${filter === id ? "on" : ""}${id === "aside" ? " quiet" : ""}" data-filter="${id}" aria-pressed="${filter === id}" ${id === "aside" ? `aria-label="Set aside, ${n}"` : ""}>${esc(label)}<span class="n">${n}</span></button>`).join("")}
 </div>
-    ${keysLearned() ? "" : `<p class="keys" aria-hidden="true">Click a card or press <kbd>Enter</kbd> for its job · <kbd>Space</kbd> or its Project button for the project · <kbd>S</kbd> ${filter === "aside" ? "brings it back" : "sets it aside"} · arrows move · <kbd>N</kbd> opens Do this next</p>`}
+    ${keysLearned() ? "" : `<p class="keys" aria-hidden="true">Click a card or press <kbd>Enter</kbd> for its job · <kbd>Space</kbd> or its Project button for the project · <kbd>S</kbd> ${filter === "aside" ? "brings it back" : "sets it aside"} · arrows move · <kbd>N</kbd> opens Do this next · <kbd>/</kbd> searches · <kbd>Esc</kbd> closes a panel</p>`}
     ${filter !== "aside" && deadNames.length > 1 ? `<div class="bulk"><span>${deadNames.length} projects can't be edited: every file they use was moved or deleted.</span>
       <button class="btn small" data-asideall>Set all ${deadNames.length} aside</button></div>` : ""}
     ${filter === "all" && shown.some(p => phase(p) === "posted") && shown.some(p => phase(p) !== "posted")
@@ -960,11 +993,12 @@ function recipeDefaults(id) {
   return { recipe: r.id, voiceover: r.voiceover, add: [...r.add], media: r.media, aspect: r.aspect };
 }
 
-async function openPanel(name) {
+async function openPanel(name, back) {   // back: the Edit a CapCut project search it was picked from
   noteOpener();
-  newp = null; pick = null; rdet = null;
-  panel = { name, info: null, form: null, err: "", busy: false };
+  newp = null; pick = null; rdet = null; mstyleAll = false;
+  panel = { name, info: null, form: null, err: "", busy: false, back: back ?? null };
   render();
+  const sc = document.querySelector("#app .card.proj.sel"); if (sc) sc.scrollIntoView({ block: "nearest" });
   try {
     const info = await api("/api/project/" + encodeURIComponent(name));
     if (!panel || panel.name !== name) return;
@@ -973,14 +1007,25 @@ async function openPanel(name) {
     if (info.detect.recorded && f.voiceover !== "none") f.voiceover = "recorded";
     panel.info = info;
     const M = info.motion || {};
-    panel.form = { ...f, script: info.script || "", notes: "", go: true,
+    const dr = drafts()[name] || {};
+    panel.draft = !!(dr.script || dr.notes);
+    panel.form = { ...f, script: dr.script || info.script || "", notes: dr.notes || "", go: true,
       motion_style: M.locked || ((M.suggest || [])[0] || {}).id || M.default_style, effort: M.effort || M.default_effort,
       change_style: false };
   } catch (e) { panel.err = e.message; }
   drawPanel();
 }
 
-function closePanel() { panel = null; $("#drawer").innerHTML = ""; render(); backToOpener(); }
+// what you typed in a panel (its script and notes), kept per project until you send it or clear it; this tab only
+const drafts = () => { try { return JSON.parse(sessionStorage.getItem("drafts") || "{}"); } catch (e) { return {}; } };
+function keepDraft() {
+  if (!panel || !panel.form || !panel.info) return;
+  const d = drafts(), f = panel.form, typed = f.script !== (panel.info.script || "") || f.notes;
+  if (typed) d[panel.name] = { script: f.script, notes: f.notes }; else delete d[panel.name];
+  try { sessionStorage.setItem("drafts", JSON.stringify(d)); } catch (e) {}
+}
+function closePanel() { if (panel && panel.form && $("#script")) readForm(); keepDraft(); const back = panel && panel.back; panel = null; $("#drawer").innerHTML = "";
+  if (back != null) { openPick(back); return; } render(); backToOpener(); }
 
 function drawPanel() {
   const el = $("#drawer"), keep = drawerKeep();
@@ -993,12 +1038,12 @@ function drawPanel() {
   // the head says what the card says, and more: the picture, the bar, the next step, the recipe and the AI edit
   const rcp = p && data.recipes.find(r => r.id === p.recipe);
   const nextLine = busy ? "Claude is editing this project" : i.job && i.job.state === "waiting" ? "Waiting for you: " + esc(i.job.needs)
-    : !p ? "" : p.set_aside ? "Set aside · " + esc(stageLine(p)) : DO_NEXT[phase(p)] ? esc(doNext(p)) + (p.checks_open ? ` · <b>${p.checks_open} to check in CapCut</b>` : "")
+    : !p ? "" : p.set_aside ? "Set aside · " + esc(stageLine(p)) : DO_NEXT[phase(p)] ? esc(doNext(p)) + (p.checks_open && phase(p) !== "post" ? ` · <b>${p.checks_open} to check in CapCut</b>` : "")
     : !i.job && !p.ai_edit ? "Not edited yet" : esc(stageLine(p));
   const head = `<div class="dh"><span class="dn-thumb" style="--src:url('/thumb/${encodeURIComponent(i.name).replace(/'/g, "%27")}')"><img src="/thumb/${encodeURIComponent(i.name)}" alt="" onload="if(this.naturalWidth>this.naturalHeight*1.1)this.parentNode.classList.add('wide')" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'none'}))"></span>
     <div class="dh-t"><h2 tabindex="-1">${esc(i.name)}</h2>${p ? stageBar(p) : ""}
       ${nextLine ? `<div class="dh-next">${nextLine}${p && p.learn_open ? ` · ${plural(p.learn_open, "change")} to place in Learn` : ""}</div>` : ""}
-      ${p ? `<div class="dh-meta"><span title="Changed ${esc(fullDate(p.changed))}">${ago(p.changed)}</span>${rcp ? `<span>· ${esc(recipeShort(rcp))}</span>` : ""}${p.ai_edit ? `<span>· ${esc(p.ai_edit)}</span>${copyBtn(p.ai_edit, "the AI edit's name", "Copy name")}` : ""}</div>` : ""}</div></div>`;
+      ${p ? `<div class="dh-meta"><span title="Changed ${esc(fullDate(p.changed))}">${ago(p.changed)}</span>${rcp ? `<span>· ${esc(recipeShort(rcp))}</span>` : ""}</div>${p.ai_edit ? `<div class="dh-ai"><span title="${esc(p.ai_edit)}">${esc(p.ai_edit)}</span>${copyBtn(p.ai_edit, "the AI edit's name", "Copy name")}</div>` : ""}` : ""}</div></div>`;
   const lead = i.job ? `<div class="lead"><a class="btn primary" style="text-decoration:none" href="#job/${encodeURIComponent(i.job.id)}">Open the job page</a></div>` : "";
   // Set aside is the rare act: a quiet line at the foot, and never on a posted video (it is finished)
   const aside = p && !busy && (p.set_aside || phase(p) !== "posted") ? `<div class="foot-aside"><button class="linkish" data-aside="${p.set_aside ? "undo" : ""}">${p.set_aside ? "Bring it back" : "Set aside"}</button>
@@ -1006,26 +1051,29 @@ function drawPanel() {
   const missing = !i.detect.take && f.media === "take" && i.detect.videos > 1;
   const off = i.detect.offline || 0;
   const nothing = (!i.detect.videos && !i.detect.photos) || !!(p && p.offline && !p.usable);   // no file Claude can read: nothing to edit
-  const form = `<div class="sec"><div class="k">Recipe</div><div class="chips flush">${data.recipes.map(r => `<button class="chip ${f.recipe === r.id ? "on" : ""}" data-recipe="${r.id}">${esc(r.name)}</button>`).join("")}</div></div>
+  const form = `<div class="sec"><div class="k">Recipe</div><div class="chips flush" role="group" aria-label="Recipe">${data.recipes.map(r => `<button class="chip ${f.recipe === r.id ? "on" : ""}" data-recipe="${r.id}" aria-pressed="${f.recipe === r.id}" title="${esc(r.name)}">${esc(recipeShort(r))}</button>`).join("")}</div>
+      ${!i.state.recipe && i.detect.guess ? `<div class="hint">Picked from the clips (${esc(i.detect.line.split(" · ")[0] || "")}): change it if it's wrong.</div>` : ""}</div>
     <div class="sec"><div class="k">What's in the project</div><div>${esc(i.detect.line)}</div>
       ${missing ? `<div class="hint">No single take found: Claude will treat every clip as footage.</div>` : ""}
       ${off ? `<div class="err">${plural(off, "file")} this project uses ${off === 1 ? "was" : "were"} moved or deleted. Relink ${off === 1 ? "it" : "them"} in CapCut${nothing ? " first" : ", or Claude edits without " + (off === 1 ? "it" : "them")}.</div>` : ""}
       ${nothing && !off ? `<div class="err">Nothing is imported yet. Add videos to the project in CapCut first.</div>` : ""}</div>
-    <div class="sec"><div class="k">Script</div>
+    <div class="sec"><label class="k block" for="script">Script</label>
+      ${panel.draft ? `<div class="hint">Kept from when you closed this panel. <a href="#" data-draftclear>Clear</a></div>` : ""}
       <textarea class="drop" id="script" rows="5" placeholder="Paste the script, or drop a .txt or .md file here (optional)">${esc(f.script)}</textarea>
       <div class="hint">No script yet? Write it with Claude in the chat, then paste it here.</div></div>
-    <div class="sec"><div class="k">Notes for Claude</div><textarea id="notes" class="drop" rows="3" placeholder="Anything Claude should know: the hook, what to cut, a length">${esc(f.notes)}</textarea>
+    <div class="sec"><label class="k block" for="notes">Notes for Claude</label><textarea id="notes" class="drop" rows="3" placeholder="Anything Claude should know: the hook, what to cut, a length">${esc(f.notes)}</textarea>
       ${catalogField(f)}</div>
     <div class="sec"><div class="k">Voiceover</div><div class="opts">${Object.entries(VO_NAMES).map(([k, v]) => `<label><input type="radio" name="vo" value="${k}" ${f.voiceover === k ? "checked" : ""}> ${v}${k === "recorded" && !i.detect.recorded ? ` <span class="hint">(none in the project yet)</span>` : ""}</label>`).join("")}</div></div>
     <div class="sec"><div class="k">What to add</div><div class="opts">${Object.entries(ADD_NAMES).map(([k, v]) => `<label><input type="checkbox" name="add" value="${k}" ${f.add.includes(k) ? "checked" : ""}> ${v}</label>`).join("")}</div></div>
     ${f.add.includes("motion") ? motionSection(i.motion, f) : ""}
     <div class="sec toggle"><div><div style="font-weight:600">Write without asking</div><div class="hint">Claude shows the plan in the chat and writes it. Off: it waits for your OK.</div></div>
-      <input type="checkbox" id="go" ${f.go ? "checked" : ""} class="check-lg"></div>
+      <input type="checkbox" id="go" ${f.go ? "checked" : ""} class="check-lg" aria-label="Write without asking"></div>
     <div class="sec go"><button class="btn primary wide" id="editbtn" ${busy || panel.busy || !i.detect.guess || nothing ? "disabled" : ""}>${busy ? "Claude is editing…" : panel.busy ? "Starting…" : nothing ? "Nothing to edit yet" : i.job ? "Edit again in CapCut" : "Edit in CapCut"}</button>
       <div class="err" role="alert">${esc(panel.err)}</div>
-      <div class="hint">Claude writes into a new copy, "${esc(i.name)} - AI edit" (numbered when one exists). Your project and earlier copies are never changed. Close CapCut before it writes; Claude asks if it is open.</div></div>`;
+      <div class="hint" title="Numbered when one exists. Your project and earlier copies are never changed. Claude asks if CapCut is open.">Writes a new copy, "${esc(i.name)} - AI edit". Close CapCut first.</div></div>`;
   el.innerHTML = `<div class="drawer" role="dialog" aria-label="${esc(i.name)}">
-    <button class="x" data-close aria-label="Close">×</button>
+    <button class="x" data-close data-full aria-label="Close">×</button>
+    ${panel.back != null ? `<button class="linkish dback" data-close>‹ Back to the list${panel.back ? ` (“${esc(panel.back)}”)` : ""}</button>` : ""}
     ${head}
     ${lead}
     ${i.job ? `<details class="again" ${panel.again || panel.err ? "open" : ""}><summary>Edit again in a new copy</summary>${form}</details>` : form}
@@ -1057,7 +1105,8 @@ function drawerFocus(o, sel) {   // a drawer that just opened takes focus, once,
 function backToOpener() {   // a closed drawer gives focus back to what opened it
   const s = drawerFrom; drawerFrom = null;
   const e = s && document.querySelector(s);
-  if (e) e.focus({ preventScroll: true });
+  // the grid reflows as the drawer goes: the card you came from is kept in view, so the next click lands where you look
+  if (e) { e.focus({ preventScroll: true }); if (e.closest(".grid")) e.scrollIntoView({ block: "nearest" }); }
 }
 function noteOpener() { drawerFrom = focusSel(document.activeElement) || drawerFrom; }
 
@@ -1078,7 +1127,7 @@ function motionSection(M, f) {
   const card = s => {
     const c = s.cost[f.effort] || {};
     const fit = sug.findIndex(x => x.id === s.id);
-    return `<button class="mstyle ${s.id === f.motion_style ? "on" : ""}" data-mstyle="${esc(s.id)}" ${locked ? "disabled" : ""}>
+    return `<button class="mstyle ${s.id === f.motion_style ? "on" : ""}" data-mstyle="${esc(s.id)}" aria-pressed="${s.id === f.motion_style}" ${locked ? "disabled" : ""}>
       ${s.example ? `<img src="/motion-style/${esc(s.example.split("/")[0])}/examples/${esc(s.example.split("/").pop())}" alt="">` : `<div class="noimg"></div>`}
       <div class="nm">${esc(s.name)}${fit === 0 && sug.length ? ` <span class="fit">fits best</span>` : fit > 0 ? ` <span class="fit">fits</span>` : ""}</div>
       <div class="hint">${esc(s.line)}</div>
@@ -1087,13 +1136,16 @@ function motionSection(M, f) {
   };
   const effort = Object.entries(M.efforts).map(([k, e]) => {
     const c = (style && style.cost[k]) || {};
-    return `<button class="seg ${f.effort === k ? "on" : ""}" data-effort="${k}" title="${esc(e.how)}">
+    return `<button class="seg ${f.effort === k ? "on" : ""}" data-effort="${k}" aria-pressed="${f.effort === k}" title="${esc(e.how)}">
       <b>${esc(e.name)}</b><span>${esc(e.model)} · ${e.rounds} round${e.rounds > 1 ? "s" : ""}</span><span>~${c.minutes ?? "?"} min · ~${tok(c.tokens)}</span></button>`;
   }).join("");
   // the one picked and the ones that fit lead, three tiles; the rest fold under "All N styles"
-  const lead3 = [...new Set([f.motion_style, ...sug.map(x => x.id), ...M.styles.map(x => x.id)])].slice(0, 3);
+  const uses = s => Object.values(s.cost || {}).reduce((a, c) => a + +((/average of (\d+)/.exec((c || {}).source || "") || [])[1] || 0), 0);
+  const byUse = M.styles.slice().sort((a, b) => uses(b) - uses(a));
+  const lead3 = [...new Set([f.motion_style, ...sug.map(x => x.id), ...byUse.map(x => x.id)])].slice(0, 3);
   const shown = mstyleAll ? M.styles : lead3.map(id => M.styles.find(x => x.id === id)).filter(Boolean);
-  const why = sug.length ? `<div class="hint">Suggested for this video: ${sug.map(x => `<b>${esc(x.name)}</b> (${esc(x.why.split(": ").pop())})`).join(", ")}</div>` : "";
+  const why = sug.length ? `<div class="hint">Suggested for this video: ${sug.map(x => `<b>${esc(x.name)}</b> (${esc(x.why.split(": ").pop())})`).join(", ")}</div>`
+    : uses(byUse[0] || {}) ? `<div class="hint">Your most used styles first.</div>` : "";
   return `<div class="sec"><div class="k">Animation style</div>
       ${locked ? `<div class="hint">This project's animations are in <b>${esc(style ? style.name : M.locked)}</b>, so every clip matches. <a href="#" data-mchange>Change style</a> (rebuilds all of them)</div>` : why}
       <div class="mstyles">${(locked ? M.styles.filter(s => s.id === M.locked) : shown).map(card).join("")}</div>
@@ -1144,7 +1196,7 @@ function readForm() {
 
 function bindPanel() {
   const el = $("#drawer");
-  el.querySelectorAll("[data-close]").forEach(b => b.onclick = closePanel);
+  el.querySelectorAll("[data-close]").forEach(b => b.onclick = () => { if (b.dataset.full != null && panel) panel.back = null; closePanel(); });
   if (!panel || !panel.form) return;
   const ag = el.querySelector("details.again");
   if (ag) ag.ontoggle = () => { panel.again = ag.open; };
@@ -1175,6 +1227,8 @@ function bindPanel() {
     file.text().then(t => { s.value = t; readForm(); });
   });
   bindCatalog(el, panel.form, readForm, drawPanel, m => { panel.err = m; });
+  const dc = el.querySelector("[data-draftclear]");
+  if (dc) dc.onclick = e => { e.preventDefault(); readForm(); panel.form.script = panel.info.script || ""; panel.form.notes = ""; panel.draft = false; keepDraft(); drawPanel(); };
   $("#editbtn").onclick = async () => {
     readForm();
     const f = panel.form;
@@ -1185,6 +1239,7 @@ function bindPanel() {
         change_style: f.change_style,
         choices: { voiceover: f.voiceover, add: f.add, go: f.go, media: f.media, aspect: f.aspect,
                    motion_style: f.motion_style, effort: f.effort } });
+      const d = drafts(); delete d[panel.name]; try { sessionStorage.setItem("drafts", JSON.stringify(d)); } catch (e) {}
       panel = null; $("#drawer").innerHTML = "";
       location.hash = "#job/" + encodeURIComponent(j.id);
     } catch (e) { panel.busy = false; panel.err = e.message; drawPanel(); }
@@ -1193,7 +1248,7 @@ function bindPanel() {
 
 /* ------------------------------------------------------------ Edit a CapCut project: pick one, then its panel */
 
-function openPick() { noteOpener(); panel = null; newp = null; rdet = null; pick = { q: "" }; drawPick(); render(); drawerFocus(pick, "#pq"); }
+function openPick(q) { if (q == null) noteOpener(); panel = null; newp = null; rdet = null; pick = { q: q || "" }; drawPick(); render(); drawerFocus(pick, "#pq"); }
 function closePick() { pick = null; $("#drawer").innerHTML = ""; render(); backToOpener(); }
 function pickRows() {   // projects Claude can start an edit on: the original is there, a file is left; set aside only in a search
   const q = pick.q.trim().toLowerCase();
@@ -1213,12 +1268,13 @@ function drawPick() {
     <h2 tabindex="-1">Edit a CapCut project</h2>
     <p class="hint">Pick the project. Claude edits a copy of it ("&lt;project&gt; - AI edit"), so your project stays as it is. A project with only the media imported is fine: Claude starts from the media.</p>
     <div class="sec"><input id="pq" type="search" aria-label="Search your projects, set-aside ones too" class="rin" placeholder="Search your projects, set-aside ones too" value="${esc(pick.q)}">
+      <span class="sr-only" id="pq-n" role="status"></span>
       ${!pick.q.trim() && asideN ? `<div class="hint pq-aside">${asideN === asideAll ? `${plural(asideN, "set-aside project")} not listed` : `${asideN} of ${asideAll} set-aside projects can be edited`}: search to find ${asideN === 1 ? "it" : "them"}.</div>` : ""}</div>
     ${[["Not edited yet", rows.filter(p => !p.set_aside && !p.edited)], ["Edited before: a new copy", rows.filter(p => !p.set_aside && p.edited)],
        ["Set aside: an edit brings it back to Home", rows.filter(p => p.set_aside)]].filter(([, r]) => r.length).map(([head, r]) =>
       `<div class="sec"><div class="k">${head} (${r.length})</div><div class="picklist">${r.map(p => `<button class="pickrow" data-pick="${esc(p.name)}">
         <img loading="lazy" src="/thumb/${encodeURIComponent(p.name)}" alt="" onerror="this.style.visibility='hidden'">
-        <span><b>${esc(p.name)}</b><span class="hint">${esc(phaseName(p))} · ${p.media} media · changed ${ago(p.changed)}${p.bare ? "" : " · the original has a timeline"}</span></span>
+        <span><b>${esc(p.name)}</b><span class="hint">${esc(phaseName(p))} · ${plural(p.media, "clip")} · changed ${ago(p.changed)}${p.bare ? "" : " · the original has a timeline"}</span></span>
       </button>`).join("")}</div></div>`).join("")
       + (cant.length ? `<div class="sec"><div class="k">Can't be edited (${cant.length})</div><div class="picklist">${cant.map(p => `<div class="pickrow off" aria-disabled="true">
         <img loading="lazy" src="/thumb/${encodeURIComponent(p.name)}" alt="" onerror="this.style.visibility='hidden'">
@@ -1228,7 +1284,23 @@ function drawPick() {
   el.querySelector("[data-pclose]").onclick = closePick;
   const q = $("#pq");
   q.oninput = () => { pick.q = q.value; const at = q.selectionStart; drawPick(); const n = $("#pq"); n.focus(); n.setSelectionRange(at, at); };
-  el.querySelectorAll("[data-pick]").forEach(b => b.onclick = () => openPanel(b.dataset.pick));
+  el.querySelectorAll("[data-pick]").forEach(b => b.onclick = () => openPanel(b.dataset.pick, pick.q));
+  // the search keys work as Home's: Escape clears it first, Enter opens the one match, Down goes into the list
+  q.onkeydown = e => {
+    const rowsNow = [...el.querySelectorAll("[data-pick]")];
+    if (e.key === "Escape" && q.value) { e.preventDefault(); e.stopPropagation(); pick.q = ""; drawPick(); $("#pq").focus(); }
+    else if (e.key === "Enter" && rowsNow.length === 1) { e.preventDefault(); rowsNow[0].click(); }
+    else if (e.key === "ArrowDown" && rowsNow.length) { e.preventDefault(); rowsNow[0].focus(); }
+  };
+  el.querySelectorAll(".picklist").forEach(l => l.onkeydown = e => {
+    if (!["ArrowDown", "ArrowUp"].includes(e.key)) return;
+    const all = [...el.querySelectorAll("[data-pick]")], at = all.indexOf(document.activeElement);
+    if (at < 0) return;
+    e.preventDefault();
+    if (e.key === "ArrowUp" && at === 0) $("#pq").focus(); else (all[at + (e.key === "ArrowDown" ? 1 : -1)] || all[at]).focus();
+  });
+  const live = el.querySelector("#pq-n");
+  if (live) live.textContent = q.value.trim() ? `${plural(rows.length, "project")} found` : "";
 }
 
 /* ------------------------------------------------------------ New from clips */
@@ -1237,9 +1309,10 @@ const MEDIA_RE = /\.(mp4|mov|m4v|mkv|avi|mts|jpe?g|png|webp|heic)$/i;
 const VIDEO_RE = /\.(mp4|mov|m4v|mkv|avi|mts)$/i;
 function openNew() {
   noteOpener();
-  panel = null; pick = null; rdet = null;
+  panel = null; pick = null; rdet = null; mstyleAll = false;
   newp = { name: "", files: [], folder: "", source: null, form: { ...recipeDefaults(localStorage.getItem("new-recipe") || "vo-vlog-tall"), notes: "", go: true },
            busy: false, err: "", note: "", capcutOpen: false, motion: null };
+  if (newKept) { newp = Object.assign(newKept, { busy: false, err: "", note: "", focused: false, kept: true }); newKept = null; }
   drawNew(); render(); drawerFocus(newp);
   api("/api/motion").then(M => {
     if (!newp) return;
@@ -1256,7 +1329,8 @@ function newMotionDefaults() {
   f.effort = f.effort || M.default_effort;
 }
 const libReady = () => { const L = ((data && data.settings) || {}).library; return !!(L && !L.error && L.on_disk); };
-function closeNew() { if (newp && newp.busy) return; newp = null; $("#drawer").innerHTML = ""; render(); backToOpener(); }
+let newKept = null;   // the New from clips you closed with something in it: it comes back when you open it again
+function closeNew() { if (newp && newp.busy) return; readNew(); newKept = newp && (newp.name.trim() || newp.form.notes.trim() || newp.files.length || newp.folder.trim()) ? newp : null; newp = null; $("#drawer").innerHTML = ""; render(); backToOpener(); }
 function mb(n) { return n >= 1e9 ? (n / 1e9).toFixed(1) + " GB" : n >= 1e6 ? Math.round(n / 1e6) + " MB" : Math.max(1, Math.round(n / 1e3)) + " KB"; }
 function plural(n, w) { return `${n} ${w}${n === 1 ? "" : "s"}`; }
 function readNew() {
@@ -1272,6 +1346,11 @@ function drawNew() {
   // where the clips come from: your video library once one is set (unless you last chose files), else files.
   // Decided on every draw until you pick, so a library saved or loaded after the drawer opened still leads
   if (!newp.srcPicked) newp.source = libReady() && localStorage.getItem("new-source") !== "files" && !newp.files.length && !newp.folder.trim() ? "library" : "files";
+  if (newp.source === "library" && !newp.recipePicked) {
+    const lr = data.recipes.find(r => /librar/i.test(r.name + " " + r.id));
+    if (lr && newp.form.recipe !== lr.id) { Object.assign(newp.form, recipeDefaults(lr.id), { notes: newp.form.notes, go: newp.form.go }); newMotionDefaults(); }
+  }
+  if (newp.source === "library" && newp.form.voiceover === "recorded") newp.form.voiceover = "after";
   const f = newp.form, n = newp.files.length, size = newp.files.reduce((a, x) => a + x.size, 0);
   const vids = newp.files.filter(x => VIDEO_RE.test(x.name)).length;
   const input = `class="rin"`;
@@ -1279,11 +1358,12 @@ function drawNew() {
     <button class="x" data-nclose aria-label="Close">×</button>
     <h2 tabindex="-1">New from clips</h2>
     <p class="hint">The app makes a new CapCut project with these files in its media panel, then Claude edits it as usual. You never have to open CapCut.</p>
-    <div class="sec"><label class="k block" for="nname">Project name</label><input id="nname" ${input} placeholder="Name the project, e.g. Japan Day 8" value="${esc(newp.name)}"></div>
+    ${newp.kept ? `<div class="hint">Kept from when you closed it. <a href="#" data-nreset>Start over</a></div>` : ""}
+    <div class="sec"><label class="k block" for="nname">Project name</label><input id="nname" ${input} placeholder="Name the project, e.g. Japan Day 8" value="${esc(newp.name)}" required ${newp.nameErr ? `aria-invalid="true" aria-describedby="nname-err"` : ""}>${newp.nameErr ? `<div class="err" id="nname-err">${esc(newp.nameErr)}</div>` : ""}</div>
     <div class="sec"><div class="k">Videos and photos</div>
       ${libReady() ? `<div class="seg2 src" role="radiogroup" aria-label="Where the clips come from">
-        <button class="${newp.source === "files" ? "on" : ""}" data-nsrc="files" role="radio" aria-checked="${newp.source === "files"}">Drop files or a folder</button>
-        <button class="${newp.source === "library" ? "on" : ""}" data-nsrc="library" role="radio" aria-checked="${newp.source === "library"}">Pick from my video library</button></div>` : ""}
+        <button class="${newp.source === "files" ? "on" : ""}" data-nsrc="files" role="radio" aria-checked="${newp.source === "files"}" tabindex="${newp.source === "files" ? 0 : -1}">Files or a folder</button>
+        <button class="${newp.source === "library" ? "on" : ""}" data-nsrc="library" role="radio" aria-checked="${newp.source === "library"}" tabindex="${newp.source === "library" ? 0 : -1}">My video library</button></div>` : ""}
       ${newp.source === "library" ? `<p class="lib-how">Claude reads <b>${esc(data.settings.library.name)}</b> (${data.settings.library.on_disk.toLocaleString()} clips on disk) and picks the clips your notes ask for, about three times what the video needs. The project uses them where they are: <b>nothing is copied</b>. Only the text is read, never the videos, so it takes a minute or two.</p>
       <div class="hint">Why each clip was picked shows in the job's chat and plan.</div>` : `
       <div id="ndrop" class="dropzone">${n ? `${plural(n, "file")} (${plural(vids, "video")}, ${plural(n - vids, "photo")}), ${mb(size)}` : "Drop videos and photos here, or a whole folder"}
@@ -1293,13 +1373,13 @@ function drawNew() {
       <div class="hint">Dropped files are copied to ${esc((data.settings || {}).clips_folder || "your Videos folder")}\\${esc(newp.name || "(project name)")}, where CapCut reads them.</div>` : ""}
       <label class="k block gap" for="nfolder">Or a folder</label>
       <div class="hint" style="margin:-4px 0 6px">On this computer. The files stay where they are.</div>
-      <input id="nfolder" ${input} placeholder="C:\\Users\\you\\Videos\\Japan Day 8" value="${esc(newp.folder)}">
+      <div class="nf-row"><input id="nfolder" ${input} placeholder="C:\\Users\\you\\Videos\\Japan Day 8" value="${esc(newp.folder)}"><button class="btn small" data-nbrowse>Browse…</button></div>
       ${(data.settings || {}).library ? "" : `<div class="hint gap">Have a CSV that lists your clips? Set it as your <a href="#settings">Video library</a> and Claude can pick from it without copying anything.</div>`}`}</div>
     <!-- the notes lead the choices: in library mode they are what the clip pick reads -->
-    <div class="sec"><div class="k">Notes for Claude</div><textarea id="nnotes" class="drop" rows="${newp.source === "library" ? 5 : 3}" placeholder="${newp.source === "library" ? "What the video is about, who should be in it, the moments to look for, a length. Paste the script here too." : "What the video is about, what to open with, a length"}">${esc(f.notes)}</textarea>
+    <div class="sec"><label class="k block" for="nnotes">Notes for Claude</label><textarea id="nnotes" class="drop" rows="${newp.source === "library" ? 5 : 3}" placeholder="${newp.source === "library" ? "What the video is about, who should be in it, the moments to look for, a length. Paste the script here too." : "What the video is about, what to open with, a length"}">${esc(f.notes)}</textarea>
       ${newp.source === "library" ? "" : catalogField(f, "A clip_catalog.csv in the folder is picked up on its own.")}</div>
-    <div class="sec"><div class="k">Recipe</div><div class="chips flush">${data.recipes.map(r => `<button class="chip ${f.recipe === r.id ? "on" : ""}" data-nrecipe="${r.id}">${esc(r.name)}</button>`).join("")}</div></div>
-    <div class="sec"><div class="k">Voiceover</div><div class="opts">${Object.entries(VO_NAMES).map(([k, v]) => `<label><input type="radio" name="nvo" value="${k}" ${f.voiceover === k ? "checked" : ""}> ${v}</label>`).join("")}</div></div>
+    <div class="sec"><div class="k">Recipe</div><div class="chips flush" role="group" aria-label="Recipe">${data.recipes.map(r => `<button class="chip ${f.recipe === r.id ? "on" : ""}" data-nrecipe="${r.id}" aria-pressed="${f.recipe === r.id}" title="${esc(r.name)}">${esc(recipeShort(r))}</button>`).join("")}</div></div>
+    <div class="sec"><div class="k">Voiceover</div><div class="opts">${Object.entries(VO_NAMES).map(([k, v]) => `<label class="${k === "recorded" && newp.source === "library" ? "off" : ""}"><input type="radio" name="nvo" value="${k}" ${f.voiceover === k ? "checked" : ""} ${k === "recorded" && newp.source === "library" ? "disabled" : ""}> ${v}${k === "recorded" && newp.source === "library" ? ` <span class="hint">(library clips have no take)</span>` : ""}</label>`).join("")}</div></div>
     <div class="sec"><div class="k">What to add</div><div class="opts">${Object.entries(ADD_NAMES).map(([k, v]) => `<label><input type="checkbox" name="nadd" value="${k}" ${f.add.includes(k) ? "checked" : ""}> ${v}</label>`).join("")}</div></div>
     ${f.add.includes("motion") ? (newp.motion ? motionSection(newp.motion, f) : `<div class="sec"><div class="k">Animation style</div><p class="empty">Loading the styles…</p></div>`) : ""}
     <div class="sec toggle"><div><div style="font-weight:600">Write without asking</div><div class="hint">Claude shows the plan in the chat and writes it. Off: it waits for your OK.</div></div>
@@ -1332,17 +1412,26 @@ function addFiles(list) {
 function bindNew() {
   const el = $("#drawer");
   el.querySelector("[data-nclose]").onclick = closeNew;
+  const nr = el.querySelector("[data-nreset]");
+  if (nr) nr.onclick = e => { e.preventDefault(); newKept = null; newp = null; openNew(); };
   el.querySelectorAll("input, textarea").forEach(x => x.addEventListener("change", () => {
     const before = newp.form.add.includes("motion");
     readNew();
     if (before !== newp.form.add.includes("motion")) drawNew();
   }));
   el.querySelectorAll("[data-nrecipe]").forEach(b => b.onclick = () => {
-    readNew(); Object.assign(newp.form, recipeDefaults(b.dataset.nrecipe)); localStorage.setItem("new-recipe", b.dataset.nrecipe); newMotionDefaults(); drawNew();
+    readNew(); newp.recipePicked = true; Object.assign(newp.form, recipeDefaults(b.dataset.nrecipe), { notes: newp.form.notes, go: newp.form.go }); localStorage.setItem("new-recipe", b.dataset.nrecipe); newMotionDefaults(); drawNew();
   });
   el.querySelectorAll("[data-mstyle]").forEach(b => b.onclick = () => { readNew(); newp.form.motion_style = b.dataset.mstyle; drawNew(); });
   el.querySelectorAll("[data-effort]").forEach(b => b.onclick = () => { readNew(); newp.form.effort = b.dataset.effort; drawNew(); });
   el.querySelectorAll("[data-nsrc]").forEach(b => b.onclick = () => { readNew(); newp.source = b.dataset.nsrc; newp.srcPicked = true; newp.err = ""; localStorage.setItem("new-source", newp.source); drawNew(); });
+  const sg = el.querySelector(".seg2.src");
+  if (sg) sg.onkeydown = e => {
+    if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key)) return;
+    e.preventDefault();
+    const other = el.querySelector(`[data-nsrc="${newp.source === "files" ? "library" : "files"}"]`);
+    other.click(); const n = $(`#drawer [data-nsrc="${newp.source}"]`); if (n) n.focus();
+  };
   if (newp.source === "files") bindNewFiles(el);
   else $("#nnotes").addEventListener("drop", e => { if (e.dataTransfer.files.length) e.preventDefault(); });   // the library is the catalog here
   $("#nmake").onclick = makeNew;
@@ -1351,6 +1440,13 @@ function bindNewFiles(el) {   // the drop zone, Choose files and the catalog: on
   const pick = $("#nfiles");
   el.querySelector("[data-npick]").onclick = e => { e.preventDefault(); readNew(); pick.click(); };
   pick.onchange = () => addFiles([...pick.files]);
+  const br = el.querySelector("[data-nbrowse]");
+  if (br) br.onclick = async () => {
+    readNew(); br.disabled = true;
+    try { const r = await api("/api/pick-folder", { start: newp.folder || "", title: "The folder with the clips" }); if (r.path) { newp.folder = r.path; if (!newp.name.trim()) newp.name = r.path.split(/[\\/]/).filter(Boolean).pop() || ""; } }
+    catch (err) { newp.err = err.message; }
+    drawNew(); const f = $("#nfolder"); if (f) f.focus();
+  };
   const clr = el.querySelector("[data-nclear]");
   if (clr) clr.onclick = e => { e.preventDefault(); readNew(); newp.files = []; drawNew(); };
   const z = $("#ndrop");
@@ -1371,7 +1467,8 @@ async function makeNew() {
   readNew();
   const p = newp, f = p.form;
   p.err = "";
-  if (!p.name.trim()) { p.err = "Give the project a name."; return drawNew(); }
+  if (!p.name.trim()) { p.err = ""; p.nameErr = "Give the project a name."; drawNew(); const n = $("#nname"); if (n) n.focus(); return; }
+  p.nameErr = "";
   const lib = p.source === "library" && libReady();
   if (lib && !f.notes.trim()) { p.err = "Say in the notes what the video is about and who should be in it, so Claude knows which clips to pick."; return drawNew(); }
   if (!lib && !p.files.length && !p.folder.trim()) { p.err = libReady() ? "Drop some videos or photos, give a folder, or choose Pick from my video library above." : "Drop some videos or photos, or give a folder."; return drawNew(); }
@@ -1442,7 +1539,7 @@ function jobBar(stages, live) {
 function jobLine(stages) {   // "To post · 3 of 4 done", for Progress's title row
   const req = Object.keys(STAGE_NAMES).filter(s => s !== "learn" && stages[s] !== "skipped");
   // Learn is optional, so it isn't counted: said so when its segment is green beside the count
-  return `<span class="pst"><b>${esc(stepLine(stages))}</b> · ${req.filter(s => stages[s] === "done").length} of ${req.length} done${stages.learn === "done" ? " · Learn too" : ""}</span>`;
+  return `<span class="pst"><b>${esc(stepLine(stages))}</b> · ${req.filter(s => stages[s] === "done").length} of ${req.length} steps done${stages.learn === "done" ? " · optional Learn done" : ""}</span>`;
 }
 
 /* At Retouch the next step is yours, in CapCut: Results leads with it, and Claude's "still to check" list moves here
@@ -1451,18 +1548,27 @@ function retouchPanel(j) {
   const st = jobData.stages;
   if (!j.done_once || ["done", "skipped"].includes(st.retouch) || st.learn === "done") return "";
   return `<div class="rt"><h3>Retouch in CapCut</h3>
-    <p class="rt-do">Open <b>${esc(jobData.ai_edit || "the AI edit")}</b> in CapCut and fix by hand whatever is off: a cut, a caption, a pop-up, the music. Then tick Retouched. ${jobData.ai_edit ? copyBtn(jobData.ai_edit, "the AI edit's name", "Copy name") : ""}</p>
-    <div class="rt-tick"><!--rt-tick--></div>
+    <p class="rt-do">Open <b>${esc(jobData.ai_edit || "the AI edit")}</b> in CapCut and fix by hand whatever is off: a cut, a caption, a pop-up, the music. Then tick Retouched.</p>
+    <div class="rt-tick"><!--rt-tick-->${jobData.ai_edit ? copyBtn(jobData.ai_edit, "the AI edit's name", "Copy name") : ""}</div>
     <p class="hint">Optional after that: Learn my changes reads what you changed and teaches your style, so the next edit needs less fixing.</p>
     ${checksBox(j)}</div>`;
 }
 function checksBox(j) {   // what Claude says is still off in the copy, until you tick it: never only in the chat
   const open = (j.checks || []).filter(c => !c.done);
   if (!open.length) return "";
+  // Claude wrote the row when it found the problem; an animation's name and time can change after that (a re-timed
+  // edit), so a row about one that missed its checks points at the tile as it is now: its name and its time in the edit
+  const clips = (jobData.motion || {}).clips || [];
+  const miss = clips.filter(c => c.in_edit && c.state !== "passed");
+  const see = c => {
+    if (!/\banimation/i.test(c.text) || !clips.length) return "";
+    const one = /miss|check|look at/i.test(c.text) && miss.length === 1 ? miss[0] : null;
+    return `<button class="an-more tc-see" data-jump="r-edit">${one ? `In the edit now: ${esc(clipName(one) || "the animation")} at ${mmss(one.start)} ›` : "See the animations ›"}</button>`;
+  };
   return `<div class="to-check" role="group" aria-labelledby="tc-h"><div class="tc-h" id="tc-h">Still to check in CapCut · ${open.length}</div>${open.map(c =>
-    `<button class="tc-row" data-checked="${c.n}" role="checkbox" aria-checked="false" title="Tick once you have checked it"><span class="tc-box" aria-hidden="true"></span><span>${esc(c.text)}</span></button>${
-      /\banimation/i.test(c.text) && ((jobData.motion || {}).clips || []).length ? `<button class="an-more tc-see" data-jump="r-edit">See the animations ›</button>` : ""}`).join("")}</div>`;
+    `<button class="tc-row" data-checked="${c.n}" role="checkbox" aria-checked="false" title="Tick once you have checked it"><span class="tc-box" aria-hidden="true"></span><span>${esc(c.text)}</span></button>${see(c)}`).join("")}</div>`;
 }
+const mmss = s => { s = Math.max(0, Math.floor(+s || 0)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
 document.addEventListener("click", async e => {
   const b = e.target.closest && e.target.closest("[data-checked]");
   if (!b || !jobData) return;
@@ -1701,14 +1807,15 @@ function animPanel(M, jobDone) {
       const label = stale ? "Dropped" : jobDone && used(c) ? "Used" : ANIM_STATE[c.state] || c.state;
       const sheet = c.sheet && (!jobDone || used(c) || open);   // only what reached CapCut shows its sheet unasked
       const badge = used(c) ? "ok" : live && !stale ? "doing" : "";
-      const status = [unchecked(c) && !c.fails.length ? "placed before its checks finished: look at it in CapCut" : "", live && !stale && !used(c) && c.round ? `round ${c.round} of ${c.rounds}` : "", (!used(c) || c.state === "kept") && c.fails.length ? `${stale ? "the job ended before it passed" : c.state === "failed" || c.state === "kept" ? "missed" : "fixing"}: ${esc(c.fails.join(", "))}` : ""].filter(Boolean).join(" · ");
+      const status = [unchecked(c) ? `in the edit at ${mmss(c.start)}: look at it in CapCut` : "", live && !stale && !used(c) && c.round ? `round ${c.round} of ${c.rounds}` : "", (!used(c) || c.state === "kept") && c.fails.length ? `${stale ? "the job ended before it passed" : c.state === "failed" || c.state === "kept" ? "missed" : "fixing"}: ${esc(c.fails.join(", "))}` : ""].filter(Boolean).join(" · ");
       const more = [esc(c.chosen), c.minutes ? `${c.minutes} min` : "", c.tokens ? `${tok(c.tokens)} tokens` : ""].filter(Boolean).join(" · ");
       return `<div class="an-row">
       <div class="an-top"><span class="badge ${badge}">${label}</span>
-        ${unchecked(c) ? `<span class="an-miss">Missed a check</span>` : ""}${clipName(c) ? `<span class="an-name">${esc(clipName(c))}</span>` : ""}<span class="an-line${clipName(c) ? " q" : ""}">“${esc(c.line.length > 70 ? c.line.slice(0, 70) + "…" : c.line)}”</span></div>
+        ${unchecked(c) ? `<span class="an-miss" title="${c.fails.length ? "The checks it missed: " + esc(c.fails.join(", ")) : "The job finished before this animation's checks did, so nothing looked at it"}">${c.fails.length ? `Missed: ${esc(c.fails.join(", "))}` : "Never checked"}</span>` : ""}${clipName(c) ? `<span class="an-name">${esc(clipName(c))}</span>` : ""}<span class="an-line${clipName(c) ? " q" : ""}">“${esc(c.line.length > 70 ? c.line.slice(0, 70) + "…" : c.line)}”</span></div>
       <div class="hint">${status ? status + " · " : ""}<button class="an-more" data-anopen="${esc(key)}" aria-expanded="${open}">${open ? "Hide details" : "Details"}</button>${jobDone && !used(c) && !d0.running && (d0.stages || {}).post !== "done"
         ? ` · <button class="an-more" data-say="${esc(`Build the animation for the line “${c.line}” again, then put it on its line in the AI edit.`)}" title="Sends this to Claude in the chat">Ask Claude to build it again</button>` : ""}</div>
       ${open ? `<div class="hint">${more}</div>` : ""}
+      ${!sheet && unchecked(c) ? `<div class="an-nosheet">No preview: it went into the edit before a frame was made. Look at it in CapCut at ${mmss(c.start)}.</div>` : ""}
       ${sheet ? `<a class="an-shot" href="${c.sheet}?r=${c.round}" target="_blank" title="One frame, late in the animation. Click for all 12 frames"><img class="an-sheet" src="${c.sheet}?r=${c.round}" alt="The animation for: ${esc(c.line.slice(0, 60))}" onload="if(this.naturalWidth===1938&&this.naturalHeight===822)this.parentNode.classList.add('one')"></a>` : ""}
     </div>`; }).join("")}
   </div>`;
@@ -1718,12 +1825,16 @@ function animPanel(M, jobDone) {
    library-picks.json (no Claude). Folded; the ones the AI edit uses are marked */
 function pickedPanel(K) {
   if (!K || !K.picks || !K.picks.length) return "";
-  const by = {};
-  K.picks.forEach(x => (by[x.event] = by[x.event] || []).push(x));
   const nUsed = K.picks.filter(x => x.used).length;
+  // a long file name keeps its start and its end (the take number and extension), so two names stay told apart
+  const fname = f => f.length > 44 ? f.slice(0, 24) + "…" + f.slice(-18) : f;
+  const list = xs => { const g = {}; xs.forEach(x => (g[x.event] = g[x.event] || []).push(x));
+    return Object.entries(g).map(([ev, ys]) => `<div class="lp-dest">${esc(ev)} (${ys.length})</div>${ys.map(x =>
+      `<div class="pk-row"><span>${esc(x.why || "")} <span class="hint" title="${esc(x.file)}">${esc(fname(x.file))}</span></span></div>`).join("")}`).join(""); };
+  const inEdit = K.picks.filter(x => x.used), rest = K.picks.filter(x => !x.used);
   return `<div class="picks"><h3>Picked clips <span class="hint">${plural(K.picks.length, "clip")} from your library${K.looked_at ? ` (looked at ${Number(K.looked_at).toLocaleString()})` : ""}${nUsed ? ` · ${nUsed} in the AI edit` : ""} · nothing copied</span></h3>
-    <details class="pk"><summary>Why each one was picked</summary>${Object.entries(by).map(([ev, xs]) => `<div class="lp-dest">${esc(ev)} (${xs.length})</div>${xs.map(x =>
-      `<div class="pk-row"><span class="pk-mark" aria-label="${x.used ? "In the AI edit" : "Not used"}">${x.used ? "✓" : "·"}</span><span>${esc(x.why || "")} <span class="hint" title="${esc(x.file)}">${esc(x.file.length > 48 ? x.file.slice(0, 47) + "…" : x.file)}</span></span></div>`).join("")}`).join("")}</details></div>`;
+    <details class="pk"><summary>Why each one was picked</summary>${inEdit.length ? `<div class="pk-h">In the AI edit · ${inEdit.length}</div>${list(inEdit)}` : ""}${rest.length
+      ? (inEdit.length ? `<details class="pk pk-rest"><summary>Picked, not used · ${rest.length}</summary>${list(rest)}</details>` : list(rest)) : ""}</details></div>`;
 }
 
 /* Learn: each change Claude found waits here; the user sends it to every video, to some recipes, or skips it */
@@ -1738,8 +1849,9 @@ function pickOf(it) {
 }
 function whereName(t, rs) {
   if (t === "all") return "every video";
-  const r = (data && data.recipes || []).find(x => x.id === t) || rs.find(x => x.id === t);   // named as Home names it
-  return r ? recipeShort(r) : t;
+  // one name everywhere on the job page, whichever list it came from: no shape in front (Learn's list doesn't carry it)
+  const r = (data && data.recipes || []).find(x => x.id === t) || rs.find(x => x.id === t);
+  return r ? recipeShort({ ...r, aspect: "" }) : t;
 }
 /* The script as the user wrote it, in markdown: "**[SCENE 1: HOOK]**" is a heading, "**ME 1:**" bold, "*Atomic Habits*" italic */
 const scriptMark = t => (/^\s*\**\s*\[([^\]]+)\]\s*\**\s*$/.exec(t || "") || [])[1];
@@ -1777,13 +1889,13 @@ function lpGroups(done, rs) {   // placed changes under where they went: every v
       it.undo || it.applied_to === "skipped" ? ` · <button class="an-more" data-lpundo="${it.n}" aria-label="Undo: ${esc(it.label)}">Undo</button>` : ""}</div>`).join("")}`;
   }).join("");
 }
-function placedLine(done, rs) {   // "14 changes placed: 2 for every video, 8 in Vertical voiceover, 4 in Talking head and Free-form"
-  // each change counted once, under the set of places it went, so the parts add up to the total
+function placedLine(done, rs) {   // "14 changes placed: 8 in Vertical voiceover, 2 for every video, 2 in 4 recipes"
+  // each change counted once, under the set of places it went, so the parts add up to the total; a change that went
+  // to several recipes is counted as "in N recipes" (which ones is in the fold), so the line stays one short read
   const n = {};
   done.forEach(it => { const k = lpDest(it); n[k] = (n[k] || 0) + 1; });
-  const and = a => a.length > 1 ? a.slice(0, -1).join(", ") + " and " + a[a.length - 1] : a[0];
   const parts = Object.entries(n).filter(([t]) => t !== "skipped").sort((a, b) => b[1] - a[1])
-    .map(([t, k]) => t.split(",").includes("all") ? `${k} for every video` : `${k} in ${and(t.split(",").map(x => whereName(x, rs)))}`);
+    .map(([t, k]) => { const ts = t.split(","); return ts.includes("all") ? `${k} for every video` : ts.length > 1 ? `${k} in ${ts.length} recipes` : `${k} in ${whereName(ts[0], rs)}`; });
   if (n.skipped) parts.push(`${n.skipped} skipped`);
   const placed = done.length - (n.skipped || 0);
   return (n.skipped === done.length ? `All ${plural(done.length, "change")} skipped` : n.skipped ? `Every change answered: ${placed} placed` : `${plural(placed, "change")} placed`) + (parts.length ? ": " + parts.join(", ") : "") + ".";
@@ -1955,13 +2067,13 @@ function voPanel(V) {
   const chk = x => [...(x.n && onRow["n" + x.n] || []), ...(x.hook && onRow.hook || [])].map(c => tick(c, "rec-chk")).join("")
     + (also.get(x) || []).map(c => tick({ ...c, text: `Same check as ${c.where}: ${short(c.text)}` }, "rec-chk")).join("");
   // the pill counts every tick left, the ones on lines too; notes fold under the ticks
-  const rowTicks = Object.values(onRow).flat().filter(c => !c.fyi), ticks = loose.filter(c => !c.fyi && !c.capcut), notes = loose.filter(c => c.fyi);
+  const rowTicks = Object.values(onRow).flat().filter(c => !c.fyi), ticks = loose.filter(c => !c.fyi && !c.capcut), notes = loose.filter(c => c.fyi && !c.capcut), capNotes = loose.filter(c => c.fyi && c.capcut);
   const capTicks = loose.filter(c => c.capcut && !c.fyi), capOpen = capTicks.filter(c => !c.done).length;
   const rowOpen = rowTicks.filter(c => !c.done).length, looseOpen = ticks.filter(c => !c.done).length, allOpen = rowOpen + looseOpen;
   const noWeb = notes.some(c => /couldn't search online|web access was blocked/i.test(c.raw)) ? " · not searched online" : "";
   // one count per kind, so it matches what the chat said: ticks, caption fixes for CapCut, and notes
-  const extra = `${capOpen ? ` · ${capOpen} to fix in CapCut` : ""}${notes.length && (allOpen || capOpen) ? ` · ${plural(notes.length, "note")}` : ""}`;
-  const checksHead = allOpen ? `Check before recording · ${allOpen} left${rowOpen ? ` (${rowOpen} on ${rowOpen === 1 ? "its line" : "their lines"})` : ""}${extra}${noWeb}`
+  const extra = capOpen || (notes.length && allOpen) ? `<span class="vc-more">${capOpen ? ` · ${capOpen} to fix in CapCut` : ""}${notes.length && (allOpen || capOpen) ? ` · ${plural(notes.length, "note")}` : ""}</span>` : "";
+  const checksHead = allOpen ? `Check before recording · ${allOpen} left${extra}${noWeb}`
     : capOpen ? `Before recording: nothing left${extra}${noWeb}`
     : rowTicks.length + ticks.length + capTicks.length ? `✓ Checked before recording · ${rowTicks.length + ticks.length + capTicks.length}${notes.length ? ` · ${plural(notes.length, "note")}` : ""}` : `Notes before recording · ${notes.length}`;
   // the lines carry the timeline's times: a trim in the retouch moves them, so they wait folded until the retouch
@@ -1976,10 +2088,10 @@ function voPanel(V) {
   return `<div class="vo"><div class="vo-hd"><h3>${mine ? "Claude's voiceover script" : "Voiceover script"}</h3>${V.previous ? `<button class="btn small copy" data-voprev ${V.task && V.task.state === "running" ? "disabled" : ""} title="Swap the script with the version the last rewrite replaced. Click again to swap back.">Previous version</button>` : ""}</div>${taskLine(V.task, "the voiceover script")}
     ${rec.length && pre ? `<details class="vo-later"><summary>Ready · ${nLines}${allOpen ? `, ${plural(allOpen, "check")}` : ""}${capOpen ? `, ${capOpen} to fix in CapCut` : ""}${notes.length ? `, ${plural(notes.length, "note")}` : ""}${noWeb} · for after your retouch</summary>
       <p class="vo-later-note">The times are from before your retouch, and a trim in CapCut moves them. Write script again opens once you tick Retouched, so every line fits its gap.</p>` : ""}
-    ${loose.length || rowTicks.length ? `<details class="vo-checks${allOpen ? "" : " ok"}" ${(voChecksOpen ?? (allOpen > 0 && !pre)) ? "open" : ""}><summary>${checksHead}</summary>${ticks.length ? `<div class="vc-rows">${ticks.map(c => tick(c, "tc-row vc-row")).join("")}</div>` : ""}${capTicks.length ? `<div class="vc-rows"><div class="vc-nh">Fix in CapCut's captions, not at the mic · ${capTicks.length}</div>${capTicks.map(c => tick(c, "tc-row vc-row")).join("")}</div>` : ""}${notes.length ? `<div class="vc-notes"><div class="vc-nh">Notes, nothing to tick · ${notes.length}</div>${notes.map(c => tick(c, "")).join("")}</div>` : ""}</details>` : ""}
+    ${loose.length || rowTicks.length ? `<details class="vo-checks${allOpen ? "" : " ok"}" ${(voChecksOpen ?? (allOpen > 0 && !pre)) ? "open" : ""}><summary>${checksHead}</summary>${ticks.length ? `<div class="vc-rows">${ticks.map(c => tick(c, "tc-row vc-row")).join("")}</div>` : ""}${capTicks.length + capNotes.length ? `<div class="vc-rows"><div class="vc-nh">Fix in CapCut's captions, not at the mic · ${capTicks.length + capNotes.length}</div>${capTicks.map(c => tick(c, "tc-row vc-row")).join("")}${capNotes.map(c => tick(c, "")).join("")}</div>` : ""}${notes.length ? `<div class="vc-notes"><div class="vc-nh">Notes, nothing to tick · ${notes.length}</div>${notes.map(c => tick(c, "")).join("")}</div>` : ""}</details>` : ""}
     ${!rec.length ? "" : pre ? `<div class="rec">${list}</div>`
       : `<div class="rec"><div class="rec-h"><span>${nLines}${V.stale ? ` <span class="rec-stale" title="The edit was written again after this script, so the times may not match it. Write script again fits the lines to the edit as it is now.">· written before your last change to the edit</span>` : ""}</span>${all.length > 1 ? `<button class="btn small vcopyall" data-vocopy="${esc(all.join("\n\n"))}" title="Your hook and every line to record, one paragraph each">${COPY_ICON}<span>Copy all ${all.length}</span></button>` : ""}</div>${list}</div>`}
-    ${V.script ? `<details ${V.inserted || V.vo_in || rec.length ? "" : "open"}><summary>${V.vo_in === "recording" ? "Your recording is in the edit · this is Claude's script, not what you recorded" : V.inserted ? "Inserted on the timeline · show the script" : rec.length ? "Full script: every hook, what's on screen, the notes" : "Show the script"}</summary><div class="script">${rec.length ? md(script) : voCopy(md(script))}</div></details>` : ""}
+    ${V.script ? `<details ${V.inserted || V.vo_in || rec.length ? "" : "open"}><summary>${V.vo_in === "recording" ? "Your recording is in the edit · this is Claude's script, not what you recorded" : V.inserted ? "Inserted on the timeline · show the script" : rec.length ? "Full script: every hook, what's on screen, the notes" : "Show the script"}</summary>${V.vo_in === "recording" ? `<p class="rec-stale vo-was">Written before your recording: its names, numbers and checks are about these lines, not what you said.</p>` : ""}<div class="script">${rec.length ? md(script) : voCopy(md(script))}</div></details>` : ""}
     ${rec.length && pre ? `</details>` : ""}
   </div>`;
 }
@@ -2094,9 +2206,12 @@ function againBtn(card, busy) {
 }
 const TASK_WHAT = (k, t) => k === "card" ? `the ${t.card} card` : k === "facts" ? "the fact check" : "the post cards";
 const pcOpen = new Set();   // post texts the user unfolded, by card and field
+let pcFactToks = new Set();   // the numbers named by facts still to check, set by postPanel
+const markFacts = h => pcFactToks.size ? h.replace(/\d[\d,.]*\d|\d/g, m => pcFactToks.has(m.replace(/,/g, "")) ? `<mark class="fx" title="A fact to check names this: see Facts to check">${m}</mark>` : m) : h;
+const hasFact = t => pcFactToks.size && (String(t || "").match(/\d[\d,.]*\d|\d/g) || []).some(m => pcFactToks.has(m.replace(/,/g, "")));
 function foldTxt(key, text) {   // two lines and "Show all" when the text is long; the Copy button always copies it all
-  const t = String(text || ""), long = t.length > 160 || t.split("\n").length > 2, open = pcOpen.has(key);
-  return `<div class="pc-txt ${long && !open ? "clamp" : ""}">${esc(t)}</div>${long ? `<button class="an-more pc-fold" data-pcfold="${key}" aria-expanded="${open}">${open ? "Show less" : "Show all"}</button>` : ""}`;
+  const t = String(text || ""), long = t.length > 160 || t.split("\n").length > 2, open = pcOpen.has(key) || hasFact(t);
+  return `<div class="pc-txt ${long && !open ? "clamp" : ""}">${markFacts(esc(t))}</div>${long && !hasFact(t) ? `<button class="an-more pc-fold" data-pcfold="${key}" aria-expanded="${open}">${open ? "Show less" : "Show all"}</button>` : ""}`;
 }
 // a confirmed fact whose note still asks for a change ("say 'mga ₱185'", "slightly low") is one to check too
 const factFix = f => f.status === "ok" && /\bsay ['"‘“]|\bslightly (low|high|off)\b|\bshould be\b|\binstead of\b|\bconfirm the\b/i.test(f.note || "");
@@ -2157,6 +2272,7 @@ function postPanel(P) {
   };
   if (factsFirst) html += factsCard();
   const openFacts = c.posted ? [] : (c.facts || []).filter(factOpen);
+  pcFactToks = new Set(openFacts.flatMap(f => (String(f.claim || "").match(/\d[\d,.:]*\d|\d/g) || []).map(t => t.replace(/,/g, ""))).filter(t => t.length > 1 && !t.includes(":")));
   const warn = k => { const n = openFacts.filter(f => factCards(f, c).includes(k)).length;
     return n ? `<button class="pc-warn" data-jump="r-facts" title="Go to the facts to check: tick each once you have looked">${plural(n, "fact")} to check ›</button>` : ""; };
   const hooks = c.hooks || [];
@@ -2180,7 +2296,7 @@ function postPanel(P) {
   const y = c.youtube;
   if (y) {
     html += `<div class="pc wide"><div class="pc-hd"><b role="heading" aria-level="4">YouTube</b>${warn("youtube")}${copyBtn([y.title, y.description, y.tags].filter(Boolean).join("\n\n"), "the YouTube title, description and tags", "Copy all")}${againBtn("youtube", busy)}</div>
-      <div class="pc-k">Title ${copyBtn(y.title, "the YouTube title")}</div><div class="pc-txt">${esc(y.title)}</div>
+      <div class="pc-k">Title ${copyBtn(y.title, "the YouTube title")}</div><div class="pc-txt">${markFacts(esc(y.title))}</div>
       ${(y.backups || []).length ? `<button class="an-more pc-fold" data-pcfold="yt-backups" aria-expanded="${pcOpen.has("yt-backups")}">${pcOpen.has("yt-backups") ? "Hide backup titles" : `${plural(y.backups.length, "backup title")} ›`}</button>
         ${pcOpen.has("yt-backups") ? y.backups.map(b => `<div class="pc-k"><span>${esc(b)}</span>${copyBtn(b, "this backup title")}</div>`).join("") : ""}` : ""}
       <div class="pc-k">Description ${copyBtn(y.description, "the YouTube description")}</div>${foldTxt("yt-desc", y.description)}
@@ -2190,7 +2306,7 @@ function postPanel(P) {
     if (c[k]) html += `<div class="pc"><div class="pc-hd"><b role="heading" aria-level="4">${n} caption</b>${warn(k)}${copyBtn(c[k], `the ${n} caption`)}${againBtn(k, busy)}</div>${foldTxt(k, c[k])}</div>`;
   }
   if ((c.facts || []).length && !factsFirst) html += factsCard();
-  if (Object.keys(c).length && !Array.isArray(c.facts)) html += `<div class="post-btns"><button class="btn small" data-act="facts" ${busy ? "disabled" : ""} title="Sonnet checks the claims in these cards and lists what to look up before you post">Run the fact check</button></div>`;
+  if (Object.keys(c).length && !Array.isArray(c.facts)) html += `<div class="post-btns"><button class="btn small" data-act="facts" ${busy ? "disabled" : ""} title="Claude checks the claims in these cards and lists what to look up before you post">Run the fact check</button></div>`;
   return html + `</div>`;
 }
 function bindPost() {
@@ -2211,6 +2327,8 @@ function saveRecipeUI(j) {
   if (saveR.job !== j.id) saveR = { job: j.id, open: false, name: `${j.project} style`, err: "", busy: false, made: null };
   const learned = (jobData.learn.items || []).length;
   if (saveR.made) return `<span class="hint">Saved as the recipe <b>${esc(saveR.made)}</b>. It is on the Recipes page and in every project's recipe list.</span> <button class="btn small" data-sr="again">Save another</button>`;
+  const savedAs = ((jobData.feed || []).filter(m => (m.kind === "app" || m.kind === "tool") && /^Saved this edit as the recipe /.test(m.text || "")).pop() || {}).text;
+  if (!saveR.open && savedAs) return `<span class="hint sr-saved">Saved as <b>${esc(savedAs.replace(/^Saved this edit as the recipe /, "").replace(/\s*\(\d[\s\S]*$/, ""))}</b></span> <button class="btn small" data-sr="open" title="Another recipe from this edit, under a new name">Save another…</button>`;
   if (!saveR.open) return `<button class="btn small" data-sr="open" ${j.done_once ? "" : "disabled"} title="A new recipe with this edit's settings, its look and your hand changes, for your next videos">Save as new recipe…</button>`;
   return `<div class="sr-form">
     <input id="srname" value="${esc(saveR.name)}" placeholder="Recipe name" maxlength="60">
@@ -2251,7 +2369,7 @@ function voButtons(j, d) {
   // with no takes in yet, Insert is not shown at all: the row's why-line says when it opens. While you retouch, a
   // rewrite would time the lines to an edit that is still changing: Write script again waits for the Retouched tick
   const retouching = j.done_once && !["done", "skipped"].includes(d.stages.retouch);
-  return `${V.script && retouching ? "" : `<button class="btn small" data-act="voiceover" ${j.done_once && !busy ? "" : "disabled"} title="${V.script ? "Sonnet writes the script again from the edit as it is now. The current script is kept: Previous version swaps back" : "Sonnet writes the lines for the quiet stretches, from the edit as you left it"}">${V.script ? "Write script again" : "Voiceover script"}</button>`}
+  return `${V.script && (retouching || V.vo_in === "recording") ? "" : `<button class="btn small" data-act="voiceover" ${j.done_once && !busy ? "" : "disabled"} title="${V.script ? "Claude writes the script again from the edit as it is now. The current script is kept: Previous version swaps back" : "Claude writes the lines for the quiet stretches, from the edit as you left it"}">${V.script ? "Write script again" : "Voiceover script"}</button>`}
     ${V.script && !V.inserted && !V.takes ? "" : `<button class="btn small" data-act="insert" ${canInsert ? "" : "disabled"} title="${esc(why)}">${V.inserted ? "Insert again" : "Insert voiceover"}</button>`}`;
 }
 
@@ -2270,19 +2388,19 @@ function jobPage(id) {
   // Results opens on what waits on you, then the stage the job is at, then the rest in stage order
   const skip = s => ["done", "skipped"].includes(stages[s]);
   const STEPS = ["learn", "voiceover", "post"], current = STEPS.find(s => !skip(s));
-  const panelOf = { retouch: () => retouchPanel(j), edit: () => animPanel(jobData.motion, j.state === "done"), picks: () => pickedPanel(jobData.picked), learn: () => learnPanel(jobData.learn),
+  const panelOf = { retouch: () => retouchPanel(j), checks: () => retouchPanel(j) ? "" : checksBox(j), edit: () => animPanel(jobData.motion, j.state === "done"), picks: () => pickedPanel(jobData.picked), learn: () => learnPanel(jobData.learn),
                     voiceover: () => voPanel(jobData.voiceover), post: () => postPanel(jobData.post) };
   const built = Object.fromEntries(Object.entries(panelOf).map(([s, f]) => [s, f()]));
   // the current stage leads; one with nothing to show yet (Learn before you retouch) hands the lead to the next that has
   const lead = current ? STEPS.slice(STEPS.indexOf(current)).find(s => built[s]) : null;
-  const order = [...new Set(["retouch", ...(learnOpen ? ["learn"] : []), ...(lead ? [lead] : []), "edit", ...STEPS, "picks"])];
+  const order = [...new Set(["retouch", "checks", ...(learnOpen ? ["learn"] : []), ...(lead ? [lead] : []), "edit", ...STEPS, "picks"])];
   const panels = order.map(s => [s, built[s]]).filter(([, h]) => h);
   const results = panels.map(([s, h]) => h.replace(/^\s*<div /, `<div id="r-${s}" tabindex="-1" `)).join("");
   // the head names what Results holds, in its order, and jumps to each: no promise of a panel that is not there
   const M = jobData.motion, P = jobData.post && jobData.post.cards || {};
-  const jumpName = { retouch: "Retouch", learn: "Learn", edit: "Animations", voiceover: "Voiceover", post: "Post", picks: "Picked clips" };
+  const jumpName = { retouch: "Retouch", checks: "To check", learn: "Learn", edit: "Animations", voiceover: "Voiceover", post: "Post", picks: "Picked clips" };
   const toCheck = ((P.facts || []).filter(factOpen)).length;   // facts still to check: said on Post's jump, where they lead
-  const jumpCount = { retouch: (n => n ? `${n} to check` : "")((j.checks || []).filter(c => !c.done).length), learn: learnOpen ? `${learnOpen} to place` : "", edit: M && M.clips && M.clips.length
+  const jumpCount = { retouch: (n => n ? `${n} to check` : "")((j.checks || []).filter(c => !c.done).length), checks: String((j.checks || []).filter(c => !c.done).length), learn: learnOpen ? `${learnOpen} to place` : "", edit: M && M.clips && M.clips.length
       ? (j.state === "done" ? `${M.clips.filter(c => c.in_edit).length} used` : `${M.clips.filter(c => c.state === "passed").length} of ${M.clips.length} ready`) : "",
     voiceover: "", picks: jobData.picked ? String(jobData.picked.picks.length) : "", post: [(n => n ? `${n} ${n === 1 ? "card" : "cards"}` : "")(["hooks", "youtube", "tiktok", "facebook"].filter(k => P[k] && (!Array.isArray(P[k]) || P[k].length)).length),
       toCheck && stages.post !== "done" && !P.posted ? `${toCheck} to check` : ""].filter(Boolean).join(" · ") };
@@ -2322,6 +2440,9 @@ function jobPage(id) {
     : current === "post" && !posted ? (toCheck ? `Next: check the ${plural(toCheck, "fact")} under Post, then tick Posted.`
       : hasCards ? "Next: post it, then tick Posted." : "Next: Captions & titles writes the hooks, titles and captions. Or post it and tick Posted.")
     : "";
+  // CapCut checks still open come first, at every stage after the retouch: they sit at the top of Results
+  const nChecks = (j.checks || []).filter(c => !c.done).length;
+  const checksFirst = nChecks && whyNext && !retouching ? `First, ${nChecks === 1 ? "the 1 thing" : `the ${nChecks} things`} still to check in CapCut, at the top of Results. Then: ` : "";
   // the tick the line names sits on the line itself, not only up in Progress
   const whyMark = !whyNext || built.retouch ? "" : retouching ? chip("retouched", false, "Retouched", "Tick once your fixes in CapCut are done", false, false)
     : /tick Posted\.$/.test(whyNext) ? chip("posted", false, "Posted", "Tick when the video is up", false, false) : "";
@@ -2329,9 +2450,9 @@ function jobPage(id) {
   const nextRow = `<div class="nextrow">${errLine("act")}
     <div class="nr-btns" role="group" aria-label="Ask Claude">
       ${retouching ? "" : `<button class="btn small" data-act="learn" ${j.done_once && !jobData.running ? "" : "disabled"} title="Claude reads what you changed by hand in the AI edit; you pick where each change goes">${stages.learn === "done" ? "Learn again" : "Learn my changes"}</button>`}
-      ${(retouchingNow || current === "voiceover") && !Object.keys(jobData.post.cards || {}).length ? "" : `<button class="btn small" data-act="post" ${j.done_once && !jobData.post.busy ? "" : "disabled"} title="Optional. Sonnet writes the hooks, YouTube title and description, TikTok and Facebook captions">${Object.keys(jobData.post.cards || {}).length ? "Captions & titles again" : "Captions & titles"}</button>`}
+      ${(retouchingNow || current === "voiceover") && !Object.keys(jobData.post.cards || {}).length ? "" : `<button class="btn small" data-act="post" ${j.done_once && !jobData.post.busy ? "" : "disabled"} title="Optional. Claude writes the hooks, YouTube title and description, TikTok and Facebook captions">${Object.keys(jobData.post.cards || {}).length ? "Captions & titles again" : "Captions & titles"}</button>`}
       ${voButtons(j, jobData)}
-      ${Array.isArray((jobData.post.cards || {}).facts) ? `<button class="btn small" data-act="facts" ${j.done_once && !jobData.post.busy ? "" : "disabled"} title="Sonnet checks the cards' claims again and replaces the list of facts to check">Fact check again</button>` : ""}
+      ${Array.isArray((jobData.post.cards || {}).facts) ? `<button class="btn small" data-act="facts" ${j.done_once && !jobData.post.busy ? "" : "disabled"} title="Claude checks the cards' claims again and replaces the list of facts to check">Fact check again</button>` : ""}
       ${saveRecipeUI(j)}
     </div>
   </div>`;
@@ -2342,7 +2463,7 @@ function jobPage(id) {
   const primaryRerun = reruns.find(b => b.includes("btn small primary"));   // the next stage's action stays in view, even as a rerun
   const rerunsFolded = reruns.filter(b => b !== primaryRerun);
   const next = `<div class="nextrow">${errLine("act")}
-    ${whyNext ? `<p class="nr-why">${esc(whyNext)}${whyMark ? ` ${whyMark}` : ""}</p>` : ""}
+    ${whyNext ? `<p class="nr-why">${esc(checksFirst ? checksFirst + whyNext.replace(/^Next(, optional)?: /, (m, o) => o ? "optional, " : "") : whyNext)}${whyMark ? ` ${whyMark}` : ""}</p>` : ""}
     <div class="nr-btns" role="group" aria-label="Ask Claude">
       ${primaryRerun || ""}${firsts.join("")}
       ${rerunsFolded.length === 1 ? rerunsFolded[0] : rerunsFolded.length ? `<details class="nr-more" ${nrMoreOpen ? "open" : ""}><summary class="btn small" aria-label="Run again: ${rerunsFolded.length} more">Run again ▾</summary><div class="nr-menu">${rerunsFolded.join("")}</div></details>` : ""}
@@ -2356,18 +2477,19 @@ function jobPage(id) {
   // the runner's note on why Claude stopped, and the CLI's own limit line
   const stopped = m => m.kind === "claude" && /^(I stopped: |You've hit your (session|usage|weekly) limit)/.test(m.text || "");
   const clock = at => at ? new Date(at * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "";
-  const one = m => m.kind === "app" ? `<div class="msg app" role="note">${esc(m.text)}${m.at ? `<span class="at"> · ${clock(m.at)}</span>` : ""}</div>`
+  const plain = t => String(t || "").replace(/\s*\((?:Sonnet|Haiku|Opus)\)/g, "").replace(/\b1 (rule|change|fact|line|check|note|clip|take|look change)s\b/g, "1 $1");
+  const one = m => m.kind === "app" ? `<div class="msg app" role="note">${esc(plain(m.text))}${m.at ? `<span class="at"> · ${clock(m.at)}</span>` : ""}</div>`
     : stopped(m) ?`<div class="msg stopped" role="note"><b>Claude stopped.</b> ${esc(m.text.replace(/^I stopped: /, "").replace(/([^.!?])\s*$/, "$1."))}${/limit/i.test(m.text) ? " Send any message after that to carry on." : ""}</div>`
     : `<div class="msg ${esc(m.kind)}">${imgs(m)}${m.kind === "claude" ? md(m.text)
     : appSaid(m) ? `<div class="mt">${appSaid(m)}${m.at ? `<span class="at"> · ${clock(m.at)}</span>` : ""}</div><details class="hint"><summary>What the app sent Claude</summary>${esc(m.text)}</details>`
-    : m.text ? `<div class="mt">${esc(m.kind === "tool" ? toolText(m.text) : m.text)}</div>` : ""}</div>`;
+    : m.text ? `<div class="mt">${esc(m.kind === "tool" ? plain(toolText(m.text)) : m.text)}</div>` : ""}</div>`;
   // two or more tool lines in a row fold into one line: what Claude says stays visible, what it ran is a click away
   const feedParts = [];
   for (let i = 0; i < feed.length; i++) {
     if (feed[i].kind !== "tool" || feed[i + 1]?.kind !== "tool") { feedParts.push(one(feed[i])); continue; }
     let k = i; while (feed[k + 1]?.kind === "tool") k++;
     const run = feed.slice(i, k + 1), key = String(i), open = toolOpen.has(key);
-    const last = toolText((run[run.length - 1].text || "").split("\n")[0]);
+    const last = plain(toolText((run[run.length - 1].text || "").split("\n")[0]));
     feedParts.push(`<div class="tools"><button class="tools-run" data-toolrun="${key}" aria-expanded="${open}" tabindex="-1">› ${run.length} actions${open ? "" : ` · ${esc(last.length > 60 ? last.slice(0, 60) + "…" : last)}`}</button>${open ? run.map(one).join("") : ""}</div>`);
     i = k;
   }
@@ -2400,7 +2522,7 @@ function jobPage(id) {
   <div class="job ${script.length ? "" : "noscript"} ${sFold ? "scriptfold" : ""} ${jobDone ? "done" : ""}">
     <div class="stack">
     <div class="col topcard">
-      ${(s => cardHead(`Progress ${jobLine(stages)}`, jobBar(stages, j.state === "working" || j.state === "queued") + s.line + (built.retouch ? "" : checksBox(j)) + (waitAction(j) ? `<div class="wa">${waitAction(j)}</div>` : "") + (jobDone ? "" : marks),
+      ${(s => cardHead(`Progress ${jobLine(stages)}`, jobBar(stages, j.state === "working" || j.state === "queued") + s.line + (waitAction(j) ? `<div class="wa">${waitAction(j)}</div>` : "") + (jobDone ? "" : marks),
         `<span class="hd-right">${jobDone ? marks : ""}${j.state === "done" && j.steps.length ? `<button class="steps-more" data-steps aria-expanded="${!folded}">${folded ? `Claude's log · ${j.steps.length}` : "Hide Claude's log"}</button>` : ""}${s.pill}</span>`))(jst)}
       ${steps ? `<div class="bd" id="stepsbd">${steps}</div>` : ""}
     </div>
@@ -2411,7 +2533,7 @@ function jobPage(id) {
     ${(q => q && (q.live || q.failed || jobData.running) ? `<div class="col topcard">${cardHead("Requests", q.quiet ? "" : "Your messages. Claude does them one at a time, in order.", q.live ? pill("work", `${q.live} to do`) : q.failed ? pill("bad", `${q.failed} failed`) : jobDone ? "" : pill("", "All done"))}<div class="qpane" id="queuebox">${q.html}</div></div>` : "")(queuePanel(jobData))}
     <div class="col">
       ${(keys => cardHead("Chat with Claude", jobData.running ? "Claude is on it. A new message waits its turn in Requests above."
-        : jobKeys() >= 5 || homeVisits() >= 5 ? `Type a change or a question: Claude picks it up. <span class="keys-h" tabindex="0" title="${esc(keys)}" aria-label="Keys: ${esc(keys)}">Keys</span>`
+        : jobKeys() >= 5 || homeVisits() >= 5 ? `Type a change or a question: Claude picks it up. <details class="keys-d"><summary class="keys-h">Keys</summary><span class="keys-pop">${esc(keys)}</span></details>`
         : `Type a change or a question: Claude picks it up. ${esc(keys)}`, ""))(`Press / to jump here${built.learn ? ", L for Learn" : ""}, J between panels${jobData.ai_edit ? ", C to copy the AI edit's name" : ""}.`)}
       <div class="bd" id="feedbox" tabindex="0" role="log" aria-label="Chat history. Alt with up or down moves between folded actions."><div class="feed">${msgs}${settledNote}</div></div>
       ${errLine("chat") ? `<div style="padding:0 10px">${errLine("chat")}</div>` : ""}<div class="chatwrap" id="chatwrap">${chatImages.length ? `<div class="pend">${chatImages.map((u, k) => `<div class="pi"><img src="${u}" alt="Image to send"><button data-unpend="${k}" title="Remove">×</button></div>`).join("")}</div>` : ""}
@@ -3050,7 +3172,7 @@ function render() {
     + `<div class="foot">Version ${esc(data.version)}</div>`;
   app.querySelectorAll("[data-filter]").forEach(b => b.onclick = () => { filter = b.dataset.filter; saveHome(); render(); });
   app.querySelectorAll("[data-partway]").forEach(b => b.onclick = () => {   // Do this next's "N more part-way": exactly those, in the grid
-    filter = "partway"; saveHome(); render();
+    filter = b.dataset.partway === "off" ? "all" : "partway"; saveHome(); render();
     const c = app.querySelector('.card.proj[tabindex="0"]:not([hidden])'); if (c) c.focus();
   });
   app.querySelectorAll("[data-project]").forEach(c => {
@@ -3098,7 +3220,7 @@ function render() {
   if (keepSel) { const c = document.querySelector(keepSel); if (c) { c.focus({ preventScroll: true }); if (caret) c.setSelectionRange(...caret); } }
   app.querySelectorAll("[data-open]").forEach(c => c.onclick = () => openPanel(c.dataset.open));
   app.querySelectorAll("[data-newclips]").forEach(c => c.onclick = openNew);
-  app.querySelectorAll("[data-pickproject]").forEach(c => c.onclick = openPick);
+  app.querySelectorAll("[data-pickproject]").forEach(c => c.onclick = () => openPick());
   if (page === "recipes") bindRecipes();
   app.querySelectorAll("[data-setform]").forEach(f => {   // Enter saves; Save only lights up when the path changed
     const k = f.dataset.setform, inp = f.querySelector("input"), sv = f.querySelector("[type=submit]");

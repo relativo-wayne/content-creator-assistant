@@ -184,12 +184,14 @@ Then open **http://localhost:8765** in your browser. Leave the PowerShell window
 ### Other ways to start
 
 - **New from clips**: drop your clips (and photos) into the app, and it makes the CapCut project for you, then edits it. This works for vlogs with no single take.
+- **Pick from my video library**: if you keep a CSV that lists your clips (one row per clip, with its folder, file name and what it shows), set it as your **Video library** in Settings. In New from clips, choose **Pick from my video library** and say in the notes what the video is about. Claude reads only the list, picks the clips the video needs (about three times as many as it uses, with a reason for each), and the project uses them where they are, so nothing is copied.
 - **New recipe from @creator**: paste a few links (or a folder) of a creator's videos. The app measures their pace, pauses, zoom cuts and music, and Claude reads their text look and closest font. You get a new recipe to edit in their style.
 
 ### Settings
 
 - **B-roll folder**: a folder of your own b-roll clips and photos. Claude picks shots from it, as well as from the project's own media.
 - **Clips folder**: where dropped clips are saved (by default `Videos\Content Creator Assistant`).
+- **Video library**: the CSV that lists your clips, for **Pick from my video library**. Settings shows how many clips it lists and how many are still on disk.
 
 ---
 
@@ -251,6 +253,7 @@ py skills/cut/scripts/cut.py demo
   - They never run from the edit session's Agent tool, so a finishing helper never wakes the whole edit session.
 - `app/server.py` and `app/web/index.html`: the local server and its page (Projects, project panel, job page, Recipes, Settings).
 - `lib/cca/`:
+  - `library.py`: Pick from my video library (two text-only Sonnet turns over the clip list: the events, then the clips).
   - `jobs.py`: the job queue (steps, wait, done).
   - `runner.py`: runs a job's Claude (`claude -p`), resuming it for each chat message. Learn and Insert voiceover start a fresh, small session instead.
   - `claudecmd.py`: the lean `claude` command every run uses (this plugin only: no other plugins, connectors or account skills).

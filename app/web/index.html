@@ -66,6 +66,9 @@
   .grid-hd h2 { margin: 0; }
   .grid-hd .h2note { margin-left: 0; }
   .keys-t { font-size: var(--fs-xs); }
+  .drawer .src { margin-bottom: 10px; }
+  .lib-how { margin: 0 0 4px; font-size: var(--fs-sm); line-height: 1.5; max-width: 62ch; }
+  .set-lib { margin: 6px 0 0; }
   .chips input[type="search"] { width: 220px; border: 1px solid var(--edge); border-radius: 999px; padding: 5px 12px; background: var(--panel); }
   .chips select { border: 1px solid var(--edge); border-radius: 999px; padding: 5px 10px; background: var(--panel); }
   main.withdrawer { max-width: none; margin: 0; padding-right: calc(max(35%, 380px) + 20px); }   /* an open drawer takes its room, nothing hides under it */
@@ -1141,7 +1144,7 @@ const VIDEO_RE = /\.(mp4|mov|m4v|mkv|avi|mts)$/i;
 function openNew() {
   noteOpener();
   panel = null; pick = null; rdet = null;
-  newp = { name: "", files: [], folder: "", form: { ...recipeDefaults(localStorage.getItem("new-recipe") || "vo-vlog-tall"), notes: "", go: true },
+  newp = { name: "", files: [], folder: "", source: null, form: { ...recipeDefaults(localStorage.getItem("new-recipe") || "vo-vlog-tall"), notes: "", go: true },
            busy: false, err: "", note: "", capcutOpen: false, motion: null };
   drawNew(); render(); drawerFocus(newp);
   api("/api/motion").then(M => {
@@ -1158,12 +1161,13 @@ function newMotionDefaults() {
   f.motion_style = r.motion_style || ((M.suggest || [])[0] || {}).id || M.default_style;
   f.effort = f.effort || M.default_effort;
 }
+const libReady = () => { const L = ((data && data.settings) || {}).library; return !!(L && !L.error && L.on_disk); };
 function closeNew() { if (newp && newp.busy) return; newp = null; $("#drawer").innerHTML = ""; render(); backToOpener(); }
 function mb(n) { return n >= 1e9 ? (n / 1e9).toFixed(1) + " GB" : n >= 1e6 ? Math.round(n / 1e6) + " MB" : Math.max(1, Math.round(n / 1e3)) + " KB"; }
 function plural(n, w) { return `${n} ${w}${n === 1 ? "" : "s"}`; }
 function readNew() {
   if (!newp || !$("#nname")) return;
-  newp.name = $("#nname").value; newp.folder = $("#nfolder").value; newp.form.notes = $("#nnotes").value;
+  newp.name = $("#nname").value; if ($("#nfolder")) newp.folder = $("#nfolder").value; newp.form.notes = $("#nnotes").value;
   newp.form.add = [...document.querySelectorAll('input[name="nadd"]:checked')].map(x => x.value);
   newp.form.voiceover = (document.querySelector('input[name="nvo"]:checked') || {}).value || newp.form.voiceover;
   newp.form.go = $("#ngo").checked;
@@ -1171,6 +1175,9 @@ function readNew() {
 function drawNew() {
   const el = $("#drawer"), keep = drawerKeep();
   if (!newp) { el.innerHTML = ""; return; }
+  // where the clips come from: your video library once one is set (unless you last chose files), else files.
+  // Decided on every draw until you pick, so a library saved or loaded after the drawer opened still leads
+  if (!newp.srcPicked) newp.source = libReady() && localStorage.getItem("new-source") !== "files" && !newp.files.length && !newp.folder.trim() ? "library" : "files";
   const f = newp.form, n = newp.files.length, size = newp.files.reduce((a, x) => a + x.size, 0);
   const vids = newp.files.filter(x => VIDEO_RE.test(x.name)).length;
   const input = `class="rin"`;
@@ -1180,19 +1187,25 @@ function drawNew() {
     <p class="hint">The app makes a new CapCut project with these files in its media panel, then Claude edits it as usual. You never have to open CapCut.</p>
     <div class="sec"><label class="k block" for="nname">Project name</label><input id="nname" ${input} placeholder="Name the project, e.g. Japan Day 8" value="${esc(newp.name)}"></div>
     <div class="sec"><div class="k">Videos and photos</div>
+      ${libReady() ? `<div class="chips flush src" role="radiogroup" aria-label="Where the clips come from">
+        <button class="chip ${newp.source === "files" ? "on" : ""}" data-nsrc="files" role="radio" aria-checked="${newp.source === "files"}">Drop files or a folder</button>
+        <button class="chip ${newp.source === "library" ? "on" : ""}" data-nsrc="library" role="radio" aria-checked="${newp.source === "library"}">Pick from my video library</button></div>` : ""}
+      ${newp.source === "library" ? `<p class="lib-how">Claude reads <b>${esc(data.settings.library.name)}</b> (${data.settings.library.on_disk.toLocaleString()} clips on disk) and picks the clips your notes ask for, about three times what the video needs. The project uses them where they are: <b>nothing is copied</b>. Only the text is read, never the videos, so it takes a minute or two.</p>
+      <div class="hint">Why each clip was picked shows in the job's chat and plan.</div>` : `
       <div id="ndrop" class="dropzone">${n ? `${plural(n, "file")} (${plural(vids, "video")}, ${plural(n - vids, "photo")}), ${mb(size)}` : "Drop videos and photos here, or a whole folder"}
         <div class="hint"><a href="#" data-npick>Choose files</a>${n ? ` · <a href="#" data-nclear>Clear</a>` : ""}</div></div>
       <input type="file" id="nfiles" multiple accept="video/*,image/*" style="display:none">
       ${n ? `<div class="hint">${newp.files.slice(0, 6).map(x => esc(x.name)).join(", ")}${n > 6 ? ` and ${n - 6} more` : ""}</div>
       <div class="hint">Dropped files are copied to ${esc((data.settings || {}).clips_folder || "your Videos folder")}\\${esc(newp.name || "(project name)")}, where CapCut reads them.</div>` : ""}
       <label class="k block gap" for="nfolder">Or a folder on this computer (the files stay where they are)</label>
-      <input id="nfolder" ${input} placeholder="C:\\Users\\you\\Videos\\Japan Day 8" value="${esc(newp.folder)}"></div>
+      <input id="nfolder" ${input} placeholder="C:\\Users\\you\\Videos\\Japan Day 8" value="${esc(newp.folder)}">
+      ${(data.settings || {}).library ? "" : `<div class="hint gap">Have a CSV that lists your clips? Set it as your <a href="#settings">Video library</a> and Claude can pick from it without copying anything.</div>`}`}</div>
     <div class="sec"><div class="k">Recipe</div><div class="chips flush">${data.recipes.map(r => `<button class="chip ${f.recipe === r.id ? "on" : ""}" data-nrecipe="${r.id}">${esc(r.name)}</button>`).join("")}</div></div>
     <div class="sec"><div class="k">Voiceover</div><div class="opts">${Object.entries(VO_NAMES).map(([k, v]) => `<label><input type="radio" name="nvo" value="${k}" ${f.voiceover === k ? "checked" : ""}> ${v}</label>`).join("")}</div></div>
     <div class="sec"><div class="k">What to add</div><div class="opts">${Object.entries(ADD_NAMES).map(([k, v]) => `<label><input type="checkbox" name="nadd" value="${k}" ${f.add.includes(k) ? "checked" : ""}> ${v}</label>`).join("")}</div></div>
     ${f.add.includes("motion") ? (newp.motion ? motionSection(newp.motion, f) : `<div class="sec"><div class="k">Animation style</div><p class="empty">Loading the styles…</p></div>`) : ""}
-    <div class="sec"><div class="k">Notes for Claude</div><textarea id="nnotes" class="drop" rows="3" placeholder="What the video is about, what to open with, a length">${esc(f.notes)}</textarea>
-      ${catalogField(f, "A clip_catalog.csv in the folder is picked up on its own.")}</div>
+    <div class="sec"><div class="k">Notes for Claude</div><textarea id="nnotes" class="drop" rows="${newp.source === "library" ? 5 : 3}" placeholder="${newp.source === "library" ? "What the video is about, who should be in it, the moments to look for, a length. Paste the script here too." : "What the video is about, what to open with, a length"}">${esc(f.notes)}</textarea>
+      ${newp.source === "library" ? "" : catalogField(f, "A clip_catalog.csv in the folder is picked up on its own.")}</div>
     <div class="sec toggle"><div><div style="font-weight:600">Write without asking</div><div class="hint">Claude shows the plan in the chat and writes it. Off: it waits for your OK.</div></div>
       <input type="checkbox" id="ngo" ${f.go ? "checked" : ""} class="check-lg" aria-label="Write without asking"></div>
     <div class="sec go">
@@ -1233,6 +1246,12 @@ function bindNew() {
   });
   el.querySelectorAll("[data-mstyle]").forEach(b => b.onclick = () => { readNew(); newp.form.motion_style = b.dataset.mstyle; drawNew(); });
   el.querySelectorAll("[data-effort]").forEach(b => b.onclick = () => { readNew(); newp.form.effort = b.dataset.effort; drawNew(); });
+  el.querySelectorAll("[data-nsrc]").forEach(b => b.onclick = () => { readNew(); newp.source = b.dataset.nsrc; newp.srcPicked = true; newp.err = ""; localStorage.setItem("new-source", newp.source); drawNew(); });
+  if (newp.source === "files") bindNewFiles(el);
+  else $("#nnotes").addEventListener("drop", e => { if (e.dataTransfer.files.length) e.preventDefault(); });   // the library is the catalog here
+  $("#nmake").onclick = makeNew;
+}
+function bindNewFiles(el) {   // the drop zone, Choose files and the catalog: only when the clips come from files
   const pick = $("#nfiles");
   el.querySelector("[data-npick]").onclick = e => { e.preventDefault(); readNew(); pick.click(); };
   pick.onchange = () => addFiles([...pick.files]);
@@ -1251,20 +1270,21 @@ function bindNew() {
     addFiles(files);
   });
   bindCatalog(el, newp.form, readNew, drawNew, m => { newp.err = m; });
-  $("#nmake").onclick = makeNew;
 }
 async function makeNew() {
   readNew();
   const p = newp, f = p.form;
   p.err = "";
   if (!p.name.trim()) { p.err = "Give the project a name."; return drawNew(); }
-  if (!p.files.length && !p.folder.trim()) { p.err = "Drop some videos or photos, or give a folder."; return drawNew(); }
+  const lib = p.source === "library" && libReady();
+  if (lib && !f.notes.trim()) { p.err = "Say in the notes what the video is about and who should be in it, so Claude knows which clips to pick."; return drawNew(); }
+  if (!lib && !p.files.length && !p.folder.trim()) { p.err = libReady() ? "Drop some videos or photos, give a folder, or choose Pick from my video library above." : "Drop some videos or photos, or give a folder."; return drawNew(); }
   p.busy = true; p.note = "Checking CapCut…"; drawNew();
   try {
     if ((await api("/api/capcut-open")).open) { p.busy = false; p.capcutOpen = true; return drawNew(); }
     p.capcutOpen = false;
     const paths = [];
-    for (let i = 0; i < p.files.length; i++) {
+    for (let i = 0; i < (lib ? 0 : p.files.length); i++) {
       const file = p.files[i];
       p.note = `Copying ${i + 1} of ${p.files.length}: ${file.name}`; drawNew();
       const r = await fetch(`/api/upload?project=${encodeURIComponent(p.name)}&file=${encodeURIComponent(file.name)}`, { method: "POST", body: file });
@@ -1272,9 +1292,9 @@ async function makeNew() {
       if (!r.ok) throw new Error(j.error || `Could not copy ${file.name}`);
       paths.push(j.path);
     }
-    p.note = "Making the CapCut project…"; drawNew();
-    const r = await api("/api/new", { name: p.name, recipe: f.recipe, paths, folder: p.folder.trim(), notes: f.notes,
-      catalog: f.catalog ? f.catalog.text : "", catalog_name: f.catalog ? f.catalog.name : "",
+    p.note = lib ? "Claude is picking clips from your library… a minute or two" : "Making the CapCut project…"; drawNew();
+    const r = await api("/api/new", { name: p.name, recipe: f.recipe, paths, folder: lib ? "" : p.folder.trim(), notes: f.notes, library: lib,
+      catalog: !lib && f.catalog ? f.catalog.text : "", catalog_name: !lib && f.catalog ? f.catalog.name : "",
       choices: { add: f.add, go: f.go, media: f.media, aspect: f.aspect, voiceover: f.voiceover,
                  motion_style: f.motion_style, effort: f.effort } });
     if (r.capcut_open) { p.busy = false; p.capcutOpen = true; return drawNew(); }
@@ -2693,10 +2713,19 @@ const SET_FOLDERS = {
   clips: { key: "clips_folder", label: "Dropped clips are kept in", placeholder: "Not set: uses the default folder", name: "the clips folder",
     hint: "Clips you drop into New from clips are copied here, one folder per project, and CapCut reads them from here. Leave it empty for the default.",
     cleared: "Dropped clips go to the default folder again" },
+  library: { key: "library_csv", label: "Video library", placeholder: "Not set: New from clips uses dropped files or a folder", name: "the video library list",
+    hint: "The CSV that lists your clips, one row per clip with its folder, file name and what it shows. New from clips can then pick the clips a video needs from it, and nothing is copied.",
+    cleared: "Video library cleared: New from clips uses dropped files or a folder", csv: true },
 };
 function savedSetting(k) {
   const s = (data && data.settings) || {};
-  return k === "clips" ? (s.clips_default ? "" : s.clips_folder || "") : s.broll_folder || "";
+  return k === "clips" ? (s.clips_default ? "" : s.clips_folder || "") : k === "library" ? s.library_csv || "" : s.broll_folder || "";
+}
+function libraryLine(L) {   // what the saved library holds, or why it can't be read
+  if (!L) return "";
+  if (L.error) return `<div class="err">${esc(L.error)}</div>`;
+  const off = L.rows - L.on_disk;
+  return `<p class="hint set-lib">${L.rows.toLocaleString()} clips in ${plural(L.events, "event")}${off ? ` · <b>${off.toLocaleString()} not on disk</b> (moved or renamed): they can't be picked` : ", all on disk"}</p>`;
 }
 function settingsPage() {
   const s = data.settings || {};
@@ -2712,7 +2741,8 @@ function settingsPage() {
         <button type="submit" class="btn primary" id="set-${k}-save" aria-label="Save ${c.name}" ${dirty && !setBusy ? "" : "disabled"}>${setBusy === k ? "Saving…" : "Save"}</button>
       </form>
       <div class="hint set-unsaved" id="set-${k}-unsaved" ${dirty && setBusy !== k ? "" : "hidden"}>Not saved yet · Enter saves, Esc puts it back</div>
-      <div class="set-acts">${open ? `<button class="btn small" data-setopen="${k}" aria-label="Open ${c.name} in File Explorer">Open folder</button>` : ""}</div>
+      ${k === "library" && savedSetting(k) ? libraryLine(s.library) : ""}
+      <div class="set-acts">${open ? `<button class="btn small" data-setopen="${k}" aria-label="Open the folder of ${c.name} in File Explorer">Open folder</button>` : ""}</div>
       <div class="err" id="set-${k}-err" role="alert">${esc(err)}</div></div>`;
   };
   return `<h1 class="sr-only">Settings</h1><h2>Settings</h2>
@@ -2720,7 +2750,7 @@ function settingsPage() {
       <div class="set-row"><div class="set-k">CapCut projects</div>
         <p class="hint">Found automatically: the app reads your CapCut projects here and writes its edits next to them.</p>
         <div class="set-path"><code>${esc(data.drafts)}</code><button class="btn small" data-setcopy="${esc(data.drafts)}" aria-label="Copy the CapCut projects path">Copy</button><button class="btn small" data-setopen="drafts" aria-label="Open the CapCut projects folder in File Explorer">Open folder</button></div></div>
-      ${field("broll")}${field("clips")}
+      ${field("broll")}${field("clips")}${field("library")}
     </section>`;
 }
 async function saveFolder(k, value, quiet) {
@@ -2918,7 +2948,7 @@ function render() {
     const k = b.dataset.setbrowse;
     setBusy = "pick:" + k; render();
     try {
-      const r = await api("/api/pick-folder", { start: (setDraft[k] ?? savedSetting(k)) || "", title: SET_FOLDERS[k].label });
+      const r = await api("/api/pick-folder", { start: (setDraft[k] ?? savedSetting(k)) || "", title: SET_FOLDERS[k].label, csv: !!SET_FOLDERS[k].csv });
       if (r.path) setDraft[k] = r.path;
     } catch (e) { setErr[k] = e.message; }
     setBusy = ""; render();

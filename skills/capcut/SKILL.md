@@ -139,12 +139,24 @@ When the user says they retouched the copy ("look at my changes", "learn from my
 the page's Learn from my changes): `python3 "$C" learn "<copy>" edits/<name>`. From the page the app has already
 run it and pasted what it printed into the message: never run it again then. It compares the copy with what `write`
 put there (`written.json`) and writes each real change as a proposal in `edits/<name>/learn.json`; it saves nothing
-to the style. Turn each `removed` and `added by hand` line (and anything else no setting covers) into a rule
-proposal: `python3 "${CLAUDE_PLUGIN_ROOT}/lib/cca/recipes.py" propose edits/<name> rule "<rule in the user's
-words>"`. Never edit `capcut-style.json`, `taste.md` or a recipe file yourself: the user picks, per change, on the job
-page, whether it goes to every video (the shared layer), to some recipes, or nowhere. Tell them in plain words what
-you found, then `jobs.py wait <job> "Review what I learned"`. Outside the app, list the proposals
+to the style. A part the user took out whole (the music, every photo, every animation, every text card) or put in
+by hand (music) is already a tick proposal: its line ends `(a tick proposal: no rule needed)`, so write no rule for
+it. Every other `removed` and `added by hand` line (and anything else no setting covers, like "removed 2 of 5
+photos" when it shows a pattern) becomes a rule proposal: `python3 "${CLAUDE_PLUGIN_ROOT}/lib/cca/recipes.py"
+propose edits/<name> rule "<rule in the user's words>"`. Before proposing, read the rules this edit followed (the
+files `recipes.py taste <recipe>` lists, once): a new rule that contradicts one of them names it, `--replaces
+"<the old rule, word for word>"`, so placing the new one takes the old one out. A rule never turns a part on or off
+(that is the tick). Never edit `capcut-style.json`, `taste.md` or a recipe file yourself: the user picks, per
+change, on the job page, whether it goes to every video (the shared layer), to some recipes, or nowhere. Tell them in
+plain words what you found, then `jobs.py wait <job> "Review what I learned"`. Outside the app, list the proposals
 (`recipes.py proposals edits/<name>`) and ask where each goes, then `recipes.py decide edits/<name> <n> all|<recipe ids>|skip`.
+
+**What decides what.** Whether a part is in the edit: the job's ticks (`choices.add`; a new edit starts from the
+recipe's ticks). How it looks and sounds: the shared style, the recipe's overrides on top (`write` applies them).
+Everything else: the taste rules, the recipe's own after the shared ones (they win on a clash). A taste rule never
+adds or drops a part: "background music on" with Music unticked means no music, and with B-roll ticked the edit
+has b-roll whatever a rule says. A rule that only says how a part runs ("music the
+whole video", "photos 1.5 s") applies when the part is ticked.
 
 The user's hand trims on the main track (a clip lengthened to finish a word) are theirs: before any rewrite, read
 the copy's main-track source ranges into `decisions.json` and place `words.json` on that clock, so `write` keeps

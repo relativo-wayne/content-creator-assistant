@@ -856,6 +856,15 @@ def still_clip(path, edit_dir):
     return out.as_posix()
 
 
+def clip_render(g):
+    """The render of a motion clip to place, passed or not: the user keeps every animation that was made, even one
+    that missed a check (on its line, instead of its fallback pop-up). "" when it never rendered or came out blank."""
+    r = (g or {}).get("render", "")
+    if not r or not Path(r).exists() or not ((g.get("gates") or {}).get("not blank") or [True])[0]:
+        return ""
+    return r
+
+
 def write(name, edit_dir):
     if capcut_running():
         sys.exit("ERROR: CapCut is open. Close it fully first: it saves over the project when it closes.")
@@ -920,7 +929,7 @@ def write(name, edit_dir):
             return scale, max(-lim, min(x, lim)), max(-lim, min(y, lim))
         return min(scale, SAFE_W), max(-0.04, min(x, 0.0)), max(SAFE_Y[0], min(y, SAFE_Y[1]))
 
-    over = []
+    over, placed = [], set()   # placed: the motion clips on the timeline (their fallback pop-ups stay off)
     for i, r in enumerate(plan.get("broll", [])):   # no end: an item card, up for the house card_hold
         end = r.get("end", r["start"] + plan.get("card_hold", hs.get("card_hold", 2.0)))
         sc, sx, sy = safe(r.get("scale", 1.0), r.get("x", 0.0), r.get("y", 0.0), r.get("full", False))
@@ -929,9 +938,12 @@ def write(name, edit_dir):
     mc = plan.get("motion")
     if mc:
         mc = mc if isinstance(mc, dict) else {}   # true: the house placement
+        by_hand = {Path(r["file"]).as_posix() for r in plan.get("broll", [])}   # a clip already put on a line in broll
         for i, c in enumerate(sorted((ed / "motion").glob("*/gates.json"))):
             g, beat = load(c), load(c.parent / "beat.json")
-            if g.get("pass") and Path(g.get("render", "")).exists():
+            if Path(g.get("render") or "-").as_posix() in by_hand:
+                print(f"motion clip {c.parent.name}: placed by hand in broll, left there")
+            elif clip_render(g):
                 mt = {**hs.get("motion", {}), **hs.get("motion" + shape, {}), **mc}   # 9:16: lower, as the user placed it
                 if beat.get("full"):
                     sc, sx, sy = 1.0, 0.0, 0.0
@@ -952,8 +964,12 @@ def write(name, edit_dir):
                               f"{beat['start']:.2f}s")
                 over.append(b.video(g["render"], 0, start, start + beat["dur"], sc, sx, sy,
                                     volume=0.0, render_index=30 + i))
+                placed.add(c.parent.name)
+                if not g.get("pass"):
+                    print(f"motion clip {c.parent.name} missed a check, placed anyway (every animation that was made stays)")
             else:
-                print(f"skipped motion clip {c.parent.name}: it did not pass its checks")
+                print(f"skipped motion clip {c.parent.name}: it never rendered" + (", its pop-up instead" if any(
+                    p.get("from_motion") == c.parent.name for p in plan.get("popups", [])) else ""))
     over.sort(key=lambda s: s["target_timerange"]["start"])
     for a, z in zip(over, over[1:]):   # a clip that runs into the next one ends where the next begins
         ta, tz = a["target_timerange"], z["target_timerange"]
@@ -1002,6 +1018,8 @@ def write(name, edit_dir):
         cards.append(card(h["text"], look("headline", h), 0, until, 0, "#ffd400", 39.5, 0.68, 0.35, outline=("#000000", 0.12),
                           role="headline"))
     for n, p in enumerate(plan.get("popups", []), 1):   # role "label": the price or name under an item card
+        if p.get("from_motion") in placed:
+            continue   # the clip itself is on its line: its fallback would repeat it
         st = float(p["at"]) if "at" in p else word_at(words, p["word"], p.get("nth", 1))["start"]   # at: footage with no words
         pops.append(card(p["text"], look(p.get("role", "popup"), p), st, min(st + p.get("hold", 2.5), end_s), n,
                          "#111111", 12, 0.0, 1.0, box="#ffffff", role=p.get("role", "popup")))
@@ -1109,7 +1127,15 @@ def write(name, edit_dir):
     looks = {k: {f: (median([x[f] for x in v if f in x]) if all(isinstance(x.get(f), (int, float)) and not isinstance(x.get(f), bool)
                                                           for x in v if f in x) else mode([x.get(f) for x in v]))
                  for f in {f for x in v for f in x}} for k, v in written.items()}
-    save(ed / "written.json", {**looks, "font": font if font.get("path") else None,
+    paths = {m["id"]: m.get("path", "") for m in d["materials"].get("videos", [])}
+    mdir = (ed / "motion").resolve().as_posix().lower()
+    is_motion = lambda s: Path(paths.get(s["material_id"], "")).resolve().as_posix().lower().startswith(mdir)  # noqa: E731
+    n_role = lambda r: sum(len(v) for k, v in written.items() if k == r or k.startswith(r + "_"))  # noqa: E731
+    parts = {"music": bool(mu), "broll": sum(not is_motion(s) for s in over), "motion": sum(is_motion(s) for s in over),
+             "headline": n_role("headline"), "cta": n_role("cta"), "popups": n_role("popup") + n_role("label"),
+             "captions": sum(len(t["segments"]) for t in tracks if t["type"] == "text" and t.get("flag") == 1),
+             "sounds": sum(len(t["segments"]) for t in tracks if t.get("name") in ("ai-sfx", "ai-pops", "ai-cta"))}
+    save(ed / "written.json", {**looks, "parts": parts, "placed": sorted(placed), "font": font if font.get("path") else None,
                                "card_hold": plan.get("card_hold", hs.get("card_hold", 2.0)),
                                "music" + shape: {"name": mu.get("name", ""), "volume": mu.get("volume", 0.11)} if mu else None,
                                "volumes": {"sfx": sv, **({"main_under_voiceover": under,
@@ -1198,6 +1224,55 @@ def voiceover(name, edit_dir, script=None):
 
 # ---------------------------------------------------------------- learn
 
+PART_WORDS = {"music": "the music", "broll": "photos and b-roll clips", "motion": "animations", "headline": "the headline",
+              "cta": "the CTA", "captions": "the captions", "sounds": "every sound effect"}
+ONE_WORD = {"broll": "photo or b-roll clip", "motion": "animation"}
+
+
+def _key(p):
+    return Path(p).as_posix().lower() if p else ""
+
+
+def parts_written(ed, plan, wr):
+    """How much of each part write put in: written.json's "parts", else (an edit written before it kept them) what
+    the plan asked for."""
+    if wr and wr.get("parts"):
+        return wr["parts"]
+    gates = [load(g) for g in (ed / "motion").glob("*/gates.json")] if plan.get("motion") else []
+    return {"music": bool(plan.get("music")), "broll": len(plan.get("broll", [])),
+            "motion": sum(1 for g in gates if clip_render(g)),
+            "headline": int(bool(plan.get("headline"))), "cta": int(bool(plan.get("cta"))),
+            "popups": len(plan.get("popups", []))}
+
+
+def long_music(auds, full):
+    """The songs that run under at least half the edit, counting every piece of each (a song laid in back to back
+    pieces is still the music)."""
+    tot = {}
+    for n, m, s in auds:
+        if m.get("type") == "music" and s.get("volume", 1.0) > 0.01:
+            tot[m.get("name")] = tot.get(m.get("name"), 0) + s["target_timerange"]["duration"]
+    return {k for k, v in tot.items() if v >= 0.5 * full}
+
+
+def parts_now(d, ed, plan, roles, subs, auds, main):
+    """How much of each part the copy has now (after the user's retouch)."""
+    mats = {m["id"]: m for m in d["materials"].get("videos", [])}
+    mdir = _key((ed / "motion").resolve())
+    rolls = {_key(ed / "stills" / f"{Path(r['file']).stem}.mp4") if Path(r["file"]).suffix.lower() in STILL_EXT
+             else _key(r["file"]) for r in plan.get("broll", [])}
+    segs = [mats.get(s["material_id"], {}) for t in d["tracks"] if t["type"] == "video" and t is not main for s in t["segments"]]
+    full = d.get("duration") or 1
+    lm = long_music(auds, full)
+    return {"music": int(any(s.get("volume", 1.0) > 0.01 and (n == "ai-music" or m.get("name") in lm)
+                             for n, m, s in auds)),
+            "broll": sum(1 for m in segs if _key(m.get("path")) in rolls),
+            "motion": sum(1 for m in segs if _key(Path(m.get("path", "")).resolve()).startswith(mdir)),
+            "headline": len(roles["headline"]), "cta": len(roles["cta"]),
+            "popups": len(roles["popup"]) + len(roles["label"]), "captions": len(subs),
+            "sounds": sum(1 for n, _, _ in auds if n in ("ai-sfx", "ai-pops", "ai-cta"))}
+
+
 def learn(name, edit_dir):
     """What the user changed by hand in a written copy, against the plan it was written from (capcut.json), kept as
     their house style (capcut-style.json in the app's data folder): font, each text role's look (headline, pop-up,
@@ -1245,7 +1320,10 @@ def learn(name, edit_dir):
         if x:
             roles[role].append(x)
     card_at = {round(r["start"], 1) for r in plan.get("broll", [])}
+    placed = set((load(ed / "written.json") if (ed / "written.json").exists() else {}).get("placed", []))
     for p in plan.get("popups", []):
+        if p.get("from_motion") in placed:
+            continue   # write put the clip in, not this fallback: it was never there to remove
         x = pick(p["text"])
         if not x:
             gone.append(p["text"].replace("\n", " "))
@@ -1278,6 +1356,7 @@ def learn(name, edit_dir):
         found.append(f"captions{shape}: " + ", ".join(f"{k} {v}" for k, v in sorted(c.items())))
     vols = h.setdefault("volumes", {})
     main = next((t for t in d["tracks"] if t["type"] == "video"), None)
+    lm = long_music(auds, d.get("duration") or 1)   # the music, in one piece or several
     if main and main["segments"] and any(n == "ai-voiceover" or "voiceover" in Path(m.get("path", "")).stem for n, m, _ in auds):
         vols["main_under_voiceover"] = round(median([s.get("volume", 1.0) for s in main["segments"]]), 3)
     for n, m, s in auds:
@@ -1285,7 +1364,7 @@ def learn(name, edit_dir):
             vols["voiceover"] = round(s.get("volume", 1.0), 3)
         elif n in ("ai-sfx", "ai-pops"):
             vols["sfx"] = round(s.get("volume", 1.0), 3)
-        elif m.get("type") == "music" and s["target_timerange"]["duration"] >= 0.5 * d["duration"]:
+        elif m.get("type") == "music" and m.get("name") in lm and not any(x.startswith("music: ") for x in found):
             h["music" + shape] = {"name": m.get("name", ""), "volume": round(s.get("volume", 1.0), 3)}
             found.append(f"music: {m.get('name')} at {s.get('volume', 1.0):.3f}")
         elif m.get("type") == "sound" and roles["cta"] and abs(s["target_timerange"]["start"] / 1e6 - roles["cta"][0]["at"][0]) < 0.15:
@@ -1294,7 +1373,12 @@ def learn(name, edit_dir):
     if vols:
         found.append("volumes: " + ", ".join(f"{k} {v}" for k, v in sorted(vols.items())))
     over = next((t for t in d["tracks"] if t.get("name") == "ai-overlays"), None)
-    held = [s["target_timerange"]["duration"] / 1e6 for s in (over or {}).get("segments", []) if s["target_timerange"]["duration"] > 200_000]
+    # card_hold is how long a card with no end stays up: measure only those (a photo with its own end, or an
+    # animation, keeps the length the plan gave it), by the file write put down (a photo's stills/ clip)
+    free = {(Path(ed) / "stills" / f"{Path(r['file']).stem}.mp4" if Path(r["file"]).suffix.lower() in STILL_EXT
+             else Path(r["file"])).as_posix().lower() for r in plan.get("broll", []) if "end" not in r}
+    held = [s["target_timerange"]["duration"] / 1e6 for s in (over or {}).get("segments", []) if s["target_timerange"]["duration"] > 200_000
+            and Path(mats.get(s["material_id"], ("", {}))[1].get("path", "")).as_posix().lower() in free]
     if held and plan.get("broll") and all(not r.get("motion") for r in plan["broll"]):
         h["card_hold"] = round(median(held), 2)
         found.append(f"item cards up for {h['card_hold']}s")
@@ -1324,6 +1408,31 @@ def learn(name, edit_dir):
     else:
         after = h
     props = rec.propose_style(ed, recipe if recipe and rec.get(recipe) else None, name, before, after, was=wr)
+    # the parts: what the user took out (or put in) as a whole. A whole part gone is its tick, never a rule
+    had = parts_written(ed, plan, wr)
+    now = parts_now(d, ed, plan, roles, subs, auds, main)
+    out = []   # (the line printed, the part whose tick it proposes or None, ticked?, why)
+    cards = ("headline", "cta", "popups")
+    if any(had.get(k) for k in cards) and not any(now.get(k) for k in cards):   # the popups tick is all three
+        out.append(("removed every text card (headline, pop-ups and CTA)", "popups", False, "you removed every text card"))
+    for part in ("music", "broll", "motion", "headline", "cta", "captions", "sounds"):
+        n0, n1, what = had.get(part) or 0, now.get(part) or 0, PART_WORDS[part]
+        tick = part if part in ("music", "broll", "motion") else None
+        if part in ("headline", "cta") and out and out[0][1] == "popups":
+            continue   # said as every text card
+        if part == "music" and n1 and not n0:
+            out.append(("added by hand: music under the whole edit", "music", True, "you added music by hand"))
+        elif n0 and not n1:
+            line = (f"removed {what}" if part not in ("broll", "motion") else
+                    f"removed the only {ONE_WORD[part]}" if n0 == 1 else f"removed all {n0} {what}")
+            out.append((line, tick, False, f"you {line}"))
+        elif n1 < n0:
+            out.append((f"removed {n0 - n1} of {n0} {what}", None, False, ""))
+    rid = recipe if recipe and rec.get(recipe) else None
+    for line, part, on, why in out:
+        if part:
+            n = rec.propose_tick(ed, part, on, why, rid, name)
+            props.append({"n": n, "label": rec.proposals(ed)["items"][-1]["label"]})
     p = ed / "learn.json"
     for f in found:
         print("found", f)
@@ -1331,8 +1440,10 @@ def learn(name, edit_dir):
         print(f"proposal {x['n']}: {x['label']}")
     if not props:
         print("no style changes: the edit matches its recipe")
-    for g in gone:
+    for g in ([] if out and out[0][1] == "popups" else gone):   # every card gone: the tick says it, not each card
         print("removed", g)
+    for line, part, on, why in out:
+        print(line + ("   (a tick proposal: no rule needed)" if part else ""))
     for t in d["tracks"]:   # an unnamed video track besides the cut: images or clips the user laid on by hand
         if t["type"] == "video" and t is not main and not t.get("name"):
             for s in t["segments"]:
@@ -1340,7 +1451,7 @@ def learn(name, edit_dir):
                 if k in ("videos", "audios"):
                     print(f"added by hand: {m.get('name') or Path(m.get('path', '')).name} at {rng(s)[0]:.1f}s")
     for n, m, s in auds:
-        if not n and (m.get("type") != "music" or s["target_timerange"]["duration"] < 0.5 * d["duration"]) \
+        if not n and (m.get("type") != "music" or m.get("name") not in lm) \
                 and not (roles["cta"] and abs(s["target_timerange"]["start"] / 1e6 - roles["cta"][0]["at"][0]) < 0.15):
             print(f"added by hand: {m.get('name')} at {rng(s)[0]:.1f}s")
     print(f"-> {p} (the user decides each one on the job page)")
@@ -1415,6 +1526,27 @@ def demo():
         assert write("Take - AI edit", ed) == 0   # a second write rebuilds, it never stacks
         assert len(load(pd.parent / "Take - AI edit" / "draft_content.json")["materials"]["videos"]) == len(d["materials"]["videos"])
         assert load(pd / "draft_content.json")["tracks"] == []   # the original is untouched
+        # every animation that was made goes in, passed or not; a blank one or one that never rendered keeps its pop-up
+        pl, ids = load(ed / "capcut.json"), ("01-miss", "02-blank", "03-none")
+        (ed / "motion" / "01-miss").mkdir()
+        made = shutil.copy(roll, ed / "motion" / "01-miss" / "clip.mp4")   # write counts a clip by its folder
+        for cid, g in zip(ids, ({"pass": False, "render": Path(made).as_posix(), "gates": {"words": [False, "late"]}},
+                                {"pass": False, "render": roll.as_posix(), "gates": {"not blank": [False, "blank"]}},
+                                {"pass": False, "render": ""})):
+            (ed / "motion" / cid).mkdir(exist_ok=True)
+            save(ed / "motion" / cid / "gates.json", g)
+            save(ed / "motion" / cid / "beat.json", {"start": 3.0, "dur": 1.0})
+        save(ed / "capcut.json", {**pl, "motion": True, "popups": pl["popups"] + [
+            {"word": w, "text": f"FALLBACK {n}", "hold": 0.3, "from_motion": c} for n, (c, w) in enumerate(zip(ids, ("ito", "ay", "test.")))]})
+        assert write("Take - AI edit", ed) == 0
+        ov = next(x for x in load(pd.parent / "Take - AI edit" / "draft_content.json")["tracks"] if x["name"] == "ai-overlays")
+        wj = load(ed / "written.json")
+        assert len(ov["segments"]) == 2 and wj["placed"] == ["01-miss"], (ov, wj["placed"])
+        assert wj["parts"]["motion"] == 1 and wj["parts"]["popups"] == 4, wj["parts"]   # FALLBACK 0 stays off
+        assert parts_written(ed, load(ed / "capcut.json"), None)["motion"] == 1
+        for cid in ids:
+            shutil.rmtree(ed / "motion" / cid)
+        save(ed / "capcut.json", pl)
         # no take: two clips of footage, picked in story order, one of them talking; a wide canvas asked for
         fe = t / "footage"
         (fe / "transcripts").mkdir(parents=True)
@@ -1489,6 +1621,44 @@ def demo():
         assert json.loads(lab["content"])["styles"][0]["size"] == 5 and lab["background_style"] == 0
         sub = next(x for x in d["materials"]["texts"] if x.get("type") == "subtitle")
         assert json.loads(sub["content"])["text"] == "narita!" and json.loads(sub["content"])["styles"][0].get("italic"), sub["content"]
+        # music swapped by hand, laid in back to back pieces each under half the edit, is still the music
+        piece = lambda name, dur, kind="music": ("", {"type": kind, "name": name}, {"target_timerange": {"duration": dur}})
+        assert long_music([piece("Chill", 30), piece("Chill", 30), piece("Click", 90, "sound"), piece("Short", 20)], 100) == {"Chill"}
+        # card time: only a card with no end says how long cards stay up. A photo the plan gave an end never does;
+        # a card with no end the user held longer does
+        hold = lambda: [x for x in rec.proposals(fe)["items"] if x["key"] == "card_hold" and not x.get("done")]
+        assert not hold(), "the card kept the house time"
+        pl = load(fe / "capcut.json")
+        save(fe / "capcut.json", {**pl, "broll": [dict(pl["broll"][0], end=pl["broll"][0]["start"] + 3.0)]})
+        assert write("Take - AI edit", fe) == 0 and learn("Take - AI edit", fe) == 0
+        assert not hold(), "a photo with its own end is not a card time"
+        save(fe / "capcut.json", pl)
+        assert write("Take - AI edit", fe) == 0
+        d = load(dp / "draft_content.json")
+        seg = next(x for x in d["tracks"] if x["name"] == "ai-overlays")["segments"][0]
+        seg["target_timerange"]["duration"] = seg["source_timerange"]["duration"] = 3_000_000
+        for f in timeline_files(dp):
+            if f.exists():
+                save(f, d)
+        assert learn("Take - AI edit", fe) == 0
+        assert [x["new"] for x in hold()] == [3.0], hold()
+        assert write("Take - AI edit", fe) == 0
+        d = load(dp / "draft_content.json")
+        # parts: write counts what it put in; the user deletes the photo and every text card, and learn proposes
+        # their ticks (never a rule), the cards as one tick, and an unchanged part says nothing
+        assert load(fe / "written.json")["parts"]["broll"] == 1 and load(fe / "written.json")["parts"]["popups"] == 1
+        d["tracks"] = [t for t in d["tracks"] if t.get("name") != "ai-overlays" and not (t["type"] == "text" and t.get("flag") != 1)]
+        for f in timeline_files(dp):
+            if f.exists():
+                save(f, d)
+        assert learn("Take - AI edit", fe) == 0
+        ticks = {x["part"]: x for x in rec.proposals(fe)["items"] if x["kind"] == "tick" and not x.get("done")}
+        assert set(ticks) == {"broll", "popups"} and not ticks["broll"]["on"], ticks
+        assert ticks["broll"]["suggest"] == ["vo-vlog-wide"] and "unticked when a new edit starts" in ticks["broll"]["label"]
+        rec.decide(fe, ticks["popups"]["n"], ["vo-vlog-wide"])
+        assert "popups" not in rec.get("vo-vlog-wide")["add"]
+        rec.undecide(fe, ticks["popups"]["n"])
+        assert "popups" in rec.get("vo-vlog-wide")["add"]
     print("demo ok")
     return 0
 

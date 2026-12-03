@@ -1164,7 +1164,7 @@ function md(text) {
 }
 
 /* Animations: one row per clip while the builders work, then each clip's contact sheet */
-const ANIM_STATE = { building: "Building", checking: "Fixing", passed: "Ready", failed: "Pop-up instead" };
+const ANIM_STATE = { building: "Building", checking: "Fixing", passed: "Ready", kept: "Kept", failed: "Pop-up instead" };
 const Q_LABEL = { waiting: "Waiting", now: "Sending into the current task", working: "Working on it", sent: "Sent into the task",
   done: "Done", failed: "Failed", cancelled: "Cancelled", stopped: "Stopped and undone" };
 const reqText = m => /^I retouched the AI edit in CapCut\./.test(m.text || "") ? "Learn my changes" : m.text || "(images only)";
@@ -1293,7 +1293,7 @@ function animPanel(M, jobDone) {
   if (!M || !M.clips || !M.clips.length) return "";
   const d0 = jobData || {};
   const style = M.style_name || M.style;
-  const used = c => c.state === "passed" || (jobDone && c.in_edit);   // in the AI edit counts, however its checks went
+  const used = c => c.state === "passed" || c.state === "kept" || (jobDone && c.in_edit);   // in the AI edit counts, however its checks went
   const done = M.clips.filter(c => used(c) || c.state === "failed").length;
   return `<div class="anim">
     <h3>Animations <span class="hint">${esc(style || "")} · ${esc(M.effort || "")} · ${jobDone ? [[M.clips.filter(used).length, "used"], [M.clips.filter(c => !used(c) && c.state === "failed").length, "pop-up instead"],
@@ -1305,7 +1305,7 @@ function animPanel(M, jobDone) {
       const label = stale ? "Dropped" : jobDone && used(c) ? "Used" : ANIM_STATE[c.state] || c.state;
       const sheet = c.sheet && (!jobDone || used(c) || open);   // only what reached CapCut shows its sheet unasked
       const badge = used(c) ? "ok" : live && !stale ? "doing" : "";
-      const status = [live && !stale && !used(c) && c.round ? `round ${c.round} of ${c.rounds}` : "", !used(c) && c.fails.length ? `${stale ? "the job ended before it passed" : c.state === "failed" ? "missed" : "fixing"}: ${esc(c.fails.join(", "))}` : ""].filter(Boolean).join(" · ");
+      const status = [live && !stale && !used(c) && c.round ? `round ${c.round} of ${c.rounds}` : "", (!used(c) || c.state === "kept") && c.fails.length ? `${stale ? "the job ended before it passed" : c.state === "failed" || c.state === "kept" ? "missed" : "fixing"}: ${esc(c.fails.join(", "))}` : ""].filter(Boolean).join(" · ");
       const more = [esc(c.chosen), c.minutes ? `${c.minutes} min` : "", c.tokens ? `${tok(c.tokens)} tokens` : ""].filter(Boolean).join(" · ");
       return `<div class="an-row">
       <div class="an-top"><span class="badge ${badge}">${label}</span>
@@ -1380,7 +1380,7 @@ function learnPanel(L) {
     const shown = lpMore.has(it.n) ? rs : rs.filter(r => pick.has(r.id) || (it.suggest || []).includes(r.id) || r.id === L.recipe);
     const hidden = rs.length - shown.length;
     return `<div class="lp-item" data-n="${it.n}">
-      <div class="lp-label">${esc(it.label)}</div>
+      <div class="lp-label">${esc(it.label)}</div>${it.kind === "tick" ? `<div class="hint">Changes which parts a new edit starts with, not your style. Every video: every recipe starts with it ${it.on ? "ticked" : "unticked"}.</div>` : ""}
       <div class="lp-opts">
         <label class="lp-all"><input type="checkbox" data-lp="all" ${all ? "checked" : ""}> Every video</label>
         <span class="lp-or">or only:</span>

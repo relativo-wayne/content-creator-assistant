@@ -1,6 +1,6 @@
 ---
 name: motion
-description: Builds the animations for a CapCut edit, b-roll clips that explain what is being said at that moment, in the project's animation style and at the job's effort (Fast, Balanced, Strong). Picks nothing on its own: the capcut skill's approved plan names the beats; this skill turns them into briefs, runs one builder agent per clip at once, checks every clip, and hands the passed ones to `capcut.py write` (a pop-up stands in for any clip that fails). Use from the capcut skill's step 5 when the job's "What to add" has animations, or when the user asks to "animate this line", "add an animation", "rebuild the animations" or "change the animation style" for an AI edit.
+description: Builds the animations for a CapCut edit, b-roll clips that explain what is being said at that moment, in the project's animation style and at the job's effort (Fast, Balanced, Strong). Picks nothing on its own: the capcut skill's approved plan names the beats; this skill turns them into briefs, runs one builder agent per clip at once, checks every clip, and hands every clip that rendered to `capcut.py write`, passed or not (a pop-up stands in only for a clip that never rendered). Use from the capcut skill's step 5 when the job's "What to add" has animations, or when the user asks to "animate this line", "add an animation", "rebuild the animations" or "change the animation style" for an AI edit.
 ---
 
 # Animations for a CapCut edit
@@ -56,7 +56,7 @@ After the yes, write `edits/<name>/motion/beats.json`:
   any `fixes`). A beat always starts on a spoken word: there is no `at`. On footage, pick lines someone says.
 - `build`: each step's word must be said inside the clip. The clip is held long enough after the last one to read.
 - `motif`: one thing that recurs in every clip of this video, so they read as a set (optional).
-- `fallback`: the pop-up text if the clip fails (short, the idea, like any pop-up).
+- `fallback`: the pop-up text if the clip never renders (short, the idea, like any pop-up).
 - `mode`: `card` (default) or `full` (the whole frame).
 
 Then `M brief edits/<name>`. It makes `motion/<id>/` per beat (`beat.json`, `brief.md`, a starter `index.html`,
@@ -77,11 +77,12 @@ Never build or fix a clip in this session yourself: the builders keep the drawin
 ## 4. Finish
 
 `M build` ends with `M finish edits/<name>` (run it on its own only after building some other way): it records each clip's time and tokens, sets `"motion": true` in `capcut.json` when a
-clip passed, and adds the `fallback` pop-up to `capcut.json` for each clip that failed. Then `capcut.py write` as
-usual: it places every passed clip at its beat's time (9:16: the house `motion_tall` spot, lower, over the face;
+clip rendered, and adds the `fallback` pop-up to `capcut.json` only for a clip with no render (or a blank one). A clip
+that missed a check but rendered is kept as it is, never swapped for its pop-up. Then `capcut.py write` as
+usual: it places every rendered clip at its beat's time, leaving out the fallback pop-up of any clip it placed (9:16: the house `motion_tall` spot, lower, over the face;
 16:9: `motion`), with the house entrance sound.
 
-At the hand-over, say which lines got an animation and which fell back to a pop-up, in one line each.
+At the hand-over, say which lines got an animation (and which of those missed a check) and which fell back to a pop-up, in one line each.
 
 ## Changing one later
 

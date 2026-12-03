@@ -71,7 +71,8 @@ FIELD_NAMES = {"y": "height on screen", "scale": "scale", "size": "font size", "
                "outline_width": "outline thickness", "bold": "bold", "italic": "italic", "box": "box behind the text",
                "lowercase": "lowercase", "punctuation": "punctuation", "gaps": "while a card is up",
                "main_under_voiceover": "footage under a voiceover", "voiceover": "voiceover", "sfx": "sound effects",
-               "x": "left-right place", "volume": "volume", "on": "on", "per_min": "a minute"}
+               "x": "left-right place", "volume": "volume", "on": "on", "per_min": "a minute",
+               "length": "length kept"}
 
 
 def home():
@@ -663,7 +664,7 @@ def label_of(key, field, old, new):
         if isinstance(v, (int, float)):
             if loud:
                 return "muted" if v == 0 else f"{round(v * 100)}%"
-            if field == "scale":
+            if field in ("scale", "length"):
                 return f"{round(v * 100)}%"
             if field in ("y", "x"):
                 return _pct(v)

@@ -906,6 +906,31 @@ def still_clip(path, edit_dir):
     return out.as_posix()
 
 
+def safe_place(scale, x, y, tall, full=False):
+    """An overlay kept inside the safe zone: on 9:16, TikTok's (never edge to edge, clear of the top bar, the
+    right-hand buttons and the bottom caption area); on 16:9, no edge within 10% of the frame's border."""
+    if full:
+        return scale, x, y
+    if not tall:
+        if scale >= SAFE_WIDE:
+            return scale, x, y
+        lim = SAFE_WIDE - scale   # centre offset (in half-frames) that puts an edge on the safe line
+        return scale, max(-lim, min(x, lim)), max(-lim, min(y, lim))
+    return min(scale, SAFE_W), max(-0.04, min(x, 0.0)), max(SAFE_Y[0], min(y, SAFE_Y[1]))
+
+
+MOTION_DEFAULT = {"scale": 0.74, "y": 0.5, "length": 1.0}
+
+
+def motion_place(hs, shape, mc=None):
+    """Where and how long write puts an animation that is not full frame: {"scale", "y", "length"} from the plan's
+    motion dict, then the house's motion<shape>, then motion, then the defaults. length is the share of the clip's
+    built length kept (the user trims the end of each one by hand: 0.8 keeps 80%)."""
+    mt = {**MOTION_DEFAULT, **hs.get("motion", {}), **hs.get("motion" + shape, {}), **(mc if isinstance(mc, dict) else {})}
+    sc, _, sy = safe_place(float(mt["scale"]), 0.0, float(mt["y"]), shape == "_tall")
+    return {"scale": round(sc, 3), "y": round(sy, 3), "length": round(min(1.0, max(0.3, float(mt["length"]))), 3)}
+
+
 ZOOM_DEFAULT = {"scale": 1.15, "on": "every_cut"}   # Zoom cuts ticked on a recipe with no zoom style of its own
 
 
@@ -1020,16 +1045,9 @@ def write(name, edit_dir):
     # On a 9:16 canvas every photo, clip and animation sits inside TikTok's safe zone (never edge to edge, clear of
     # the top bar, the right-hand buttons and the bottom caption area) unless the item says "full": true.
     def safe(scale, x, y, full=False):
-        if full:
-            return scale, x, y
-        if not tall:   # 16:9: a smaller overlay is moved in until no edge comes within 10% of the frame's border
-            if scale >= SAFE_WIDE:
-                return scale, x, y
-            lim = SAFE_WIDE - scale   # centre offset (in half-frames) that puts an edge on the safe line
-            return scale, max(-lim, min(x, lim)), max(-lim, min(y, lim))
-        return min(scale, SAFE_W), max(-0.04, min(x, 0.0)), max(SAFE_Y[0], min(y, SAFE_Y[1]))
+        return safe_place(scale, x, y, tall, full)
 
-    over, placed = [], set()   # placed: the motion clips on the timeline (their fallback pop-ups stay off)
+    over, placed, mlen = [], set(), {}   # mlen: each placed animation's segment, to record its written length   # placed: the motion clips on the timeline (their fallback pop-ups stay off)
     for i, r in enumerate(plan.get("broll", [])):   # no end: an item card, up for the house card_hold
         end = r.get("end", r["start"] + plan.get("card_hold", hs.get("card_hold", 2.0)))
         sc, sx, sy = safe(r.get("scale", 1.0), r.get("x", 0.0), r.get("y", 0.0), r.get("full", False))
@@ -1038,17 +1056,17 @@ def write(name, edit_dir):
     mc = plan.get("motion")
     if mc:
         mc = mc if isinstance(mc, dict) else {}   # true: the house placement
+        mp = motion_place(hs, shape, mc)   # 9:16: lower, as the user placed it; length: the share of each clip kept
         by_hand = {Path(r["file"]).as_posix() for r in plan.get("broll", [])}   # a clip already put on a line in broll
         for i, c in enumerate(sorted((ed / "motion").glob("*/gates.json"))):
             g, beat = load(c), load(c.parent / "beat.json")
             if Path(g.get("render") or "-").as_posix() in by_hand:
                 print(f"motion clip {c.parent.name}: placed by hand in broll, left there")
             elif clip_render(g):
-                mt = {**hs.get("motion", {}), **hs.get("motion" + shape, {}), **mc}   # 9:16: lower, as the user placed it
                 if beat.get("full"):
-                    sc, sx, sy = 1.0, 0.0, 0.0
+                    sc, sx, sy, ln = 1.0, 0.0, 0.0, 1.0
                 else:
-                    sc, sx, sy = safe(mt.get("scale", 0.74), 0.0, mt.get("y", 0.5))
+                    sc, sx, sy, ln = mp["scale"], 0.0, mp["y"], mp["length"]
                 # beat.json's start is the cut's clock when the clip was built: a recut or a hand trim since moves
                 # its word, so the clip follows its first build word (as the pop-ups follow theirs)
                 bj = ed / "motion" / "beats.json"
@@ -1062,9 +1080,11 @@ def write(name, edit_dir):
                     except SystemExit:
                         print(f"motion clip {c.parent.name}: its word '{cue['word']}' is gone from the cut, left at "
                               f"{beat['start']:.2f}s")
-                over.append(b.video(g["render"], 0, start, start + beat["dur"], sc, sx, sy,
+                over.append(b.video(g["render"], 0, start, start + round(beat["dur"] * ln, 3), sc, sx, sy,
                                     volume=0.0, render_index=30 + i))
                 placed.add(c.parent.name)
+                if not beat.get("full"):
+                    mlen[c.parent.name] = over[-1]
                 if not g.get("pass"):
                     print(f"motion clip {c.parent.name} missed a check, placed anyway (every animation that was made stays)")
             else:
@@ -1238,6 +1258,9 @@ def write(name, edit_dir):
              "zooms": sum(zoomed(x) for x in segs)}
     if zoom:
         looks["zoom" + shape] = zoom
+    if mlen:   # the animations' place and length as written, and each one's seconds (after any overlap trim)
+        looks["motion" + shape] = mp
+        looks["motion_len"] = {k: round(x["target_timerange"]["duration"] / 1e6, 3) for k, x in mlen.items()}
     save(ed / "written.json", {**looks, "parts": parts, "placed": sorted(placed), "font": font if font.get("path") else None,
                                "card_hold": plan.get("card_hold", hs.get("card_hold", 2.0)),
                                "music" + shape: {"name": mu.get("name", ""), "volume": mu.get("volume", 0.11)} if mu else None,
@@ -1380,7 +1403,8 @@ def parts_now(d, ed, plan, roles, subs, auds, main):
 def learn(name, edit_dir):
     """What the user changed by hand in a written copy, against the plan it was written from (capcut.json), kept as
     their house style (capcut-style.json in the app's data folder): font, each text role's look (headline, pop-up,
-    label, CTA, captions), volumes, music, the CTA's sound and how long item cards stay up. Prints each finding and
+    label, CTA, captions), volumes, music, the CTA's sound, how long item cards stay up, zoom cuts and the animations'
+    size, height and length. Prints each finding and
     what they removed or added by hand, for the taste rules no setting covers."""
     pd, ed = project_dir(name), Path(edit_dir)
     d = read_draft(pd)
@@ -1497,11 +1521,36 @@ def learn(name, edit_dir):
     if held and plan.get("broll") and all(not r.get("motion") for r in plan["broll"]):
         h["card_hold"] = round(median(held), 2)
         found.append(f"item cards up for {h['card_hold']}s")
+    # the animations (not full frame) on the overlay track: their size, height and how much of each the user kept
+    wr0 = load(ed / "written.json") if (ed / "written.json").exists() else {}
+    wm = wr0.get("motion" + shape) or motion_place(before, shape, plan.get("motion"))   # an edit written before this
+    mroot = (ed / "motion").resolve()
+    anims = []
+    for s in (over or {}).get("segments", []):
+        mp_ = Path(mats.get(s["material_id"], ("", {}))[1].get("path", "") or "-").resolve()
+        if not _key(mp_).startswith(_key(mroot) + "/"):
+            continue
+        cid = mp_.parts[len(mroot.parts)]   # motion/<id>/..., the render may sit a folder or two down
+        if not (mroot / cid / "beat.json").exists():
+            continue
+        beat = load(mroot / cid / "beat.json")
+        if beat.get("full") or not beat.get("dur"):
+            continue
+        n, w = s["target_timerange"]["duration"] / 1e6, (wr0.get("motion_len") or {}).get(cid)
+        # untouched: the length it was written with (an overlap may have cut it shorter); trimmed: its share kept
+        anims.append((s["clip"]["scale"]["x"], s["clip"]["transform"]["y"],
+                      wm["length"] if w is not None and abs(n - w) < 0.05 else min(1.0, n / beat["dur"])))
+    if anims:
+        h["motion" + shape] = {**(h.get("motion" + shape) or {}), "scale": round(median([a[0] for a in anims]), 3),
+                               "y": round(median([a[1] for a in anims]), 3), "length": round(median([a[2] for a in anims]), 2)}
+        found.append(f"animations{shape}: " + ", ".join(f"{k} {h['motion' + shape][k]}" for k in ("scale", "y", "length")))
     h["learned_from"] = (h.get("learned_from", []) + [name])[-10:]
     # nothing is saved here: each change is a proposal the user places on the job page (every video, some recipes,
     # or skip). learn.json in the edit folder holds them (recipes.py).
     rec = recipes_mod()
     wr = load(ed / "written.json") if (ed / "written.json").exists() else None
+    if wr is not None and anims and not wr.get("motion" + shape):
+        wr["motion" + shape] = wm   # written before animations were recorded: what write put down then
     if wr is not None:   # only what the user changed by hand, against what this app wrote
         def same(a, b):
             if isinstance(a, (int, float)) and isinstance(b, (int, float)) and not isinstance(a, bool):
@@ -1661,6 +1710,29 @@ def demo():
         assert len(ov["segments"]) == 2 and wj["placed"] == ["01-miss"], (ov, wj["placed"])
         assert wj["parts"]["motion"] == 1 and wj["parts"]["popups"] == 4, wj["parts"]   # FALLBACK 0 stays off
         assert parts_written(ed, load(ed / "capcut.json"), None)["motion"] == 1
+        # an animation resized, moved and trimmed by hand: learn proposes its size, height and the share kept;
+        # untouched, it proposes nothing; a plan's length cuts each clip to that share
+        assert wj["motion_tall"] == {"scale": 0.74, "y": 0.45, "length": 1.0} and wj["motion_len"] == {"01-miss": 1.0}, wj
+        anim = lambda: [x for x in recipes_mod().proposals(ed)["items"] if x.get("key") == "motion_tall"]  # noqa: E731
+        assert learn("Take - AI edit", ed) == 0 and not anim(), anim()
+        ap = pd.parent / "Take - AI edit"
+        da = load(ap / "draft_content.json")
+        sa = next(s for x in da["tracks"] if x["name"] == "ai-overlays" for s in x["segments"] if s["target_timerange"]["start"] == 3_000_000)
+        sa["clip"]["scale"], sa["clip"]["transform"]["y"] = {"x": 0.6, "y": 0.6}, 0.1
+        sa["target_timerange"]["duration"] = sa["source_timerange"]["duration"] = 800_000
+        for f in timeline_files(ap):
+            if f.exists():
+                save(f, da)
+        assert learn("Take - AI edit", ed) == 0
+        got = {x["field"]: (x["old"], x["new"]) for x in anim()}
+        assert got == {"scale": (0.74, 0.6), "y": (0.45, 0.1), "length": (1.0, 0.8)}, got
+        assert recipes_mod().label_of("motion_tall", "length", 1.0, 0.8) == "Animation (9:16) length kept: 80% (was 100%)"
+        (ed / "learn.json").unlink()
+        save(ed / "capcut.json", {**load(ed / "capcut.json"), "motion": {"length": 0.5}})
+        assert write("Take - AI edit", ed) == 0
+        sa = next(s for x in load(ap / "draft_content.json")["tracks"] if x["name"] == "ai-overlays" for s in x["segments"]
+                  if s["target_timerange"]["start"] == 3_000_000)
+        assert sa["target_timerange"]["duration"] == 500_000 and load(ed / "written.json")["motion_tall"]["length"] == 0.5
         for cid in ids:
             shutil.rmtree(ed / "motion" / cid)
         save(ed / "capcut.json", pl)

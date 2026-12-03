@@ -72,8 +72,6 @@
   .grp-h { font-size: var(--fs-sm); font-weight: 600; color: var(--muted); margin: 22px 0 10px; }
   .grp:not(:has(.card.proj:not([hidden]))) { display: none; }   /* a search that hides every posted card hides the group */
   .grid.posted .thumb img { filter: saturate(.55); }
-  .grid.posted .card.proj .body { opacity: .72; }
-  .grid.posted .card.proj:hover .body, .grid.posted .card.proj:focus-visible .body { opacity: 1; }
   .grid.posted .card.proj:hover .thumb img, .grid.posted .card.proj:focus-visible .thumb img { filter: none; }
   .dnext { display: flex; align-items: center; gap: 16px; padding: 12px 16px 12px 12px; background: var(--panel); border: 1px solid var(--edge);
            border-radius: var(--radius); box-shadow: var(--shadow); color: var(--ink); text-decoration: none; min-width: 0;
@@ -83,7 +81,7 @@
    /* top: the burned-in hook stays in view */
   .dn-thumb { position: relative; flex: none; width: 80px; height: 100px; border-radius: var(--radius); overflow: hidden; isolation: isolate; background: var(--todo); }
   .dn-thumb img, .dn-thumb .none { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top; }
-  .dn-thumb.wide { background: #1c1c1a; }
+  .dn-thumb.wide { width: 160px; height: 90px; background: #1c1c1a; }
   .dn-thumb.wide::before { content: ""; position: absolute; inset: -12px; z-index: -1; background: var(--src) center / cover; filter: blur(10px) brightness(.6); }
   .dn-thumb.wide img { object-fit: contain; }
   .dnext { max-width: 760px; }   /* below 1200px it has the full width: capped, so its line doesn't run 700px past the text */
@@ -120,7 +118,7 @@
   .tag.bad { background: #fde8e6; color: var(--bad); }
   .tag.quiet { background: rgba(255,255,255,.92); color: var(--muted); }
   .body { padding: 8px 10px 9px; display: flex; flex-direction: column; gap: 2px; }
-  .name { font-weight: 600; font-size: var(--fs-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .name { font-weight: 600; font-size: var(--fs-sm); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
   .meta { color: var(--muted); font-size: var(--fs-label); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .pbar { display: grid; gap: 3px; margin-top: 6px; }
   .pstep { min-width: 0; height: 5px; border-radius: 999px; background: #d6d6cf; }   /* to do: a step darker than the hairline, so the bar reads on white */
@@ -334,7 +332,7 @@
   .js.done .lb { color: var(--good-ink); }
   .js.doing .lb, .js.next .lb { color: var(--ink); font-weight: 600; }
   .js.skipped .lb { text-decoration: line-through; }
-  .pst { font-size: var(--fs-xs); font-weight: 400; color: var(--muted); margin-left: 6px; letter-spacing: 0; }
+  .pst { font-size: var(--fs-xs); font-weight: 400; color: var(--muted); margin-left: 6px; letter-spacing: 0; white-space: nowrap; }
   .pst::before { content: "·"; margin-right: 6px; }
   .pst b { color: var(--ink); font-weight: 600; }
   .col.topcard > .hd { padding-top: 10px; padding-bottom: 10px; }
@@ -421,9 +419,9 @@
   .mstyle .nm { font-weight: 600; font-size: 13px; }
   .mstyle .fit { font-size: 11px; font-weight: 600; color: var(--good-ink); }
   .segs { display: grid; gap: 6px; }
-  .seg { display: grid; grid-template-columns: 80px 1fr auto; gap: 8px; align-items: center; height: auto; text-align: left; border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; background: transparent; cursor: pointer; color: inherit; font: inherit; font-size: 12.5px; }
-  .seg span { opacity: .7; }
-  .seg.on { border-color: var(--accent, #2f6fed); box-shadow: 0 0 0 2px var(--accent, #2f6fed) inset; }
+  .segs > .seg { display: grid; grid-template-columns: 80px 1fr auto; gap: 8px; align-items: center; height: auto; text-align: left; border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; background: transparent; cursor: pointer; color: inherit; font: inherit; font-size: 12.5px; }
+  .segs > .seg span { opacity: .7; }
+  .segs > .seg.on { border-color: var(--accent, #2f6fed); box-shadow: 0 0 0 2px var(--accent, #2f6fed) inset; }
   /* the action bar under Results: three small groups, label above buttons, so it stays a few lines tall in a 300px column */
   /* one line when the column is wide enough: the buttons, then the why-line beside them; it wraps under them when narrow */
   .nextrow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 8px 16px; border-top: 1px solid var(--line); background: var(--head); flex: none; }
@@ -635,8 +633,10 @@
   .vcopy:hover, .vcopy:focus-visible { background: var(--accent); border-color: var(--accent); color: #fff; outline: none; }
   .vcopy.done, .vcopyall.done { background: var(--good); border-color: var(--good); color: #fff; }
   .vall { display: flex; justify-content: flex-end; margin: 6px 0 4px; }
-  .vcopyall { display: inline-flex; align-items: center; gap: 6px; color: var(--accent); border-color: var(--accent); font-weight: 600; }
+  .vcopyall { display: inline-flex; align-items: center; gap: 6px; color: #2459c9; border-color: var(--accent); font-weight: 600; }
   .vcopyall:hover { background: var(--accent); color: #fff; }
+  .pc-hd .pc-again { font-size: var(--fs-xs); white-space: nowrap; }   /* a rewrite is a quiet link: Copy is the card's button */
+  .pc-hd .pc-again:disabled { color: var(--muted); cursor: default; text-decoration: none; }
   .facts { font-size: var(--fs-sm); display: grid; gap: 4px; margin-top: 6px; max-width: 58ch; }
   .facts .f-ok, .facts .f-mine { color: var(--good-ink); } .facts .f-check { color: var(--amber-ink); } .facts .f-wrong { color: var(--bad); }
   .facts .f-row { color: var(--ink); text-align: left; font: inherit; cursor: pointer; }
@@ -760,7 +760,7 @@ function recipeShort(r) {
   return r.aspect ? `${r.aspect} ${short}` : short;
 }
 
-function card(p) {
+function card(p, i) {   // i: place in the first grid; its first row loads at once, the rest when scrolled to
   const recipe = data.recipes.find(r => r.id === p.recipe);
   // the same five segments as the job page: Learn is optional (faded once decided, dashed while to do) and never
   // counts as a step or as next; a skipped stage is stripes
@@ -790,12 +790,12 @@ function card(p) {
       aria-label="${esc(p.name)}: ${nDone} of ${steps.length} steps done, ${esc(stageLine(p))}${flags.map(f => ", " + f[0].toLowerCase()).join("")}${p.learn_open ? `, ${p.learn_open} to place` : ""}${p.checks_open ? `, ${p.checks_open} to check in CapCut` : ""}.${p.job ? " Opens the job page; Space opens the project." : ""}${canAside ? ` S to ${p.set_aside ? "bring back" : "set aside"}` : ""}${fix ? `. ${esc(fix)}` : ""}"
       title="${p.ai_edit ? "AI edit: " + esc(p.ai_edit) : "Not edited yet"}">
     <div class="thumb" style="--src:url('/thumb/${encodeURIComponent(p.name).replace(/'/g, "%27")}')">${tag}${busy}${learnMark(p)}${!canAside && !p.job ? "" : `<span class="qbtns" aria-hidden="true">${p.job ? `<button class="qaside" data-qproj="${esc(p.name)}" tabindex="-1" title="The project: its files, recipe and edits (Space)">Project</button>` : ""}${!canAside ? "" : `<button class="qaside" data-qaside="${esc(p.name)}" data-undo="${p.set_aside ? 1 : ""}" tabindex="-1"
-        title="${p.set_aside ? "Bring it back into Home's counts" : "Won't finish it? Hide it from Home's counts (S)"}">${p.set_aside ? "Bring back" : "Set aside"}</button>`}</span>`}<img loading="lazy" src="/thumb/${encodeURIComponent(p.name)}" alt="" onload="if(this.naturalWidth>this.naturalHeight*1.1)this.parentNode.classList.add('wide')" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'none',textContent:'No preview'}))"></div>
+        title="${p.set_aside ? "Bring it back into Home's counts" : "Won't finish it? Hide it from Home's counts (S)"}">${p.set_aside ? "Bring back" : "Set aside"}</button>`}</span>`}<img loading="${i < 6 ? "eager" : "lazy"}" src="/thumb/${encodeURIComponent(p.name)}" alt="" onload="if(this.naturalWidth>this.naturalHeight*1.1)this.parentNode.classList.add('wide')" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'none',textContent:'No preview'}))"></div>
     <div class="body">
       <div class="name" title="${esc(p.name)}">${esc(p.name)}</div>
       <div class="meta" title="Changed ${esc(fullDate(p.changed))}${recipe ? ` · ${esc(recipe.name)}` : ""}">${ago(p.changed)} · ${esc(recipeShort(recipe))}</div>
       <div class="pbar" style="grid-template-columns: repeat(${all.length}, 1fr)" title="${all.map(s => STAGE_NAMES[s] + ": " + (said[p.stages[s]] || p.stages[s])).join(" · ")}">${bar}</div>
-      <div class="meta2"><div class="stage ${live ? "open" : ""}">${p.facts_open && phase(p) === "post" ? `To post · <b>${plural(p.facts_open, "fact")} to check</b>` : (!p.job && !p.ai_edit && p.media ? "Not edited · open to start" : esc(stageLine(p)))}${p.checks_open ? ` · <b>${p.checks_open} to check</b>` : ""}</div></div>
+      <div class="meta2"><div class="stage ${live ? "open" : ""}">${p.facts_open && phase(p) === "post" ? `To post · <b>${plural(p.facts_open, "fact")} to check</b>` : (!p.set_aside && !p.job && !p.ai_edit && p.media ? "Not edited · open to start" : esc(stageLine(p)))}${p.checks_open ? ` · <b>${p.checks_open} to check</b>` : ""}</div></div>
       ${fix ? `<div class="fixline ${flags[0][2]}">${esc(fix)}</div>` : ""}
     </div>
   </div>`;
@@ -848,9 +848,9 @@ function projectsPage() {
   const { top, why } = carryOn(), topRecipe = top && data.recipes.find(r => r.id === top.recipe);
   const nPart = ps.filter(p => PARTWAY.includes(phase(p))).length;   // the same count the Part-way chip shows
   // with nothing in Needs you, the heading still says so: the blocked list is never just missing
-  const upnext = top ? `<h2 class="with-note">Do this next</h2>${needs ? "" : `<span class="h2note">· nothing is blocked on you</span>`}
+  const upnext = top ? `<h2>Do this next</h2>
     <a class="dnext" href="#job/${encodeURIComponent(top.job.id)}" aria-label="${esc(doNext(top))}: ${esc(top.name)}, ${esc(stageLine(top).toLowerCase())}${top.checks_open ? `, ${top.checks_open} to check in CapCut` : ""}. Open the job page">
-      <span class="dn-thumb" style="--src:url('/thumb/${encodeURIComponent(top.name).replace(/'/g, "%27")}')"><img loading="lazy" src="/thumb/${encodeURIComponent(top.name)}" alt="" onload="if(this.naturalWidth>this.naturalHeight*1.1)this.parentNode.classList.add('wide')" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'none'}))"></span>
+      <span class="dn-thumb" style="--src:url('/thumb/${encodeURIComponent(top.name).replace(/'/g, "%27")}')"><img fetchpriority="high" src="/thumb/${encodeURIComponent(top.name)}" alt="" onload="if(this.naturalWidth>this.naturalHeight*1.1)this.parentNode.classList.add('wide')" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'none'}))"></span>
       <span class="t"><span class="w">${esc(doNext(top))}${top.checks_open ? ` · <b>${top.checks_open} to check in CapCut</b>` : ""}</span>
         <span class="p" title="${esc(top.name)}">${esc(top.name)}</span>
         <span class="when" title="Changed ${esc(fullDate(top.changed))}${topRecipe ? ` · ${esc(topRecipe.name)}` : ""}">${esc(why)} · ${esc(stageLine(top))} · ${ago(top.changed)} · ${esc(recipeShort(topRecipe))}</span></span>
@@ -866,21 +866,21 @@ function projectsPage() {
     </div>
     </div></div>
     <div class="grid-hd"><h2 class="with-note">CapCut projects</h2>${needsSec || upnext ? "" : `<span class="h2note">· nothing needs you right now</span>`}
-      ${keysUsed() >= 5 ? `<button class="linkish keys-t" data-keys aria-expanded="${keysOpen}">${keysOpen ? "Hide the keys" : "Keys"}</button>` : ""}
+      ${keysUsed() >= 5 || homeVisits() >= 5 ? `<button class="linkish keys-t" data-keys aria-expanded="${keysOpen}">${keysOpen ? "Hide the keys" : "Keys"}</button>` : ""}
       <span class="find">
         <input type="search" id="hq" placeholder="Search projects  ( / )" aria-label="Search projects by name" value="${esc(homeQ)}">
         <select id="hsort" aria-label="Sort projects">${[["changed", "Last changed"], ["name", "Name"], ["stage", "Stage"]].map(([k, v]) => `<option value="${k}" ${homeSort === k ? "selected" : ""}>${v}</option>`).join("")}</select>
       </span></div>
     <div class="chips" role="group" aria-label="Show projects">${chips.map(([id, label, n]) => `<button class="chip ${filter === id ? "on" : ""}${id === "aside" ? " quiet" : ""}" data-filter="${id}" aria-pressed="${filter === id}" ${id === "aside" ? `aria-label="Set aside, ${n}"` : ""}>${esc(label)}<span class="n">${n}</span></button>`).join("")}
 </div>
-    ${keysUsed() < 5 || keysOpen ? `<p class="keys" aria-hidden="true">Click a card or press <kbd>Enter</kbd> for its job · <kbd>Space</kbd> or its Project button for the project · <kbd>S</kbd> sets it aside · arrows move · <kbd>N</kbd> opens Do this next</p>` : ""}
+    ${keysLearned() ? "" : `<p class="keys" aria-hidden="true">Click a card or press <kbd>Enter</kbd> for its job · <kbd>Space</kbd> or its Project button for the project · <kbd>S</kbd> ${filter === "aside" ? "brings it back" : "sets it aside"} · arrows move · <kbd>N</kbd> opens Do this next</p>`}
     ${filter !== "aside" && deadNames.length > 1 ? `<div class="bulk"><span>${deadNames.length} projects can't be edited: every file they use was moved or deleted.</span>
       <button class="btn small" data-asideall>Set all ${deadNames.length} aside</button></div>` : ""}
     ${filter === "all" && shown.some(p => phase(p) === "posted") && shown.some(p => phase(p) !== "posted")
       ? `<div class="grid">${shown.filter(p => phase(p) !== "posted").map(card).join("")}</div>
-         <div class="grp"><h3 class="grp-h">Posted · ${shown.filter(p => phase(p) === "posted").length}</h3><div class="grid posted">${shown.filter(p => phase(p) === "posted").map(card).join("")}</div></div>`
+         <div class="grp"><h3 class="grp-h">Posted · ${shown.filter(p => phase(p) === "posted").length}</h3><div class="grid posted">${shown.filter(p => phase(p) === "posted").map(p => card(p, 99)).join("")}</div></div>`
       : `<div class="grid">${shown.map(card).join("")}</div>`}
-    <p class="empty" id="hnone" ${shown.length && found ? "hidden" : ""}>${shown.length ? `No project here matches “<span id="hqecho">${esc(homeQ)}</span>”.` : "No projects here yet."}</p>`;
+    <p class="empty" id="hnone" ${shown.length && found ? "hidden" : ""}>${shown.length ? `No project here matches “<span id="hqecho">${esc(homeQ)}</span>”. <button class="linkish" data-clearq>Clear the search</button>` : "No projects here yet."}</p>`;
 }
 
 /* ------------------------------------------------------------ the project panel */
@@ -1334,7 +1334,7 @@ function retouchPanel(j) {
   const st = jobData.stages;
   if (!j.done_once || ["done", "skipped"].includes(st.retouch) || st.learn === "done") return "";
   return `<div class="rt"><h3>Retouch in CapCut</h3>
-    <p class="rt-do">Open <b>${esc(jobData.ai_edit || "the AI edit")}</b> ${jobData.ai_edit ? copyBtn(jobData.ai_edit, "the AI edit's name", "Copy name") : ""} in CapCut and fix by hand whatever is off: a cut, a caption, a pop-up, the music. Then tick Retouched.</p>
+    <p class="rt-do">Open <b>${esc(jobData.ai_edit || "the AI edit")}</b> in CapCut and fix by hand whatever is off: a cut, a caption, a pop-up, the music. Then tick Retouched. ${jobData.ai_edit ? copyBtn(jobData.ai_edit, "the AI edit's name", "Copy name") : ""}</p>
     <div class="rt-tick"><!--rt-tick--></div>
     <p class="hint">Optional after that: Learn my changes reads what you changed and teaches your style, so the next edit needs less fixing.</p>
     ${checksBox(j)}</div>`;
@@ -1343,7 +1343,7 @@ function checksBox(j) {   // what Claude says is still off in the copy, until yo
   const open = (j.checks || []).filter(c => !c.done);
   if (!open.length) return "";
   return `<div class="to-check" role="group" aria-labelledby="tc-h"><div class="tc-h" id="tc-h">Still to check in CapCut · ${open.length}</div>${open.map(c =>
-    `<button class="tc-row" data-checked="${c.n}" title="Tick once you have checked it in CapCut"><span class="tc-box" aria-hidden="true"></span><span>${esc(c.text)}</span></button>`).join("")}</div>`;
+    `<button class="tc-row" data-checked="${c.n}" role="checkbox" aria-checked="false" title="Tick once you have checked it"><span class="tc-box" aria-hidden="true"></span><span>${esc(c.text)}</span></button>`).join("")}</div>`;
 }
 document.addEventListener("click", async e => {
   const b = e.target.closest && e.target.closest("[data-checked]");
@@ -1661,7 +1661,7 @@ function learnPanel(L) {
   };
   const ready = open.filter(it => pickOf(it).size).length;
   return `<div class="learn">
-    <h3>What I learned from your changes</h3>${errLine("learn")}
+    <h3>Learn · what I learned from your changes</h3>${errLine("learn")}
     ${open.map(row).join("")}
     ${open.length ? `<div class="hint" style="margin-top:8px">Nothing goes into your style until you press Apply. The ticks are where it goes${L.recipe ? ` (suggested: ${esc(whereName(L.recipe, rs))})` : ""}; “Every video” changes the shared style every recipe starts from.</div>
       ${open.length > 1 ? `<div class="lp-btns"><button class="btn small primary" data-lp-all ${ready ? "" : "disabled"}>Apply all ${ready} as ticked</button><button class="btn small" data-lp-skipall>Skip all</button></div>` : ""}`
@@ -1722,8 +1722,9 @@ function taskLine(t, what) {
   if (t.state === "failed") return `<div class="hint" style="color:var(--bad)">Could not finish ${what}: ${esc(t.error || "")}</div>`;
   return "";
 }
-let voChecksOpen = false;   // "Check before recording", folded to one line by default, kept as you left it across refreshes
-document.addEventListener("toggle", e => { if (e.target.classList && e.target.classList.contains("vo-checks")) voChecksOpen = e.target.open; }, true);
+let voChecksOpen = null;   // "Check before recording": open while checks are left at the voiceover step, else folded; kept as you left it across refreshes
+// only your own clicks count: the default opening fires a toggle too, which must not stick to other jobs
+document.addEventListener("click", e => { const sm = e.target.closest && e.target.closest(".vo-checks > summary"); if (sm) voChecksOpen = !sm.parentElement.open; });
 const voHookAt = (() => { try { return JSON.parse(localStorage.getItem("vo-hook") || "{}"); } catch (e) { return {}; } })();   // the hook you picked to record, per job, kept across reloads (starts on the recommended one)
 function voPanel(V) {
   if (!V || (!V.script && !V.task)) return "";
@@ -1756,8 +1757,8 @@ function voPanel(V) {
     const text = raw.replace(/\b(lines?) (\d+)/gi, (m, w, d) => numOf[+d] ? `${w} ${numOf[+d]}` : m).replace(/\*\*/g, "");
     // a note that asks nothing of you (already confirmed, not used in the script, kept as it is) is not a tick
     const fyi = /^(confirmed|couldn't search|no [a-z ]*(needed|said))/i.test(raw) || /not used in the script|was kept clear|are kept as|doesn't repeat|times follow the timeline/i.test(raw);
-    if (own) (onRow[own] = onRow[own] || []).push({ raw, done, fyi, text: text.replace(/\s*\((?:lines? \d+|hook #?\d+)\)/i, "") });
-    else loose.push({ raw, done, fyi, text });
+    if (own) (onRow[own] = onRow[own] || []).push({ raw, done, fyi, text: text.replace(/\s*\((?:lines? \d+|hook #?\d+)\)/i, ""), where: own === "hook" ? "the hook" : "line " + numOf[refs[0]] });
+    else loose.push({ raw, done, fyi, text, where: "Check before recording" });
   }
   // every check is a tick: amber until you have looked, then quiet. A tick row is a checkbox to a screen reader
   const tick = (c, cls) => c.fyi ? `<span class="${cls.includes("rec-chk") ? "rec-note" : "vc-note"}">${esc(c.text)}</span>`
@@ -1777,11 +1778,15 @@ function voPanel(V) {
       if (toks.some(t => numIn(t, tx))) also.set(x, [...(also.get(x) || []), c]);
     }
   }
-  const chk = x => [...(x.n && onRow["n" + x.n] || []), ...(x.hook && onRow.hook || []), ...(also.get(x) || [])].map(c => tick(c, "rec-chk")).join("");
+  // a mirrored check is a one-line pointer to the full one, the same tick
+  const short = t => t.length > 64 ? t.slice(0, 63).replace(/\s+\S*$/, "") + "…" : t;
+  const chk = x => [...(x.n && onRow["n" + x.n] || []), ...(x.hook && onRow.hook || [])].map(c => tick(c, "rec-chk")).join("")
+    + (also.get(x) || []).map(c => tick({ ...c, text: `Same check as ${c.where}: ${short(c.text)}` }, "rec-chk")).join("");
   // the pill counts every tick left, the ones on lines too; notes fold under the ticks
   const rowTicks = Object.values(onRow).flat().filter(c => !c.fyi), ticks = loose.filter(c => !c.fyi), notes = loose.filter(c => c.fyi);
   const rowOpen = rowTicks.filter(c => !c.done).length, looseOpen = ticks.filter(c => !c.done).length, allOpen = rowOpen + looseOpen;
-  const checksHead = allOpen ? `Check before recording · ${allOpen} left${rowOpen ? ` (${rowOpen} on ${rowOpen === 1 ? "its line" : "their lines"})` : ""}`
+  const noWeb = notes.some(c => /couldn't search online|web access was blocked/i.test(c.raw)) ? " · not searched online" : "";
+  const checksHead = allOpen ? `Check before recording · ${allOpen} left${rowOpen ? ` (${rowOpen} on ${rowOpen === 1 ? "its line" : "their lines"})` : ""}${noWeb}`
     : rowTicks.length + ticks.length ? `✓ Checked before recording · ${rowTicks.length + ticks.length}` : `Notes before recording · ${notes.length}`;
   // the lines carry the timeline's times: a trim in the retouch moves them, so they wait folded until the retouch
   const pre = jobData && jobData.job.done_once && !["done", "skipped"].includes(jobData.stages.retouch);
@@ -1790,9 +1795,9 @@ function voPanel(V) {
         : `<li><span class="rec-at">${esc(x.at)}</span><span class="rec-say">${esc(x.say)}</span>${chk(x)}<button class="vcopy" data-vocopy="${esc(x.say)}" title="Copy this line" aria-label="Copy this line">${COPY_ICON}</button></li>`).join("")}</ol>`;
   const nLines = plural(all.length, "line") + " to record";
   return `<div class="vo"><div class="vo-hd"><h3>Voiceover script</h3>${V.previous ? `<button class="btn small copy" data-voprev ${V.task && V.task.state === "running" ? "disabled" : ""} title="Swap the script with the version the last rewrite replaced. Click again to swap back.">Previous version</button>` : ""}</div>${taskLine(V.task, "the voiceover script")}
-    ${rec.length && pre ? `<details class="vo-later"><summary>Ready · ${nLines}${allOpen ? `, ${plural(allOpen, "check")}` : ""} · for after your retouch</summary>
+    ${rec.length && pre ? `<details class="vo-later"><summary>Ready · ${nLines}${allOpen ? `, ${plural(allOpen, "check")}` : ""}${noWeb} · for after your retouch</summary>
       <p class="vo-later-note">The times are from before your retouch, and a trim in CapCut moves them. Write script again opens once you tick Retouched, so every line fits its gap.</p>` : ""}
-    ${loose.length || rowTicks.length ? `<details class="vo-checks${allOpen ? "" : " ok"}" ${voChecksOpen ? "open" : ""}><summary>${checksHead}</summary>${ticks.length ? `<div class="vc-rows">${ticks.map(c => tick(c, "tc-row vc-row")).join("")}</div>` : ""}${notes.length ? `<div class="vc-notes"><div class="vc-nh">Notes, nothing to tick · ${notes.length}</div>${notes.map(c => tick(c, "")).join("")}</div>` : ""}</details>` : ""}
+    ${loose.length || rowTicks.length ? `<details class="vo-checks${allOpen ? "" : " ok"}" ${(voChecksOpen ?? (allOpen > 0 && !pre)) ? "open" : ""}><summary>${checksHead}</summary>${ticks.length ? `<div class="vc-rows">${ticks.map(c => tick(c, "tc-row vc-row")).join("")}</div>` : ""}${notes.length ? `<div class="vc-notes"><div class="vc-nh">Notes, nothing to tick · ${notes.length}</div>${notes.map(c => tick(c, "")).join("")}</div>` : ""}</details>` : ""}
     ${!rec.length ? "" : pre ? `<div class="rec">${list}</div>`
       : `<div class="rec"><div class="rec-h"><span>${nLines}</span>${all.length > 1 ? `<button class="btn small vcopyall" data-vocopy="${esc(all.join("\n\n"))}" title="Your hook and every line to record, one paragraph each">${COPY_ICON}<span>Copy all ${all.length}</span></button>` : ""}</div>${list}</div>`}
     ${V.script ? `<details ${V.inserted || rec.length ? "" : "open"}><summary>${V.inserted ? "Inserted on the timeline · show the script" : rec.length ? "Full script: every hook, what's on screen, the notes" : "Show the script"}</summary><div class="script">${rec.length ? md(script) : voCopy(md(script))}</div></details>` : ""}
@@ -1905,8 +1910,8 @@ let hookIdx = 0;
 function copyBtn(text, what, label) { return `<button class="btn small cpy" data-vocopy="${esc(text || "")}"${what ? ` aria-label="Copy ${esc(what)}"` : ""}>${COPY_ICON}<span>${label || "Copy"}</span></button>`; }
 function againBtn(card, busy) {
   const prev = (jobData.post.previous || []).includes(card)
-    ? `<button class="btn small copy" data-restore="${card}" ${busy ? "disabled" : ""} title="Swap this card with the version the last rewrite replaced. Click again to swap back.">Previous version</button>` : "";
-  return prev + `<button class="btn small copy" data-again="${card}" ${busy ? "disabled" : ""} title="Write this card again. The current version is kept: Previous version puts it back.">Write again</button>`;
+    ? `<button class="linkish pc-again" data-restore="${card}" ${busy ? "disabled" : ""} title="Swap this card with the version the last rewrite replaced. Click again to swap back.">Previous version</button>` : "";
+  return prev + `<button class="linkish pc-again" data-again="${card}" ${busy ? "disabled" : ""} title="Write this card again. The current version is kept: Previous version puts it back.">Write again</button>`;
 }
 const TASK_WHAT = (k, t) => k === "card" ? `the ${t.card} card` : k === "facts" ? "the fact check" : "the post cards";
 const pcOpen = new Set();   // post texts the user unfolded, by card and field
@@ -1965,7 +1970,7 @@ function postPanel(P) {
     const row = ([f, i]) => `<div class="f-${esc(f.status)}${f.checked ? " f-mine" : ""}">${f.checked ? "✓" : mark[f.status] || "·"} ${esc(f.claim)}${f.note ? ` <span class="hint">: ${esc(f.note)}</span>` : ""}${f.checked ? ` <span class="hint">· you checked it</span>` : ""}</div>`;
     return `<div class="pc" id="r-facts" tabindex="-1"><div class="pc-hd"><b role="heading" aria-level="4">${open.length ? `Facts to check before you post · ${open.length}` : "Facts"}</b></div><div class="facts">
       ${open.map(([f, i]) => { const w = factCards(f, c).map(k => CARD_NAME[k]);
-        return `<div class="f-item"><button class="tc-row f-row${f.status === "wrong" ? " f-bad" : ""}" data-fact="${i}" role="checkbox" aria-checked="false" title="Tick once you have checked it"><span class="tc-box" aria-hidden="true"></span><span>${f.status === "wrong" ? `<span class="f-wrong">Looks wrong:</span> ` : ""}${inVideo(f) ? `<span class="f-vid">In the video · ${inVideo(f)}</span> ` : ""}${esc(f.claim)}</span></button>${f.note ? `<div class="f-sub">${esc(f.note)}${inVideo(f) ? " A fix is in CapCut, not the captions." : ""}</div>` : ""}${w.length ? `<div class="f-sub">Appears in: ${esc(w.join(", "))}</div>` : ""}</div>`; }).join("")}
+        return `<div class="f-item"><button class="tc-row f-row${f.status === "wrong" ? " f-bad" : ""}" data-fact="${i}" role="checkbox" aria-checked="false" title="Tick once you have checked it"><span class="tc-box" aria-hidden="true"></span><span>${f.status === "wrong" ? `<span class="f-wrong">Looks wrong:</span> ` : ""}${inVideo(f) ? `<span class="f-vid">In the video · ${inVideo(f)}</span> ` : ""}${esc(inVideo(f) ? String(f.claim).replace(/\s*\((?:\d+:\d{2}\s*card|card\s*\d+:\d{2}|\d+:\d{2})\)\s*$/i, "") : f.claim)}</span></button>${f.note ? `<div class="f-sub">${esc(f.note)}${inVideo(f) ? " A fix is in CapCut, not the captions." : ""}</div>` : ""}${w.length ? `<div class="f-sub">Appears in: ${esc(w.join(", "))}</div>` : ""}</div>`; }).join("")}
       ${done.length ? (open.length ? `<button class="an-more pc-fold" data-pcfold="facts-ok" aria-expanded="${!shut}">${shut ? `${done.length} confirmed ›` : "Hide confirmed"}</button>${shut ? "" : done.map(row).join("")}` : done.map(row).join("")) : ""}
     </div></div>`;
   };
@@ -2143,7 +2148,7 @@ function jobPage(id) {
   const nextRow = `<div class="nextrow">${errLine("act")}
     <div class="nr-btns" role="group" aria-label="Ask Claude">
       ${retouching ? "" : `<button class="btn small" data-act="learn" ${j.done_once && !jobData.running ? "" : "disabled"} title="Claude reads what you changed by hand in the AI edit; you pick where each change goes">${stages.learn === "done" ? "Learn again" : "Learn my changes"}</button>`}
-      ${retouchingNow && !Object.keys(jobData.post.cards || {}).length ? "" : `<button class="btn small" data-act="post" ${j.done_once && !jobData.post.busy ? "" : "disabled"} title="Optional. Sonnet writes the hooks, YouTube title and description, TikTok and Facebook captions">${Object.keys(jobData.post.cards || {}).length ? "Captions & titles again" : "Captions & titles"}</button>`}
+      ${(retouchingNow || current === "voiceover") && !Object.keys(jobData.post.cards || {}).length ? "" : `<button class="btn small" data-act="post" ${j.done_once && !jobData.post.busy ? "" : "disabled"} title="Optional. Sonnet writes the hooks, YouTube title and description, TikTok and Facebook captions">${Object.keys(jobData.post.cards || {}).length ? "Captions & titles again" : "Captions & titles"}</button>`}
       ${voButtons(j, jobData)}
       ${Array.isArray((jobData.post.cards || {}).facts) ? `<button class="btn small" data-act="facts" ${j.done_once && !jobData.post.busy ? "" : "disabled"} title="Sonnet checks the cards' claims again and replaces the list of facts to check">Fact check again</button>` : ""}
       ${saveRecipeUI(j)}
@@ -2938,14 +2943,14 @@ async function setAside(names, undo) {
   toast(err ? `Couldn't finish: ${err}` : undo ? `Brought back ${what}` : `Set aside ${what}`, err ? null : () => setAside(names, !undo));
 }
 let toastT = null;
-function toast(text, undo) {   // a note at the bottom left for 8 s, with Undo when it can be undone
+function toast(text, undo) {   // a note at the bottom left for 12 s, with Undo when it can be undone
   let t = $("#toast");
   if (!t) { t = document.createElement("div"); t.id = "toast"; t.setAttribute("role", "status"); document.body.appendChild(t); }
   t.innerHTML = `<span>${esc(text)}</span>${undo ? `<button class="btn small" data-toastundo>Undo</button>` : ""}`;
   t.hidden = false;
   const b = t.querySelector("[data-toastundo]");
   if (b) b.onclick = () => { t.hidden = true; undo(); };
-  clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; }, 8000);
+  clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; }, 12000);
 }
 
 /* The grid is one Tab stop: arrows move between cards (up and down by rows), Home and End to the ends */
@@ -2954,6 +2959,11 @@ let gridAt = null;
 const keysUsed = () => +(localStorage.getItem("home-keys") || 0);
 const bumpKeys = () => { try { localStorage.setItem("home-keys", String(keysUsed() + 1)); } catch (e) {} };
 let keysOpen = false;
+// the caption also folds for a mouse user: after 5 days of opening the app (one count per browser session)
+const homeVisits = () => +(localStorage.getItem("home-visits") || 0);
+try { if (!sessionStorage.getItem("home-visit")) { sessionStorage.setItem("home-visit", "1"); localStorage.setItem("home-visits", String(homeVisits() + 1)); } } catch (e) {}
+const keysLearned = () => (keysUsed() >= 5 || homeVisits() >= 5) && !keysOpen;
+document.addEventListener("click", e => { if (e.target.closest && e.target.closest("[data-clearq]")) { homeQ = ""; saveHome(); render(); const q = $("#hq"); if (q) q.focus(); } });
 document.addEventListener("click", e => { if (e.target.closest && e.target.closest("[data-keys]")) { keysOpen = !keysOpen; render(); } });
 function rove() {
   const vis = [...document.querySelectorAll("#app .card.proj:not([hidden])")];

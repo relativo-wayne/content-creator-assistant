@@ -31,7 +31,8 @@ never ask it again:
   place of step 2). `choices.aspect`: `"9:16"` or `"16:9"`.
 - `choices.voiceover`: `"recorded"` (do "Voiceover first"), `"after"` (the user records after the edit: keep 4-8 s
   of quiet, steady shots where it goes and say where in the hand-over) or `"none"`.
-- `choices.add`: the "What to add" ticks: `cut`, `popups` (headline, pop-ups and CTA), `broll`, `motion`
+- `choices.add`: the "What to add" ticks: `cut`, `zooms` (zoom cuts: `"zooms": true` in the plan, plus `punches`
+  when the style's zoom is `on: "key_words"`; see references/plan.md), `popups` (headline, pop-ups and CTA), `broll`, `motion`
   (animations: built silent, the entrance sound comes from the house style), `music` (a music bed under the video).
   Do only what is listed: no `music`, no music bed.
 - `choices.motion_style` and `choices.effort`: the project's animation style and how hard to build (the motion
@@ -211,7 +212,7 @@ From the page the job file already answers this: skip to the music and taste rul
 AskUserQuestion call, skipping what the user already said:
 
 - **Project** (when not named): the 3 newest from `projects`.
-- **What to add** (multiSelect): Cut, Captions and pop-ups, B-roll, Animations, Music.
+- **What to add** (multiSelect): Cut, Zoom cuts, Captions and pop-ups, B-roll, Animations, Music.
 - **B-roll from** (with B-roll): the project's other media (`media` lists it) and the b-roll folder from Settings
   (Recommended, both), or a folder they name.
 

@@ -192,6 +192,56 @@ def media_entries(d):
     return [v for g in meta.get("draft_materials", []) for v in g.get("value", []) if v.get("file_Path")]
 
 
+def font_name(path):
+    """A font file's own name (its full name, else family and style) from its name table, or ""."""
+    import struct
+    try:
+        data = Path(path).read_bytes()
+        n = struct.unpack(">H", data[4:6])[0]
+        recs = {data[12 + 16 * i: 16 + 16 * i]: struct.unpack(">II", data[20 + 16 * i: 28 + 16 * i]) for i in range(n)}
+        off, _ = recs[b"name"]
+        count, so = struct.unpack(">HH", data[off + 2: off + 6])
+        got = {}
+        for i in range(count):
+            pid, eid, lid, nid, ln, o = struct.unpack(">HHHHHH", data[off + 6 + 12 * i: off + 18 + 12 * i])
+            if nid in (1, 2, 4) and pid in (0, 1, 3) and (nid, pid == 1) not in got:
+                raw = data[off + so + o: off + so + o + ln]
+                got[(nid, pid == 1)] = raw.decode("latin-1" if pid == 1 else "utf-16-be", "replace").strip()
+        pick = lambda nid: got.get((nid, False)) or got.get((nid, True)) or ""
+        return pick(4) or " ".join(x for x in (pick(1), pick(2)) if x and x != "Regular")
+    except (OSError, KeyError, struct.error, IndexError):
+        return ""
+
+
+def library_fonts():
+    """Every font CapCut has downloaded (User Data/Cache/effect/<id>/<hash>/font.ttf), by name: [{"id", "path",
+    "title"}], the shape the house style's "font" takes. A title CapCut wrote into a project wins over the file's own
+    name; CapCut's system font comes first."""
+    ud = drafts_root().parent.parent
+    titled = {}
+    for p in drafts_root().glob("*/draft_content.json"):
+        try:
+            for t in load(p)["materials"].get("texts", []):
+                for f in t.get("fonts") or []:
+                    if f.get("resource_id") and f.get("title"):
+                        titled[f["resource_id"]] = f["title"]
+        except (ValueError, KeyError, OSError):
+            continue
+    out, seen = [], set()
+    sysf = system_font()
+    if sysf["path"]:
+        out.append({"id": "", "path": sysf["path"], "title": "CapCut system font"})
+    for f in sorted((ud / "Cache" / "effect").glob("*/*/*")):
+        if f.suffix.lower() not in (".ttf", ".otf"):
+            continue
+        rid = f.parent.parent.name
+        title = titled.get(rid) or font_name(f)
+        if title and rid not in seen:
+            seen.add(rid)
+            out.append({"id": rid, "path": f.as_posix(), "title": title})
+    return out
+
+
 def library_audio():
     """Every audio material saved in the user's projects, by name: CapCut's cached music and sounds."""
     out = {}
@@ -856,6 +906,55 @@ def still_clip(path, edit_dir):
     return out.as_posix()
 
 
+ZOOM_DEFAULT = {"scale": 1.15, "on": "every_cut"}   # Zoom cuts ticked on a recipe with no zoom style of its own
+
+
+def zoom_cuts(plan, hs, shape, keeps, segs, words, b, main, ids):
+    """The Zoom cuts tick ("zooms" in capcut.json): on "every_cut", every other jump cut (the next kept piece from
+    the same file) is punched in; the plan's "punches" ([{"word", "nth"}]) split their piece at the word and punch
+    in the rest of it. Scale from the style's zoom (the plan's own dict wins), centred. Changes segs in place and
+    returns the zoom it applied ({"scale", "on", "per_min"}), or None."""
+    zc = plan.get("zooms")
+    if not zc:
+        return None
+    zm = {**ZOOM_DEFAULT, **hs.get("zoom", {}), **hs.get("zoom" + shape, {}), **(zc if isinstance(zc, dict) else {})}
+    sc = float(zm["scale"])
+    if zm.get("on") == "every_cut":
+        on = False
+        for i, (k, sg) in enumerate(zip(keeps, segs)):
+            on = (not on) if i and k.get("file", main) == keeps[i - 1].get("file", main) else False
+            if on:
+                sg["clip"]["scale"] = {"x": sc, "y": sc}
+    keeps = list(keeps)
+    for pn in plan.get("punches", []):
+        try:
+            t = us(word_at(words, pn["word"], pn.get("nth", 1))["start"])
+        except SystemExit:
+            print(f"punch-in at '{pn['word']}': the word is gone from the cut, skipped")
+            continue
+        j = next((j for j, sg in enumerate(segs) if sg["target_timerange"]["start"] + us(0.3) <= t <
+                  sg["target_timerange"]["start"] + sg["target_timerange"]["duration"] - us(0.5)), None)
+        if j is None:
+            print(f"punch-in at '{pn['word']}': too near a cut, skipped")
+            continue
+        sg, k = segs[j], keeps[j]
+        off = t - sg["target_timerange"]["start"]
+        rest = sg["target_timerange"]["duration"] - off
+        f = k.get("file", main)
+        n = b.video(f, (sg["source_timerange"]["start"] + off) / 1e6, t / 1e6, (t + rest) / 1e6, sc,
+                    volume=sg["volume"], local_id=ids.get(Path(f), ""))
+        n["target_timerange"] = {"start": t, "duration": rest}
+        n["source_timerange"] = {"start": sg["source_timerange"]["start"] + off, "duration": rest}
+        sg["target_timerange"]["duration"] = sg["source_timerange"]["duration"] = off
+        segs.insert(j + 1, n)
+        keeps.insert(j + 1, k)
+    return {k: zm[k] for k in ("scale", "on", "per_min") if k in zm}
+
+
+def zoomed(seg):
+    return ((seg.get("clip") or {}).get("scale") or {}).get("x", 1.0) > 1.02
+
+
 def clip_render(g):
     """The render of a motion clip to place, passed or not: the user keeps every animation that was made, even one
     that missed a check (on its line, instead of its fallback pop-up). "" when it never rendered or came out blank."""
@@ -914,6 +1013,7 @@ def write(name, edit_dir):
     total = max(s["target_timerange"]["start"] + s["target_timerange"]["duration"] for s in segs)
     d["duration"] = total
     end_s = total / 1e6
+    zoom = zoom_cuts(plan, hs, shape, keeps, segs, words, b, main, ids)   # 1b. zoom cuts, when ticked
     tracks = [{"type": "video", "flag": 0, "name": "", "segments": segs}]
 
     # 2. overlays: b-roll (muted) and passed motion clips (cards), one track, never overlapping.
@@ -1134,7 +1234,10 @@ def write(name, edit_dir):
     parts = {"music": bool(mu), "broll": sum(not is_motion(s) for s in over), "motion": sum(is_motion(s) for s in over),
              "headline": n_role("headline"), "cta": n_role("cta"), "popups": n_role("popup") + n_role("label"),
              "captions": sum(len(t["segments"]) for t in tracks if t["type"] == "text" and t.get("flag") == 1),
-             "sounds": sum(len(t["segments"]) for t in tracks if t.get("name") in ("ai-sfx", "ai-pops", "ai-cta"))}
+             "sounds": sum(len(t["segments"]) for t in tracks if t.get("name") in ("ai-sfx", "ai-pops", "ai-cta")),
+             "zooms": sum(zoomed(x) for x in segs)}
+    if zoom:
+        looks["zoom" + shape] = zoom
     save(ed / "written.json", {**looks, "parts": parts, "placed": sorted(placed), "font": font if font.get("path") else None,
                                "card_hold": plan.get("card_hold", hs.get("card_hold", 2.0)),
                                "music" + shape: {"name": mu.get("name", ""), "volume": mu.get("volume", 0.11)} if mu else None,
@@ -1224,9 +1327,9 @@ def voiceover(name, edit_dir, script=None):
 
 # ---------------------------------------------------------------- learn
 
-PART_WORDS = {"music": "the music", "broll": "photos and b-roll clips", "motion": "animations", "headline": "the headline",
+PART_WORDS = {"zooms": "zoom cuts", "music": "the music", "broll": "photos and b-roll clips", "motion": "animations", "headline": "the headline",
               "cta": "the CTA", "captions": "the captions", "sounds": "every sound effect"}
-ONE_WORD = {"broll": "photo or b-roll clip", "motion": "animation"}
+ONE_WORD = {"broll": "photo or b-roll clip", "motion": "animation", "zooms": "zoom cut"}
 
 
 def _key(p):
@@ -1242,7 +1345,7 @@ def parts_written(ed, plan, wr):
     return {"music": bool(plan.get("music")), "broll": len(plan.get("broll", [])),
             "motion": sum(1 for g in gates if clip_render(g)),
             "headline": int(bool(plan.get("headline"))), "cta": int(bool(plan.get("cta"))),
-            "popups": len(plan.get("popups", []))}
+            "popups": len(plan.get("popups", [])), "zooms": 0}
 
 
 def long_music(auds, full):
@@ -1270,7 +1373,8 @@ def parts_now(d, ed, plan, roles, subs, auds, main):
             "motion": sum(1 for m in segs if _key(Path(m.get("path", "")).resolve()).startswith(mdir)),
             "headline": len(roles["headline"]), "cta": len(roles["cta"]),
             "popups": len(roles["popup"]) + len(roles["label"]), "captions": len(subs),
-            "sounds": sum(1 for n, _, _ in auds if n in ("ai-sfx", "ai-pops", "ai-cta"))}
+            "sounds": sum(1 for n, _, _ in auds if n in ("ai-sfx", "ai-pops", "ai-cta")),
+            "zooms": sum(zoomed(x) for x in (main or {}).get("segments", []))}
 
 
 def learn(name, edit_dir):
@@ -1357,6 +1461,17 @@ def learn(name, edit_dir):
     vols = h.setdefault("volumes", {})
     main = next((t for t in d["tracks"] if t["type"] == "video"), None)
     lm = long_music(auds, d.get("duration") or 1)   # the music, in one piece or several
+    ms = (main or {}).get("segments", [])
+    zs = [i for i, x in enumerate(ms) if zoomed(x)]
+    if zs:   # zoom cuts: their size, and whether they sit on jump cuts (the source skips) or inside a piece (a word)
+        vp = {m["id"]: m.get("path", "") for m in d["materials"].get("videos", [])}
+        jump = sum(1 for i in zs if i and vp.get(ms[i - 1]["material_id"]) == vp.get(ms[i]["material_id"]) and abs(
+            ms[i - 1]["source_timerange"]["start"] + ms[i - 1]["source_timerange"]["duration"]
+            - ms[i]["source_timerange"]["start"]) > 50_000)
+        h["zoom" + shape] = {"scale": round(median([ms[i]["clip"]["scale"]["x"] for i in zs]), 2),
+                             "on": "every_cut" if jump and jump >= 0.5 * len(zs) else "key_words"}
+        found.append(f"zoom cuts{shape}: {len(zs)} at {h['zoom' + shape]['scale']}x, on "
+                     + h["zoom" + shape]["on"].replace("_", " "))
     if main and main["segments"] and any(n == "ai-voiceover" or "voiceover" in Path(m.get("path", "")).stem for n, m, _ in auds):
         vols["main_under_voiceover"] = round(median([s.get("volume", 1.0) for s in main["segments"]]), 3)
     for n, m, s in auds:
@@ -1415,15 +1530,17 @@ def learn(name, edit_dir):
     cards = ("headline", "cta", "popups")
     if any(had.get(k) for k in cards) and not any(now.get(k) for k in cards):   # the popups tick is all three
         out.append(("removed every text card (headline, pop-ups and CTA)", "popups", False, "you removed every text card"))
-    for part in ("music", "broll", "motion", "headline", "cta", "captions", "sounds"):
+    for part in ("zooms", "music", "broll", "motion", "headline", "cta", "captions", "sounds"):
         n0, n1, what = had.get(part) or 0, now.get(part) or 0, PART_WORDS[part]
-        tick = part if part in ("music", "broll", "motion") else None
+        tick = part if part in ("zooms", "music", "broll", "motion") else None
         if part in ("headline", "cta") and out and out[0][1] == "popups":
             continue   # said as every text card
         if part == "music" and n1 and not n0:
             out.append(("added by hand: music under the whole edit", "music", True, "you added music by hand"))
+        elif part == "zooms" and n1 and not n0:
+            out.append((f"added by hand: {n1} zoom cut{'s' if n1 > 1 else ''}", "zooms", True, "you added zoom cuts by hand"))
         elif n0 and not n1:
-            line = (f"removed {what}" if part not in ("broll", "motion") else
+            line = (f"removed {what}" if part not in ("broll", "motion", "zooms") else
                     f"removed the only {ONE_WORD[part]}" if n0 == 1 else f"removed all {n0} {what}")
             out.append((line, tick, False, f"you {line}"))
         elif n1 < n0:
@@ -1621,6 +1738,40 @@ def demo():
         assert json.loads(lab["content"])["styles"][0]["size"] == 5 and lab["background_style"] == 0
         sub = next(x for x in d["materials"]["texts"] if x.get("type") == "subtitle")
         assert json.loads(sub["content"])["text"] == "narita!" and json.loads(sub["content"])["styles"][0].get("italic"), sub["content"]
+        # zoom cuts: every other jump cut punched in, a punch word splits its piece, a gone or late word is skipped;
+        # learn says nothing of an untouched write, proposes the size the user changed, and the untick when all go
+        pl = load(ed / "capcut.json")
+        save(ed / "capcut.json", {**pl, "zooms": {"scale": 1.2, "on": "every_cut"},
+                                  "punches": [{"word": "ito"}, {"word": "ano?"}, {"word": "nowhere"}]})
+        assert write("Take - AI edit", ed) == 0
+        dz = load(dp / "draft_content.json")
+        main_z = next(x for x in dz["tracks"] if x["type"] == "video" and x["flag"] == 0)["segments"]
+        got = [(round(x["target_timerange"]["start"] / 1e6, 2), round(x["clip"]["scale"]["x"], 2)) for x in main_z]
+        assert got == [(0.0, 1.0), (0.8, 1.2), (2.0, 1.2)], got   # "ano?" is too near the end, "nowhere" is gone
+        assert sum(x["target_timerange"]["duration"] for x in main_z) == dz["duration"], "the split keeps the length"
+        wz = load(ed / "written.json")
+        assert wz["parts"]["zooms"] == 2 and wz["zoom_tall"] == {"scale": 1.2, "on": "every_cut"}, wz
+        assert learn("Take - AI edit", ed) == 0
+        assert not [x for x in recipes_mod().proposals(ed)["items"] if "zoom" in x.get("key", "") + x.get("part", "")]
+        for x in main_z:
+            if zoomed(x):
+                x["clip"]["scale"] = {"x": 1.35, "y": 1.35}
+        for f in timeline_files(dp):
+            if f.exists():
+                save(f, dz)
+        assert learn("Take - AI edit", ed) == 0
+        zp = [x for x in recipes_mod().proposals(ed)["items"] if x.get("key") == "zoom_tall"]
+        assert zp and zp[0]["field"] == "scale" and zp[0]["new"] == 1.35, zp
+        for x in main_z:
+            x["clip"]["scale"] = {"x": 1.0, "y": 1.0}
+        for f in timeline_files(dp):
+            if f.exists():
+                save(f, dz)
+        assert learn("Take - AI edit", ed) == 0
+        zt = [x for x in recipes_mod().proposals(ed)["items"] if x.get("kind") == "tick" and x["part"] == "zooms"]
+        assert zt and not zt[-1]["on"], zt
+        save(ed / "capcut.json", pl)
+        (ed / "learn.json").unlink()
         # music swapped by hand, laid in back to back pieces each under half the edit, is still the music
         piece = lambda name, dur, kind="music": ("", {"type": kind, "name": name}, {"target_timerange": {"duration": dur}})
         assert long_music([piece("Chill", 30), piece("Chill", 30), piece("Click", 90, "sound"), piece("Short", 20)], 100) == {"Chill"}

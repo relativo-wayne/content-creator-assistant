@@ -60,18 +60,18 @@ DEFAULTS = [
     {"id": "free-form", "name": "Free-form", "aspect": "9:16", "media": "take", "voiceover": "none", "add": ["cut"]},
 ]
 ATOMIC = ("font", "cta_sound", "music", "music_tall", "music_wide")   # change as one value, never field by field
-ADDS = ["cut", "popups", "broll", "motion", "music"]   # the parts an edit can have: the job's ticks, in page order
-PART_NAMES = {"cut": "Cut", "popups": "Headline, pop-ups and CTA", "broll": "B-roll and photos",
+ADDS = ["cut", "zooms", "popups", "broll", "motion", "music"]   # the parts an edit can have: the job's ticks, in page order
+PART_NAMES = {"cut": "Cut", "zooms": "Zoom cuts", "popups": "Headline, pop-ups and CTA", "broll": "B-roll and photos",
               "motion": "Animations", "music": "Music"}
 SKIP_KEYS = ("learned_from",)
 ROLE_NAMES = {"headline": "Headline", "popup": "Pop-up", "label": "Price label", "cta": "CTA", "captions": "Captions",
               "motion": "Animation", "volumes": "Volume of", "fit": "Text fit", "card_hold": "Cards stay up",
-              "overlay_sound": "Pop-up sound", "cta_sound": "CTA sound"}
+              "overlay_sound": "Pop-up sound", "cta_sound": "CTA sound", "zoom": "Zoom cuts"}
 FIELD_NAMES = {"y": "height on screen", "scale": "scale", "size": "font size", "color": "colour", "outline": "outline",
                "outline_width": "outline thickness", "bold": "bold", "italic": "italic", "box": "box behind the text",
                "lowercase": "lowercase", "punctuation": "punctuation", "gaps": "while a card is up",
                "main_under_voiceover": "footage under a voiceover", "voiceover": "voiceover", "sfx": "sound effects",
-               "x": "left-right place", "volume": "volume"}
+               "x": "left-right place", "volume": "volume", "on": "on", "per_min": "a minute"}
 
 
 def home():

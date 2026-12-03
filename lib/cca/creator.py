@@ -2,7 +2,8 @@
 """New recipe from @creator: a few of the creator's own videos -> a recipe that edits like them. Stdlib, ffmpeg.
 
     py creator.py make "<@handle>" [<video|folder|link>...] [--base <recipe>]   the whole run, in the foreground
-    py creator.py setup                 install yt-dlp (downloads their videos from links) in the app's own Python
+    py creator.py setup                 install yt-dlp (downloads their videos from links), numpy and Pillow (measure
+                                        their zoom cuts) in the app's own Python
     py creator.py run <id>              the same for a run the server started (detached)
     py creator.py measure <video>...    the numbers alone, as JSON
     py creator.py demo                  self-check with a stand-in for claude
@@ -13,22 +14,27 @@ downloaded with yt-dlp (in the app's own Python, ~/.content-creator-assistant/ve
 run's videos/ folder. One run, in ~/.content-creator-assistant/creators/<id>/ (id "like-<handle>"):
 
     state.json     {"state": "downloading" | "measuring" | "reading" | "done" | "failed", "handle", "base", "files", "error", ...}
-    measure.json   per video and overall: shot length, cuts a minute, words a minute, pauses, music under the voice
+    measure.json   per video and overall: shot length, cuts a minute, zoom cuts and punch-ins, words a minute,
+                   pauses, music under the voice
     sheets/        contact sheets of each video (a frame every second or two)
+    fonts/         the fonts this CapCut has downloaded, each writing a sample (fonts.json: number, name, file)
     brief.md       what Sonnet reads: the numbers, the sheets, the base recipe's look and how its fields work
-    answer.json    what Sonnet wrote back: the text looks it saw, look rules, the closest animation style
+    answer.json    what Sonnet wrote back: the text looks it saw, look rules, the closest font and animation style
 
-Measured by script (no model): pace (shot length, cuts a minute), talking speed and pauses (when transcription
-is set up), and how loud the music sits under the voice. Read by Sonnet from the frames (one `claude -p --model
-sonnet` turn, Read and Write only): caption, headline, pop-up and CTA looks (colour, outline, box, bold, italic,
-lowercase, height, size), and the animation style closest to the creator's graphics.
+Measured by script (no model): pace (shot length, cuts a minute), zoom cuts and punch-ins (zooms.py, in the app's
+own Python with numpy and Pillow; skipped without them), talking speed and pauses (when transcription is set up), and
+how loud the music sits under the voice. Read by Sonnet from the frames (one `claude -p --model sonnet` turn, Read
+and Write only): caption, headline, pop-up and CTA looks (colour, outline, box, bold, italic, lowercase, height,
+size), the closest of the fonts CapCut has downloaded, and the animation style closest to the creator's graphics.
 
-Kept to what the CapCut write applies: the recipe (recipes/<id>.json) gets the base recipe's format and ticks,
-style overrides for those text roles in the base recipe's shape, card hold, music volume and an animation style;
-its taste file (recipes/<id>.taste.md) gets the pacing rules and the look rules. Values out of range are dropped.
+Kept to what the CapCut write applies: the recipe (recipes/<id>.json) gets the base recipe's format and ticks
+(Zoom cuts ticked when they punch in 2+ times a minute, unticked when measured and they do not), style overrides for
+those text roles in the base recipe's shape, the font, the zoom size and rhythm, card hold, music volume and an
+animation style; its taste file (recipes/<id>.taste.md) gets the pacing rules and the look rules. Values out of
+range are dropped. Slow zoom pushes are measured but not applied (CapCut keyframes are not written yet).
 
 CCA_CLAUDE overrides the claude command (the demo's stand-in), CCA_TASK_MODEL the model (sonnet), CCA_YTDLP the
-yt-dlp command (a JSON list).
+yt-dlp command (a JSON list), CCA_PYTHON the Python that runs zooms.py.
 """
 import json
 import os
@@ -49,6 +55,9 @@ import recipes  # noqa: E402
 import claudecmd  # noqa: E402
 
 TRANSCRIBE = ROOT / "skills" / "cut" / "scripts" / "transcribe.py"
+ZOOMS = HERE / "zooms.py"
+PUNCHES_TO_TICK = 2.0   # punch-ins a minute that make Zoom cuts a part of the recipe
+FONT_ROWS = 30          # fonts on one specimen sheet
 VIDEO_EXT = (".mp4", ".mov", ".m4v", ".mkv", ".webm", ".avi")
 ROLES = ("headline", "popup", "label", "cta", "captions")
 RANGES = {"size": (3, 60), "scale": (0.1, 4.0), "y": (-0.9, 0.9), "outline_width": (0.0, 0.3)}
@@ -194,17 +203,67 @@ def measure_one(path, work):
     return out
 
 
+def app_python():
+    """The Python that has numpy and Pillow for zooms.py (the app's own first), or None."""
+    if os.environ.get("CCA_PYTHON"):
+        return os.environ["CCA_PYTHON"]
+    v = recipes.home() / "venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+    for py in ([str(v)] if v.exists() else []) + [sys.executable]:
+        if subprocess.run([py, "-c", "import numpy, PIL"], capture_output=True).returncode == 0:
+            return py
+    return None
+
+
+def measure_zooms(paths):
+    """{file name: {"seconds", "cuts", "zooms", "zooms_per_min"}} from zooms.py, or None (no numpy and Pillow)."""
+    py = app_python()
+    if not py:
+        return None
+    r = subprocess.run([py, str(ZOOMS), "measure", *map(str, paths)], capture_output=True, text=True,
+                       encoding="utf-8", errors="replace", timeout=3600)
+    try:
+        return {x["file"]: x for x in json.loads(r.stdout)}
+    except ValueError:
+        return None
+
+
+def zoom_summary(per):
+    """Punch-ins and pushes a minute, and for the punches: how big (median) and on what (a cut, or a word inside a
+    shot). Empty when zooms were not measured."""
+    have = [x for x in per if "zooms" in x]
+    mins = sum(x["seconds"] for x in have) / 60
+    if not have or not mins:
+        return {}
+    zs = [z for x in have for z in x["zooms"]]
+    punch = [z for z in zs if z["kind"] == "punch"]
+    out = {"punch_per_min": round(len(punch) / mins, 1),
+           "push_per_min": round(sum(1 for z in zs if z["kind"] == "push") / mins, 1)}
+    if punch:
+        out["zoom_scale"] = round(statistics.median(max(z["scale"], 1 / z["scale"]) for z in punch), 2)
+        out["zoom_on"] = "every_cut" if sum(z["on_cut"] for z in punch) / len(punch) >= 0.7 else "key_words"
+    return out
+
+
 def summary(per):
     med = lambda k: (round(statistics.median([x[k] for x in per if x.get(k) is not None]), 2)
                      if any(x.get(k) is not None for x in per) else None)
     shapes = [x["shape"] for x in per]
     return {"videos": len(per), "shape": max(set(shapes), key=shapes.count) if shapes else None,
             **{k: med(k) for k in ("seconds", "shot_s", "cuts_a_minute", "wpm", "pause_inside_median",
-                                   "pause_inside_p90", "pause_between_median", "music_under_voice_db")}}
+                                   "pause_inside_p90", "pause_between_median", "music_under_voice_db")},
+            **zoom_summary(per)}
 
 
 def measure(paths, work):
     per = [measure_one(p, work) for p in paths]
+    zs = measure_zooms(paths) or {}
+    for x in per:
+        z = zs.get(x["file"])
+        if z:   # its cuts too: frame by frame it finds the jump cuts on a locked-off camera the scene score misses
+            cuts = [t for t in z["cuts"] if 0.2 < t < x["seconds"] - 0.2]
+            x.update(zooms=z["zooms"], zooms_per_min=z["zooms_per_min"], shots=len(cuts) + 1,
+                     shot_s=round(x["seconds"] / (len(cuts) + 1), 2),
+                     cuts_a_minute=round(len(cuts) / x["seconds"] * 60, 1) if x["seconds"] else 0, cuts_by="frames")
     return {"videos": per, "overall": summary(per)}
 
 
@@ -213,7 +272,9 @@ def measure(paths, work):
 def pacing_rules(handle, o):
     rules = []
     if o.get("shot_s"):
-        rules.append(f"Change the picture about every {o['shot_s']:.1f} s (a cut, b-roll, a photo or a punch-in), "
+        how = "a cut, b-roll, a photo or a zoom cut" if (o.get("punch_per_min") or 0) >= PUNCHES_TO_TICK else \
+            "a cut, b-roll or a photo"
+        rules.append(f"Change the picture about every {o['shot_s']:.1f} s ({how}), "
                      f"as {handle} does ({o['cuts_a_minute']:.0f} cuts a minute)")
     if o.get("pause_inside_p90") is not None:
         rules.append(f"Pauses inside a sentence up to {max(0.05, o['pause_inside_p90']):.2f} s, as {handle}")
@@ -245,7 +306,72 @@ def styles_for_brief():
         return []
 
 
-def write_brief(cid, handle, base, m, sheet_files):
+def _ff_path(p):
+    return "'" + Path(p).as_posix().replace(":", "\\:") + "'"
+
+
+def _font_draws(path, tmp):
+    """True when ffmpeg draws with this font file (a broken one crashes the whole sheet)."""
+    vf = tmp.with_suffix(".txt")
+    vf.write_text(f"drawtext=fontfile={_ff_path(path)}:text='Ag 1':fontsize=20:fontcolor=white:x=2:y=2", encoding="utf-8")
+    tmp.unlink(missing_ok=True)
+    try:
+        r = subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=c=black:s=64x32", "-frames:v", "1",
+                            "-/vf", str(vf), "-y", str(tmp)], capture_output=True, timeout=30)
+    except subprocess.SubprocessError:
+        return False
+    return r.returncode == 0 and tmp.exists()
+
+
+def font_sheets(cid):
+    """The fonts this CapCut has downloaded, one name each, drawn on sheets of FONT_ROWS: the number and name in a
+    plain font on the left, a sample in the font itself on the right. Saves fonts/fonts.json. Returns the sheets."""
+    out = folder(cid) / "fonts"
+    shutil.rmtree(out, ignore_errors=True)
+    out.mkdir(parents=True)
+    seen, fonts = set(), []
+    for f in capcut.library_fonts():
+        k = f["title"].lower()
+        if k not in seen and _font_draws(f["path"], out / "test.png"):
+            seen.add(k)
+            fonts.append({"n": len(fonts) + 1, **f})
+    for x in ("test.png", "test.txt"):
+        (out / x).unlink(missing_ok=True)
+    _write(out / "fonts.json", fonts)
+    plain = next((x for x in ("C:/Windows/Fonts/arial.ttf", "/System/Library/Fonts/Supplemental/Arial.ttf",
+                              "/Library/Fonts/Arial.ttf") if os.path.exists(x)), fonts[0]["path"] if fonts else "")
+    sheets = []
+    for k in range(0, len(fonts), FONT_ROWS):
+        part = fonts[k: k + FONT_ROWS]
+        draw = []
+        for i, f in enumerate(part):
+            y = 16 + i * 64
+            name = re.sub(r"[^A-Za-z0-9 .-]", "", f["title"])[:34] or "font"
+            draw.append(f"drawtext=fontfile={_ff_path(plain)}:text='{f['n']}  {name}':fontsize=24:fontcolor=0xbbbbbb:x=16:y={y + 12}")
+            draw.append(f"drawtext=fontfile={_ff_path(f['path'])}:text='THE HOOK 123  the hook':fontsize=44:fontcolor=white:x=520:y={y}")
+        vf = out / f"sheet_{k // FONT_ROWS + 1}.txt"
+        vf.write_text(",".join(draw), encoding="utf-8")
+        png = out / f"sheet_{k // FONT_ROWS + 1}.png"
+        subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", f"color=c=0x1e1e1e:s=1400x{32 + 64 * len(part)}",
+                        "-frames:v", "1", "-/vf", str(vf), "-y", str(png)], capture_output=True, timeout=300)
+        if png.exists():
+            sheets.append(png)
+    return sheets
+
+
+def pick_font(cid, said):
+    """The answer's font (a name from fonts.json, or its number) as the style's font {"id", "path", "title"}."""
+    fonts = _read(folder(cid) / "fonts" / "fonts.json", []) or []
+    said = str(said or "").strip()
+    if not said:
+        return None
+    f = next((x for x in fonts if said.lower() in (x["title"].lower(), str(x["n"]))), None)
+    if not f:
+        f = next((x for x in fonts if said.lower().split(" (")[0] == x["title"].lower()), None)
+    return {"id": f["id"], "path": f["path"], "title": f["title"]} if f and os.path.exists(f["path"]) else None
+
+
+def write_brief(cid, handle, base, m, sheet_files, font_files=()):
     shape = "_tall" if (recipes.get(base) or {}).get("aspect", "9:16") == "9:16" else "_wide"
     st = recipes.style(base) or {}
     look = {r: {**st.get(r, {}), **st.get(r + shape, {})} for r in ROLES}
@@ -259,7 +385,8 @@ def write_brief(cid, handle, base, m, sheet_files):
         "Read every sheet. Then write answer.json in this folder, JSON only, in this shape:",
         "",
         '{"roles": {"captions": {...}, "headline": {...}, "popup": {...}, "cta": {...}, "label": {...}},',
-        ' "rules": ["short look rules, one line each"], "motion_style": "<id>", "card_hold": 1.5, "seen": "one line"}',
+        ' "rules": ["short look rules, one line each"], "font": "<name>", "motion_style": "<id>", "card_hold": 1.5,',
+        ' "seen": "one line"}',
         "",
         "roles: only the text roles you actually see in their videos (leave the others out). For each, only the fields",
         "you can see; leave a field out rather than guess. Fields:",
@@ -274,10 +401,13 @@ def write_brief(cid, handle, base, m, sheet_files):
         "",
         "rules: up to 6 short rules about their look that the fields cannot hold (how many words a caption shows, a",
         "word highlighted in another colour, emoji, where the hook sits, how long text stays up). Only what an editor",
-        "adds in CapCut (text, captions, graphics, zooms, b-roll): never how the video was filmed (framing, light,",
-        "place). No pacing: that is measured. Plain English.",
+        "adds in CapCut (text, captions, graphics, b-roll): never how the video was filmed (framing, light,",
+        "place). No pacing, zooms or punch-ins: those are measured. Plain English.",
         "card_hold: seconds a pop-up or headline stays up, if you can tell (0.5 to 5), else leave it out.",
         "motion_style: the id below closest to their graphics, or null if they use none.",
+        *(["font: the name (as written on the left) of the font below closest to the letters of their captions and",
+           "headline: weight, width, rounded or square, serif or not. null if none is close. The fonts this CapCut has:",
+           *[f"- {p.as_posix()}" for p in font_files]] if font_files else []),
         "seen: one line on what their look is.",
         "",
         f"The recipe starts from \"{(recipes.get(base) or {}).get('name', base)}\"; its look now:",
@@ -369,6 +499,18 @@ def save_recipe(cid, handle, base, m, answer):
         st = recipes.style(base) or {}
         mu = st.get("music" + shape) or st.get("music") or {}
         over["music" + shape] = {"name": mu.get("name", ""), "volume": vol}
+    font = pick_font(cid, answer.get("font"))
+    if font:
+        over["font"] = font
+    o = m["overall"]
+    add = list(b["add"])
+    if "punch_per_min" in o:   # zooms measured: they decide the Zoom cuts tick
+        if o["punch_per_min"] >= PUNCHES_TO_TICK and o.get("zoom_scale"):
+            add = [a for a in recipes.ADDS if a in add or a == "zooms"] + [a for a in add if a not in recipes.ADDS]
+            over["zoom" + shape] = {"scale": min(1.6, max(1.05, o["zoom_scale"])), "on": o["zoom_on"],
+                                    "per_min": o["punch_per_min"]}
+        else:
+            add = [a for a in add if a != "zooms"]
     ms = answer.get("motion_style")
     try:
         import motion
@@ -377,7 +519,7 @@ def save_recipe(cid, handle, base, m, answer):
         ms = None
     old = recipes.get(cid)
     r = {"id": cid, "name": f"Like {handle}", "aspect": b["aspect"], "media": b["media"], "voiceover": b["voiceover"],
-         "add": list(b["add"]), "overrides": over, "motion_style": ms,
+         "add": add, "overrides": over, "motion_style": ms,
          "creator": {"handle": handle, "from": [v["file"] for v in m["videos"]], "made": time.strftime("%Y-%m-%d"),
                      "base": base, "seen": str(answer.get("seen") or "")[:200], "measured": m["overall"]}}
     recipes._write(recipes.folder() / f"{cid}.json", r)
@@ -389,6 +531,9 @@ def save_recipe(cid, handle, base, m, answer):
     (recipes.folder() / f"{cid}.taste.md").write_text("\n".join(text) + "\n", encoding="utf-8")
     recipes.log(cid, ("made again" if old else "made") + f" from {len(m['videos'])} of {handle}'s videos "
                 f"(starting from {b['name']}): {len(over)} style settings, {len(rules)} rules"
+                + (f", font {font['title']}" if font else "")
+                + (f", zoom cuts {over['zoom' + shape]['scale']:g}x on {over['zoom' + shape]['on'].replace('_', ' ')}"
+                   if "zoom" + shape in over else "")
                 + (f", animation style {ms}" if ms else ""))
     return r
 
@@ -414,8 +559,8 @@ def setup():
     if not py.exists():
         print(f"Making the app's own Python in {v}")
         subprocess.run([sys.executable, "-m", "venv", str(v)], check=True)
-    print("Installing yt-dlp (downloads a creator's videos from their links)")
-    return subprocess.run([str(py), "-m", "pip", "install", "-q", "-U", "yt-dlp"]).returncode
+    print("Installing yt-dlp (downloads a creator's videos from their links), numpy and Pillow (measure their zooms)")
+    return subprocess.run([str(py), "-m", "pip", "install", "-q", "-U", "yt-dlp", "numpy", "pillow"]).returncode
 
 
 def download(cid, links):
@@ -464,7 +609,7 @@ def run(cid):
             _set(cid, state="downloading", note=f"Downloading {handle}'s videos")
             files = list(dict.fromkeys(files + download(cid, s["links"])))[:MAX_VIDEOS]
             _set(cid, files=[str(f) for f in files])
-        _set(cid, state="measuring", note=f"Measuring {len(files)} videos (cuts, pace, music)")
+        _set(cid, state="measuring", note=f"Measuring {len(files)} videos (cuts, zooms, pace, music)")
         m = measure(files, folder(cid))
         _write(folder(cid) / "measure.json", m)
         sheets = []
@@ -475,7 +620,7 @@ def run(cid):
             sheets += sorted(out.glob("sheet_*.jpg")) + sorted(out.glob("sheet_*.png"))
         if not sheets:
             raise RuntimeError("no contact sheets came out of the videos")
-        write_brief(cid, handle, base, m, sheets)
+        write_brief(cid, handle, base, m, sheets, font_sheets(cid))
         _set(cid, state="reading", note="Sonnet is reading their look from the frames")
         answer = ask_sonnet(cid)
         r = save_recipe(cid, handle, base, m, answer)
@@ -536,7 +681,8 @@ json.dump({"roles": {"captions": {"color": "#FFE500", "outline": "#000000", "y":
                                   "scale": 2.4, "size": 999, "font": "Comic"},
                      "headline": {"box": "#ffffff", "bold": True, "y": 0.6}, "logo": {"color": "#123456"}},
            "rules": ["Captions show two words at a time", "", "The hook sits in a white box"],
-           "motion_style": "no-such-style", "card_hold": 1.2, "seen": "yellow captions, white boxed hook"},
+           "motion_style": "no-such-style", "card_hold": 1.2, "seen": "yellow captions, white boxed hook",
+           "font": "Arial" if "Arial" in (d / "fonts" / "fonts.json").read_text(encoding="utf-8") else "no such font"},
           open(d / "answer.json", "w"))
 print(json.dumps({"type": "result", "is_error": False, "result": "saved"}))
 '''
@@ -570,9 +716,21 @@ def demo():
     assert sp["pause_inside_median"] == 0.1 and sp["wpm"] and len(sp["spans"]) == 10, sp
     assert music_under([(0.1, -20), (0.15, -20)] * 10 + [(5.0, -40)] * 10, [(0, 0.3), (6, 6.3)]) == 20.0
     assert music_volume(20) == 0.1 and music_volume(50) is None and music_volume(None) is None
+    py = app_python()   # the real app's Python (numpy, Pillow), found before the demo's own data folder
+    if py:
+        os.environ["CCA_PYTHON"] = py
     with tempfile.TemporaryDirectory() as t:
         t = Path(t)
         os.environ["CCA_HOME"] = str(t / "home")
+        # a CapCut of its own: no projects, one downloaded font (a copy of Arial, where there is one)
+        ud = t / "User Data"
+        os.environ["CAPCUT_DRAFTS"] = str(ud / "Projects" / "com.lveditor.draft")
+        (ud / "Projects" / "com.lveditor.draft").mkdir(parents=True)
+        arial = next((Path(x) for x in ("C:/Windows/Fonts/arial.ttf", "/System/Library/Fonts/Supplemental/Arial.ttf",
+                                        "/Library/Fonts/Arial.ttf") if os.path.exists(x)), None)
+        if arial:
+            (ud / "Cache" / "effect" / "555" / "abc").mkdir(parents=True)
+            shutil.copy(arial, ud / "Cache" / "effect" / "555" / "abc" / "font.ttf")
         os.environ["CCA_NO_RUNNER"] = "1"
         fake = t / "fake_claude.py"
         fake.write_text(FAKE, encoding="utf-8")
@@ -634,6 +792,32 @@ def demo():
         start("@Shan.Sebastian", "talking-head", [vids])
         assert run("like-shan-sebastian") == 1 and "did not write the look" in state("like-shan-sebastian")["error"]
         assert recipes.get("like-shan-sebastian")["overrides"]["card_hold"] == 1.2
+        if arial:   # the font: the sheets list it, Sonnet names it, the recipe holds the downloaded file
+            assert capcut.font_name(arial) == "Arial"
+            f = r["overrides"]["font"]
+            assert f["title"] == "Arial" and f["id"] == "555" and f["path"].endswith("555/abc/font.ttf"), f
+            assert "fonts/sheet_1.png" in (folder("like-shan-sebastian") / "brief.md").read_text(encoding="utf-8")
+        assert "zooms" not in r["add"] and "zoom_tall" not in o, "no punch-ins measured, no Zoom cuts"
+        assert "or a photo)" in taste and "zoom cut" not in taste
+        # a creator who punches in: Zoom cuts ticked with their size and rhythm, the pace rule names it
+        if py:
+            os.environ["CCA_CLAUDE"] = json.dumps([sys.executable, str(fake)])
+            zv = t / "zoomer"
+            zv.mkdir()
+            subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=216x384:d=4:r=30", "-filter_complex",
+                            "[0]split[a][b];[a]trim=0:2,setpts=PTS-STARTPTS[a1];[b]trim=2:4,setpts=PTS-STARTPTS,"
+                            "crop=iw/1.25:ih/1.25,scale=216:384,setsar=1[b1];[a1][b1]concat=n=2:v=1[o]",
+                            "-map", "[o]", "-pix_fmt", "yuv420p", "-y", str(zv / "punch.mp4")], check=True)
+            start("@zoomer", "talking-head", [zv])
+            assert run("like-zoomer") == 0, state("like-zoomer")
+            z = recipes.get("like-zoomer")
+            assert z["add"].index("zooms") == 1 and z["overrides"]["zoom_tall"] == {"scale": 1.25, "on": "every_cut",
+                                                                                     "per_min": 15.0}, z
+            assert "zoom cut)" in (recipes.folder() / "like-zoomer.taste.md").read_text(encoding="utf-8")
+            assert "zoom cuts 1.25x on every cut" in recipes.history("like-zoomer")[-1]["change"]
+        else:
+            print("zoom part skipped: no Python with numpy and Pillow (py lib/cca/creator.py setup)")
+    os.environ.pop("CAPCUT_DRAFTS", None)
     print("creator demo ok")
     return 0
 

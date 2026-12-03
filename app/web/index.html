@@ -501,7 +501,7 @@
 <div id="drawer"></div>
 <script>
 const STAGE_NAMES = { edit: "Edit", retouch: "Retouch", learn: "Learn", voiceover: "Voiceover", post: "Post" };
-const ADD_NAMES = { cut: "Cut", popups: "Pop-ups and headline", broll: "B-roll", motion: "Animations", music: "Music" };
+const ADD_NAMES = { cut: "Cut", zooms: "Zoom cuts", popups: "Pop-ups and headline", broll: "B-roll", motion: "Animations", music: "Music" };
 const VO_NAMES = { recorded: "Already recorded", after: "Record after the edit", none: "None" };
 const HOME = (() => { try { return JSON.parse(sessionStorage.getItem("home") || "{}"); } catch (e) { return {}; } })();
 let data = null, last = "", filter = HOME.filter || "all";   // "all", "needs" or a PHASES id
@@ -1880,8 +1880,8 @@ function recipesPage() {
         <div class="run-acts"><button class="btn small" data-cretry="${esc(x.handle)}" data-cbasev="${esc(x.base || "")}">Try again</button><button class="btn small" data-cdismiss="${esc(x.id)}">Dismiss</button></div>` : ""}
       </div>`; }).join("")}
     <div class="row">
-      <p class="hint creator-hint" style="margin-top:0">Give their @handle, links, or videos you saved. A handle alone gets their 3 newest TikToks. The app measures their pace, pauses and music; Claude (Sonnet) reads their text look from the frames.</p>
-      <p class="hint creator-hint">The recipe keeps what the CapCut edit can use: text looks, sizes and heights, pacing rules, music volume and an animation style.</p>
+      <p class="hint creator-hint" style="margin-top:0">Give their @handle, links, or videos you saved. A handle alone gets their 3 newest TikToks. The app measures their pace, pauses, zoom cuts and music; Claude (Sonnet) reads their text look and closest font from the frames.</p>
+      <p class="hint creator-hint">The recipe keeps what the CapCut edit can use: text looks, sizes and heights, the closest font you have in CapCut, zoom cuts (how big and how often), pacing rules, music volume and an animation style.</p>
       <div class="sec"><label class="k block" for="chandle">Creator</label><input id="chandle" ${input} placeholder="@handle or a link to their profile" value="${esc(cform.handle)}"></div>
       <div class="sec"><div class="k" id="cbase-l">Start from</div><div class="chips flush" role="group" aria-labelledby="cbase-l">${data.recipes.filter(r => !r.creator).map(r => `<button class="chip ${cform.base === r.id ? "on" : ""}" data-cbase="${r.id}" aria-pressed="${cform.base === r.id}">${esc(r.name)}</button>`).join("")}</div>
         <div class="hint">The new recipe takes this one's shape, voiceover and "What to add" ticks.</div></div>

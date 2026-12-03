@@ -58,7 +58,7 @@ import post  # noqa: E402
 
 VERSION = "0.1.0"
 STAGES = jobs.STAGES
-ADDS = ["cut", "popups", "broll", "motion", "music"]
+ADDS = ["cut", "zooms", "popups", "broll", "motion", "music"]
 
 
 def recipe_rows():
@@ -838,7 +838,9 @@ def upload(name, fname, stream, size, handle=None):
     folder). The same file again (same name and size) is kept, not copied twice; another file with that name gets
     a number."""
     folder = newproject.clean_name(name) if not handle else creator.clean_handle(handle)
-    fname = newproject.clean_name(Path(fname or "").name)
+    raw = Path(fname or "").name   # a long name is shortened, never its extension (a camera's 100-letter .MOV name)
+    ext = Path(raw).suffix if re.fullmatch(r"\.[A-Za-z0-9]{1,5}", Path(raw).suffix) else ""
+    fname = (newproject.clean_name(Path(raw).stem if ext else raw) + ext) if raw else ""
     if not folder or not fname:
         raise ValueError("A name and a file name are needed")
     allowed = creator.VIDEO_EXT if handle else newproject.VIDEO_EXT + newproject.IMAGE_EXT
@@ -929,6 +931,21 @@ def creator_start(body):
 
 # ---------------------------------------------------------------- HTTP
 
+class Counted:
+    """A request body that counts what was read, so a refused upload can read the rest before answering."""
+    def __init__(self, f):
+        self.f, self.got = f, 0
+
+    def read(self, k):
+        b = self.f.read(k)
+        self.got += len(b)
+        return b
+
+    def drain(self, size):
+        while self.got < size and self.read(min(1 << 20, size - self.got)):
+            pass
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
@@ -1000,8 +1017,13 @@ class Handler(BaseHTTPRequestHandler):
             n = int(self.headers.get("Content-Length") or 0)
             if path == "/api/upload":   # raw bytes, not JSON
                 q = parse_qs(urlparse(self.path).query)
-                return self.js(upload((q.get("project") or [""])[0], (q.get("file") or [""])[0], self.rfile, n,
-                                      handle=(q.get("creator") or [None])[0]))
+                body = Counted(self.rfile)
+                try:
+                    return self.js(upload((q.get("project") or [""])[0], (q.get("file") or [""])[0], body, n,
+                                          handle=(q.get("creator") or [None])[0]))
+                except ValueError:   # read the rest first: an answer while the browser still sends the file reads
+                    body.drain(n)    # there as "Failed to fetch", not the reason
+                    raise
             body = json.loads(self.rfile.read(n).decode("utf-8") or "{}") if n else {}
             if path == "/api/jobs":
                 return self.js(start_job(body))
@@ -1305,6 +1327,13 @@ def demo():
             assert Path(u["path"]) == t / "clips" / "Beach day" / "day1.mp4" and Path(u["path"]).read_bytes() == raw
             assert upload("Beach day", "day1.mp4", io.BytesIO(raw), len(raw)).get("kept"), "the same file is not copied twice"
             assert Path(upload("Beach day", "day1.mp4", io.BytesIO(raw + b"x"), len(raw) + 1)["path"]).name == "day1 (2).mp4"
+            long = "20260227-064613_PH-Batangas-Van-D1_BROLL_Van-Interior-Road-Ahead-Driver-Passenger-Morning.MOV"
+            lu = Path(upload("Long names", long, io.BytesIO(raw), len(raw))["path"])
+            assert lu.suffix == ".MOV" and lu.stem == long[:80] and lu.read_bytes() == raw, lu   # shortened, still a video
+            cb = Counted(io.BytesIO(b"x" * 3_000_000))
+            cb.read(10)
+            cb.drain(3_000_000)
+            assert cb.got == 3_000_000, "a refused upload is read to its end before the answer"
             for bad in (("Beach day", "notes.txt"), ("", "a.mp4")):
                 try:
                     upload(*bad, io.BytesIO(b"x"), 1)

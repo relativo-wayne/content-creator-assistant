@@ -132,10 +132,16 @@
   .home-top.split .ht-main > h2:first-child, .home-top.split .ht-side > h2:first-child { margin-top: 4px; }
   .home-top.split .actions { grid-template-columns: 1fr; gap: 10px; margin: 0; max-width: none; }
   .home-top.split .action { padding: 12px 14px; }
-  @media (max-width: 1100px) {   /* one column: the side column stacks under, its two actions side by side again */
+  @media (max-width: 1200px) {   /* one column: starting a new edit shrinks to one line of small buttons, so the grid's
+                                    stage lines stay above the fold */
     .home-top.split { grid-template-columns: 1fr; }
-    .home-top.split .ht-side > h2:first-child { margin-top: 28px; }
-    .home-top.split .actions { grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); max-width: 900px; }
+    .home-top.split .ht-side { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 18px 0 4px; }
+    .home-top.split .ht-side > h2:first-child { margin: 0; }
+    .home-top.split .actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; max-width: none; }
+    .home-top.split .action { width: auto; padding: 5px 12px 5px 6px; gap: 8px; }
+    .home-top.split .actions.quiet .action .ico { width: 26px; height: 26px; border-radius: 6px; }
+    .home-top.split .actions.quiet .action .ico svg { width: 15px; height: 15px; }
+    .home-top.split .actions.quiet .action .title { font-size: var(--fs-sm); }
   }
   .actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; margin: 4px 0 22px; max-width: 900px; }
   .action { display: flex; gap: 14px; align-items: center; text-align: left; width: 100%; padding: 14px 16px; border: 1.5px solid var(--accent); border-radius: var(--radius); background: #f3f7ff; color: var(--ink); font: inherit; cursor: pointer; transition: background .12s, box-shadow .12s, transform .12s; }
@@ -181,11 +187,13 @@
   .drawer details.again > summary { cursor: pointer; font-weight: 600; }
   .drawer .aside { margin: -4px 0 12px; display: flex; gap: 10px; align-items: center; }
   .drawer .aside .btn { flex: none; white-space: nowrap; }
-  /* Set aside from the grid: a small button on the thumbnail, shown on hover or when the card has focus */
-  .qaside { position: absolute; bottom: 6px; left: 6px; z-index: 1; display: none; border: 0; border-radius: 10px; padding: 2px 8px;
+  /* The card opens its job; the project and Set aside are small buttons on the thumbnail, shown on hover or focus */
+  .qbtns { position: absolute; bottom: 6px; left: 6px; z-index: 1; display: none; gap: 4px; }
+  .qaside { border: 0; border-radius: 10px; padding: 2px 8px;
             background: rgba(28,28,26,.82); color: #fff; font: inherit; font-size: var(--fs-label); font-weight: 600; cursor: pointer; }
   .qaside:hover { background: var(--ink); }
-  .card.proj:hover .qaside, .card.proj:focus-within .qaside, .card.proj:focus .qaside { display: block; }
+  .card.proj:hover .qbtns, .card.proj:focus-within .qbtns, .card.proj:focus .qbtns { display: flex; }
+  .card.proj:has(.qbtns):hover .learned, .card.proj:has(.qbtns):focus .learned, .card.proj:has(.qbtns):focus-within .learned { visibility: hidden; }   /* the buttons take its corner's row */
   .bulk { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; margin: -4px 0 14px; font-size: var(--fs-sm); color: var(--ink-2); }
   #toast { position: fixed; left: 24px; bottom: 24px; z-index: 20; display: flex; gap: 14px; align-items: center; padding: 10px 12px 10px 16px;
            border-radius: var(--radius); background: var(--ink); color: #fff; font-size: var(--fs-sm); box-shadow: var(--shadow); }
@@ -211,7 +219,7 @@
   .hint { color: var(--muted); font-size: var(--fs-xs); }
 
   /* the job page */
-  .job { display: grid; grid-template-columns: var(--job-left, clamp(340px, 26vw, 440px)) 12px minmax(280px, 1fr) 12px var(--job-right, 320px); gap: 2px; height: calc(100vh - 56px - 24px - 31px - 16px); }   /* header, top padding, crumbs, bottom padding: no page scroll */
+  .job { display: grid; grid-template-columns: var(--job-left, clamp(340px, 26vw, 440px)) 12px minmax(280px, 1fr) 12px var(--job-right, 320px); gap: 2px; height: calc(100vh - 56px - 24px - 39px - 16px); }   /* header, top padding, crumbs (31px and 8px under), bottom padding: no page scroll */
   .job.noscript { grid-template-columns: var(--job-left, clamp(340px, 26vw, 440px)) 12px minmax(280px, 1fr); }
   /* a done job: everything left to do is in Results, so Results takes the free width and the chat a fixed one */
   .job.done { grid-template-columns: minmax(480px, 1fr) 12px min(var(--job-mid, 360px), 440px) 12px min(var(--job-right, 260px), 320px); }
@@ -284,12 +292,7 @@
   .tools { align-self: flex-start; display: flex; flex-direction: column; gap: 4px; }
   .tools-run { align-self: flex-start; background: none; border: 0; padding: 4px 12px; margin: -4px 0; min-height: 24px; color: var(--muted); font-size: var(--fs-xs); cursor: pointer; text-align: left; }
   .tools-run:hover { color: var(--ink); }
-  .done-banner { margin-top: 8px; padding: 6px 6px 6px 10px; border-radius: 8px; background: #e3f4e8; color: var(--ink); font-size: var(--fs-sm); }
-  .db-row { display: flex; align-items: center; gap: 6px; }
-  .done-banner svg { color: var(--good-ink); flex: none; }
   .db-k { flex: none; color: var(--good-ink); }
-  .done-banner b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
-  .done-banner .btn { flex: none; }
   .jbar { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; margin-top: 10px; }
   .js .seg { display: block; height: 4px; border-radius: 999px; background: var(--todo); }
   .js.done .seg { background: var(--good); }
@@ -490,7 +493,14 @@
   .badge.pop { background: var(--amber-tint); color: var(--amber-ink); }
   .badge.roll { background: #e3edff; color: #1d4fb8; }
   .badge.cut { background: #fde8e6; color: var(--bad); }
-  .crumbs { margin-bottom: 12px; font-size: var(--fs-sm); color: var(--muted); }
+  .crumbs { display: flex; align-items: center; justify-content: space-between; gap: 12px; height: 31px; margin-bottom: 8px; font-size: var(--fs-sm); color: var(--muted); }
+  .cr-path { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* the AI edit to open in CapCut: one line in the crumbs row, so the Progress card stays short */
+  .incap { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 60%; padding: 2px 4px 2px 8px; border-radius: 8px; background: #e3f4e8; color: var(--ink); }
+  .incap svg { color: var(--good-ink); flex: none; }
+  .incap b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+  .incap .btn { flex: none; }
+  .feed-more { display: block; margin: 0 auto 10px; font: inherit; font-size: var(--fs-xs); color: #2459c9; background: none; border: 0; text-decoration: underline; cursor: pointer; }
   .crumbs a { color: var(--ink-2); text-underline-offset: 2px; }
   .crumbs a:hover { color: var(--ink); }
   .skip { position: absolute; left: -9999px; top: 8px; z-index: 10; }
@@ -708,10 +718,10 @@ function card(p) {
   const sel = panel && panel.name === p.name ? " sel" : "";
   const canAside = !busy && (p.set_aside || phase(p) !== "posted");   // a posted video is finished: nothing to set aside
   return `<div class="card proj${sel}" data-project="${esc(p.name)}" ${p.job ? `data-job="${esc(p.job.id)}"` : ""} role="button" tabindex="0" ${findQ(p.name) ? "" : "hidden"}
-      aria-label="${esc(p.name)}: ${nDone} of ${steps.length}, ${esc(stageLine(p))}${flags.map(f => ", " + f[0].toLowerCase()).join("")}${p.learn_open ? `, ${p.learn_open} to place` : ""}${p.checks_open ? `, ${p.checks_open} to check in CapCut` : ""}.${p.job ? " Enter opens the job page, Space the project." : ""}${canAside ? ` S to ${p.set_aside ? "bring back" : "set aside"}` : ""}${fix ? `. ${esc(fix)}` : ""}"
+      aria-label="${esc(p.name)}: ${nDone} of ${steps.length}, ${esc(stageLine(p))}${flags.map(f => ", " + f[0].toLowerCase()).join("")}${p.learn_open ? `, ${p.learn_open} to place` : ""}${p.checks_open ? `, ${p.checks_open} to check in CapCut` : ""}.${p.job ? " Opens the job page; Space opens the project." : ""}${canAside ? ` S to ${p.set_aside ? "bring back" : "set aside"}` : ""}${fix ? `. ${esc(fix)}` : ""}"
       title="${p.ai_edit ? "AI edit: " + esc(p.ai_edit) : "Not edited yet"}">
-    <div class="thumb">${tag}${busy}${learnMark(p)}${!canAside ? "" : `<button class="qaside" data-qaside="${esc(p.name)}" data-undo="${p.set_aside ? 1 : ""}" tabindex="-1"
-        title="${p.set_aside ? "Bring it back into Home's counts" : "Won't finish it? Hide it from Home's counts (S)"}">${p.set_aside ? "Bring back" : "Set aside"}</button>`}<img loading="lazy" src="/thumb/${encodeURIComponent(p.name)}" alt="" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'none',textContent:'No preview'}))"></div>
+    <div class="thumb">${tag}${busy}${learnMark(p)}${!canAside && !p.job ? "" : `<span class="qbtns">${p.job ? `<button class="qaside" data-qproj="${esc(p.name)}" tabindex="-1" title="The project: its files, recipe and edits (Space)">Project</button>` : ""}${!canAside ? "" : `<button class="qaside" data-qaside="${esc(p.name)}" data-undo="${p.set_aside ? 1 : ""}" tabindex="-1"
+        title="${p.set_aside ? "Bring it back into Home's counts" : "Won't finish it? Hide it from Home's counts (S)"}">${p.set_aside ? "Bring back" : "Set aside"}</button>`}</span>`}<img loading="lazy" src="/thumb/${encodeURIComponent(p.name)}" alt="" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'none',textContent:'No preview'}))"></div>
     <div class="body">
       <div class="name" title="${esc(p.name)}">${esc(p.name)}</div>
       <div class="meta" title="Changed ${esc(fullDate(p.changed))}${recipe ? ` · ${esc(recipe.name)}` : ""}">${ago(p.changed)} · ${esc(recipeShort(recipe))}</div>
@@ -792,7 +802,7 @@ function projectsPage() {
         <input type="search" id="hq" placeholder="Search projects  ( / )" aria-label="Search projects by name" value="${esc(homeQ)}">
         <select id="hsort" aria-label="Sort projects">${[["changed", "Last changed"], ["name", "Name"], ["stage", "Stage"]].map(([k, v]) => `<option value="${k}" ${homeSort === k ? "selected" : ""}>${v}</option>`).join("")}</select>
       </span></div>
-    <p class="keys" aria-hidden="true">On a card: <kbd>Enter</kbd> opens the job · <kbd>Space</kbd> the project · <kbd>S</kbd> sets it aside · arrows move</p>
+    <p class="keys" aria-hidden="true">Click a card or press <kbd>Enter</kbd> for its job · <kbd>Space</kbd> or its Project button for the project · <kbd>S</kbd> sets it aside · arrows move</p>
     ${filter !== "aside" && deadNames.length > 1 ? `<div class="bulk"><span>${deadNames.length} projects can't be edited: every file they use was moved or deleted.</span>
       <button class="btn small" data-asideall>Set all ${deadNames.length} aside</button></div>` : ""}
     ${filter === "all" && shown.some(p => phase(p) === "posted") && shown.some(p => phase(p) !== "posted")
@@ -1220,7 +1230,7 @@ function jobStatus(j, aiEdit, learnOpen, stages) {   // {pill, line}: where the 
     const toCheck = (j.checks || []).filter(c => !c.done).length;
     // a finished job is not a finished video: green only once it is posted; until then the bar names the next step
     return { pill: toCheck ? pill("wait", `${toCheck} to check`) : stages && stepLine(stages) === "Posted" ? pill("good", "Posted") : "",
-      line: `<div class="done-banner"><div class="db-row">${CHECK_ICON}<span class="db-k">In CapCut as</span><b title="${esc(name)}. Every layer can be changed there.">${esc(name)}</b><button class="btn small" data-copyname="${esc(name)}">Copy name</button></div></div>${place}` };
+      line: place, cap: `<span class="incap">${CHECK_ICON}<span class="db-k">In CapCut as</span><b title="${esc(name)}. Every layer can be changed there.">${esc(name)}</b><button class="btn small" data-copyname="${esc(name)}">Copy name</button></span>` };
   }
   if (j.state === "waiting") return { pill: pill("wait", "Waiting for you"), line: esc(j.needs || "Reply to Claude") };
   if (j.state === "queued") return { pill: pill("work live", "Starting"), line: "Starting Claude…" };
@@ -1372,6 +1382,8 @@ document.addEventListener("keydown", e => {
   nrMoreOpen = false; const d = document.querySelector(".nr-more[open]"); if (d) { d.open = false; d.querySelector("summary").focus(); }
 });
 const toolOpen = new Set();   // folded runs of tool lines the user opened, by the index of their first line
+const chatAll = new Set();   // jobs whose whole chat is unfolded
+document.addEventListener("click", e => { if (e.target.closest && e.target.closest("[data-chatall]") && jobData) { chatAll.add(jobData.job.id); render(); } });
 let qShowAll = false, stepsOpen = null;   // stepsOpen: the job whose finished steps are unfolded
 const qOpen = new Set();
 document.addEventListener("click", e => {
@@ -2012,7 +2024,10 @@ function jobPage(id) {
     feedParts.push(`<div class="tools"><button class="tools-run" data-toolrun="${key}" aria-expanded="${open}" tabindex="-1">› ${run.length} actions${open ? "" : ` · ${esc(last.length > 60 ? last.slice(0, 60) + "…" : last)}`}</button>${open ? run.map(one).join("") : ""}</div>`);
     i = k;
   }
-  const msgs = feed.length ? feedParts.join("") : `<p class="empty">What Claude does and says shows here.</p>`;
+  const CHAT_TAIL = 4, fold = !jobData.running && feedParts.length > CHAT_TAIL + 2 && !chatAll.has(j.id);
+  const msgs = !feed.length ? `<p class="empty">What Claude does and says shows here.</p>`
+    : fold ? `<button class="feed-more" data-chatall>Show the earlier chat · ${feedParts.length - CHAT_TAIL} more</button>${feedParts.slice(-CHAT_TAIL).join("")}`
+    : feedParts.join("");
   const hasCut = script.some(x => x.status === "cut" || x.status === "partly"), hasTags = script.some(x => x.popup || x.broll || x.status === "not said");
   const legend = [hasCut ? "Struck through: cut." : "", hasTags ? "Tags: what goes on the line." : ""].filter(Boolean).join(" ") || "Your script, line by line.";
   const scriptCol = script.length ? `<div class="col">${cardHead("Script", legend)}
@@ -2021,20 +2036,21 @@ function jobPage(id) {
       <div class="t">${scriptInline(s.text)}</div>
       <div class="badges">${s.status === "cut" ? `<span class="badge cut">cut</span>` : s.status === "partly" ? `<span class="badge cut">partly cut</span>` : s.status === "not said" ? `<span class="badge">not in the take</span>` : ""}${s.popup ? `<span class="badge pop" title="${esc(s.popup)}">pop-up: ${esc(s.popup.slice(0, 28))}</span>` : ""}${s.broll ? `<span class="badge roll">b-roll</span>` : ""}</div>
     </div>`).join("")}</div></div>` : "";
-  return `<button class="btn small skip" data-skipchat>Skip to the chat box (/)</button><div class="crumbs"><a href="#projects">Home</a> › ${esc(j.project)}</div>
+  const jst = jobStatus(j, jobData.ai_edit, learnOpen, stages);
+  return `<button class="btn small skip" data-skipchat>Skip to the chat box (/)</button><div class="crumbs"><span class="cr-path"><a href="#projects">Home</a> › ${esc(j.project)}</span>${jst.cap || ""}</div>
   <h1 class="sr-only">Job: ${esc(j.project)}</h1>
   <div class="job ${script.length ? "" : "noscript"} ${jobDone ? "done" : ""}">
     <div class="stack">
     <div class="col topcard">
       ${(s => cardHead("Progress", jobBar(stages, j.state === "working" || j.state === "queued") + s.line + checksBox(j) + (waitAction(j) ? `<div class="wa">${waitAction(j)}</div>` : "") + (jobDone ? "" : marks),
-        `<span class="hd-right">${jobDone ? marks : ""}${j.state === "done" && j.steps.length ? `<button class="steps-more" data-steps aria-expanded="${!folded}">${folded ? `Claude's log · ${j.steps.length}` : "Hide Claude's log"}</button>` : ""}${s.pill}</span>`))(jobStatus(j, jobData.ai_edit, learnOpen, stages))}
+        `<span class="hd-right">${jobDone ? marks : ""}${j.state === "done" && j.steps.length ? `<button class="steps-more" data-steps aria-expanded="${!folded}">${folded ? `Claude's log · ${j.steps.length}` : "Hide Claude's log"}</button>` : ""}${s.pill}</span>`))(jst)}
       ${steps ? `<div class="bd" id="stepsbd">${steps}</div>` : ""}
     </div>
     ${(r => r ? `<div class="col results">${cardHead("Results", resultsNav)}<div class="bd" id="leftbd">${r}</div>${next}</div>` : `<div class="col nores">${next}</div>`)(results)}
     </div>
     <div class="gutter" data-gutter="${jobDone ? "mid" : "left"}" role="separator" aria-orientation="vertical" aria-label="${jobDone ? "Resize the chat panel" : "Resize the left panel"}" tabindex="0" title="Drag or use the arrow keys to resize · double-click or Home to reset"></div>
     <div class="stack">
-    ${(q => q ? `<div class="col topcard">${cardHead("Requests", q.quiet ? "" : "Your messages. Claude does them one at a time, in order.", q.live ? pill("work", `${q.live} to do`) : q.failed ? pill("bad", `${q.failed} failed`) : jobDone ? "" : pill("", "All done"))}<div class="qpane" id="queuebox">${q.html}</div></div>` : "")(queuePanel(jobData))}
+    ${(q => q && (q.live || q.failed || jobData.running) ? `<div class="col topcard">${cardHead("Requests", q.quiet ? "" : "Your messages. Claude does them one at a time, in order.", q.live ? pill("work", `${q.live} to do`) : q.failed ? pill("bad", `${q.failed} failed`) : jobDone ? "" : pill("", "All done"))}<div class="qpane" id="queuebox">${q.html}</div></div>` : "")(queuePanel(jobData))}
     <div class="col">
       ${cardHead("Chat with Claude", jobData.running ? "Claude is on it. A new message waits its turn in Requests above." : `Type a change or a question: Claude picks it up. Press / to jump here${built.learn ? ", L for Learn" : ""}.`, "")}
       <div class="bd" id="feedbox" tabindex="0" role="log" aria-label="Chat history. Alt with up or down moves between folded actions."><div class="feed">${msgs}</div></div>
@@ -2652,7 +2668,8 @@ function render() {
     const c = app.querySelector('.card.proj[tabindex="0"]:not([hidden])'); if (c) c.focus();
   });
   app.querySelectorAll("[data-project]").forEach(c => {
-    c.onclick = () => openPanel(c.dataset.project);
+    // a card with a job opens the job, by click as by Enter; the project is its Project button or Space
+    c.onclick = () => { if (c.dataset.job) location.hash = "#job/" + encodeURIComponent(c.dataset.job); else openPanel(c.dataset.project); };
     c.onkeydown = e => {
       if (e.key === "Enter" && c.dataset.job) { e.preventDefault(); location.hash = "#job/" + encodeURIComponent(c.dataset.job); }
       else if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openPanel(c.dataset.project); }
@@ -2668,6 +2685,7 @@ function render() {
     c.onfocus = () => { gridAt = c.dataset.project; rove(); };
   });
   rove();
+  app.querySelectorAll("[data-qproj]").forEach(b => b.onclick = e => { e.stopPropagation(); openPanel(b.dataset.qproj); });
   app.querySelectorAll("[data-qaside]").forEach(b => b.onclick = e => { e.stopPropagation(); b.disabled = true; setAside([b.dataset.qaside], !!b.dataset.undo); });
   const all = app.querySelector("[data-asideall]");
   if (all) all.onclick = () => { all.disabled = true; setAside(deadNames.slice(), false); };
